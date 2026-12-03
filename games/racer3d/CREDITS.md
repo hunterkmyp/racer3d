@@ -1,0 +1,10 @@
+# racer3d 재료 출처
+- three3d.js: three.js 0.170.0 + GLTFLoader (MIT License, LICENSE-three.txt)
+- cars_hq.js: 차 20대 — Blender 5.0 스크립트(racer-src/blender/blcar.py)로 직접 만든 새 디자인, 실제 차종 아님
+- roads3d.js: 고갯길 실제 도로 모양 © OpenStreetMap contributors (ODbL 1.0, https://www.openstreetmap.org/copyright) · 표고 Open-Meteo Elevation API (Copernicus DEM GLO-90, CC BY 4.0) · 2026-11-26~27 받음
+- 나무 · 바위 · 하늘 · 길 무늬 · 음악 · 효과음 · 엔진음: 코드로 직접 만든 것
+- cars3d.js (Kenney Car Kit, CC0) 는 이제 쓰지 않음
+
+## 밤 드라이브 (2026-11-29)
+- 서울 강동구 도로 3개(올림픽대로 · 천호대로 · 양재대로)의 모양과 길가 건물 윤곽 · 높이: © OpenStreetMap contributors (ODbL 1.0). 건물은 길 기준 상자로 줄여 넣었고, 자료가 빈 구간은 게임이 만든 건물로 채움.
+- 라디오 (온라인일 때 · [B] 로 고를 때만): 방송 목록은 Radio Browser (api.radio-browser.info, 공개 커뮤니티 목록). 방송 소리는 각 방송국 서버에서 바로 받아 틀며, 게임에 저장하지 않음.

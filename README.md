@@ -1,0 +1,10 @@
+# 3D 레이서
+
+실제 고갯길(한국 20 · 일본 20) · 랠리 20맵 · 서울 강동구 밤 도로 3개를 달리는 3D 레이싱 게임입니다. PC 브라우저에서 키보드로 합니다.
+
+- 하러 가기: https://hunterkmyp.github.io/racer3d/
+- 조작: 화면 오른쪽 위 `?` 단추
+- 그래픽 라이브러리: three.js (MIT) — `games/racer3d/LICENSE-three.txt`
+- 도로 · 건물: © OpenStreetMap contributors (ODbL 1.0) · 표고: Open-Meteo (CC BY 4.0) — 출처 전체는 `games/racer3d/CREDITS.md`
+- 차 20대: Blender 스크립트로 만든 새 디자인 (실제 차종 아님) · 소리 · 음악: 게임 안에서 코드로 만듦
+- 라디오: 온라인일 때 고르면 Radio Browser 공개 목록의 방송을 틂
