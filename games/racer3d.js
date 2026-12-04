@@ -1804,6 +1804,7 @@
         }
         return {
             key, keyup,
+            ui() { const m = (st.mode === "race" && race ? race.map : curMap()) || {}; return { mode: st.mode, pick: st.mode === "menu" && !!st.pk, done: !!(st.mode === "race" && race && race.phase === "done"), free: !!m.free, city: !!m.city, ghost: !!m.ghost, road: !!m.road }; },   // 껍데기(터치 단추)가 지금 화면을 알 수 있게
             buttons: [
                 { label: "출발/메뉴", key: "Enter", title: "Enter" },
                 { label: "시점 바꾸기", key: "c", title: "C" },

@@ -14,14 +14,17 @@
   #help > div { background: #fff; border-radius: 16px; padding: 20px 22px; max-width: 680px; width: 86%; max-height: 80%; overflow: auto; font-size: 15px; line-height: 1.65; color: #1a1d2a; white-space: pre-line; }
   #help small { display: block; margin-top: 12px; opacity: .65; white-space: normal; }
   #over { position: fixed; left: 50%; bottom: 9%; transform: translateX(-50%); z-index: 6; display: none; background: rgba(10,12,22,.82); color: #fff; padding: 10px 18px; border-radius: 10px; font-size: 16px; text-align: center; max-width: 90%; }
-  #pad { position: fixed; inset: 0; z-index: 4; display: none; pointer-events: none; touch-action: none; }
-  #pad button { position: absolute; pointer-events: auto; touch-action: none; border: 2px solid rgba(255,255,255,.55); background: rgba(20,24,40,.38); color: #fff; font: 800 22px/1 system-ui, sans-serif; border-radius: 16px; -webkit-tap-highlight-color: transparent; padding: 0; }
-  #pad button.on { background: rgba(255,212,121,.6); color: #1a1d2a; }
-  #pad .big { width: 17vmin; height: 17vmin; min-width: 60px; min-height: 60px; bottom: max(14px, env(safe-area-inset-bottom)); font-size: 30px; }
-  #pad .sm { height: 34px; min-width: 40px; padding: 0 8px; font-size: 13px; border-radius: 10px; border-width: 1px; white-space: nowrap; }
-  #padTop { position: absolute; left: 44%; bottom: max(10px, env(safe-area-inset-bottom)); transform: translateX(-50%); display: flex; gap: 6px; pointer-events: none; }
-  #padTop button, #padMore button { position: static; }
-  #padMore { position: absolute; left: 50%; bottom: calc(max(10px, env(safe-area-inset-bottom)) + 42px); transform: translateX(-50%); display: none; flex-wrap: wrap; gap: 6px; justify-content: center; width: min(92vw, 520px); pointer-events: none; }
+  #pad { position: fixed; inset: 0; z-index: 4; display: none; pointer-events: none; touch-action: none; --m: max(12px, env(safe-area-inset-left)); --mr: max(12px, env(safe-area-inset-right)); --mb: max(12px, env(safe-area-inset-bottom)); }
+  #pad button { position: absolute; pointer-events: auto; touch-action: none; border: 2px solid rgba(255,255,255,.55); background: rgba(20,24,40,.45); color: #fff; font: 800 15px/1.15 system-ui, sans-serif; border-radius: 14px; -webkit-tap-highlight-color: transparent; padding: 0; white-space: nowrap; }
+  #pad button.on { background: rgba(255,212,121,.7); color: #1a1d2a; }
+  #pad .go { background: rgba(60,170,110,.75); }
+  #pad > div { position: absolute; inset: 0; display: none; pointer-events: none; }
+  #pad .col { inset: auto; display: grid; }
+  #pad[data-s="race"] #pRace, #pad[data-s="pick"] #pPick, #pad[data-s="menu"] #pMenu, #pad[data-s="done"] #pDone { display: block; }
+  #pad .col { position: absolute; display: grid; gap: 6px; pointer-events: none; }
+  #pad .col button { position: static; height: 36px; font-size: 13px; border-width: 1px; border-radius: 10px; }
+  #pad [hidden] { display: none; }
+  body.side #app { left: 150px; right: 150px; }
   #turn { position: fixed; inset: 0; z-index: 20; display: none; background: #0b0e1a; color: #fff; align-items: center; justify-content: center; text-align: center; padding: 24px; font-size: 18px; line-height: 1.7; }
   @media (orientation: portrait) and (pointer: coarse) { #turn { display: flex; } }
 </style>
@@ -34,16 +37,36 @@
 <span id="helpText"></span><small>그래픽: three.js (MIT, games/racer3d/LICENSE-three.txt) · 도로 · 건물: © OpenStreetMap contributors (ODbL) · 표고: Open-Meteo · 출처 전체: games/racer3d/CREDITS.md · 눌러서 닫기</small></div></div>
 <div id="turn">휴대폰을 가로로 돌려 주세요 ↻</div>
 <div id="pad">
-  <button class="big" data-k="ArrowLeft" style="left:max(14px, env(safe-area-inset-left))">◀</button>
-  <button class="big" data-k="ArrowRight" style="left:calc(max(14px, env(safe-area-inset-left)) + max(19vmin, 68px))">▶</button>
-  <button class="big" data-k="ArrowUp" style="right:max(14px, env(safe-area-inset-right)); height:24vmin">가속</button>
-  <button class="big" data-k="ArrowDown" style="right:max(14px, env(safe-area-inset-right)); bottom:calc(max(14px, env(safe-area-inset-bottom)) + 26vmin); font-size:16px">브레<br>이크</button>
-  <button class="big" data-k=" " style="right:max(14px, env(safe-area-inset-right)); bottom:calc(max(14px, env(safe-area-inset-bottom)) + 45vmin); height:13vmin; min-height:44px; font-size:14px">드리<br>프트</button>
-  <div id="padTop">
-    <button class="sm" data-k="q">메뉴</button><button class="sm" data-k="Enter">확인·출발</button><button class="sm" data-k="c">시점</button><button class="sm" data-k="r">복귀</button><button class="sm" data-k="z">◀길</button><button class="sm" data-k="x">길▶</button><button class="sm" id="padMoreBtn">더보기</button>
+  <div id="pRace">
+    <button data-k="ArrowLeft" data-hold style="left:var(--m); bottom:var(--mb); width:70px; height:70px; font-size:30px">◀</button>
+    <button data-k="ArrowRight" data-hold style="left:calc(var(--m) + 80px); bottom:var(--mb); width:70px; height:70px; font-size:30px">▶</button>
+    <button data-k="ArrowUp" data-hold style="right:var(--mr); bottom:var(--mb); width:74px; height:96px; font-size:22px">가속</button>
+    <button data-k="ArrowDown" data-hold style="right:var(--mr); bottom:calc(var(--mb) + 104px); width:74px; height:62px">브레<br>이크</button>
+    <button data-k=" " data-hold style="right:var(--mr); bottom:calc(var(--mb) + 174px); width:74px; height:48px; font-size:13px">드리프트</button>
+    <div class="col" style="left:var(--m); top:26%; grid-template-columns:60px 60px">
+      <button data-k="q">메뉴</button><button data-k="c">시점</button><button data-k="r">복귀</button><button data-k="b">소리</button>
+      <button data-k="z" data-if="free">◀ 길</button><button data-k="x" data-if="free">길 ▶</button>
+    </div>
   </div>
-  <div id="padMore">
-    <button class="sm" data-k="v">차</button><button class="sm" data-k="f">차 색</button><button class="sm" data-k="t">시간·날씨</button><button class="sm" data-k="d">난이도</button><button class="sm" data-k="u">오르막/내리막</button><button class="sm" data-k="g">고스트</button><button class="sm" data-k="l">온라인 순위</button><button class="sm" data-k="b">소리</button><button class="sm" data-k="n">다음 곡·방송</button><button class="sm" data-k="p">화질</button><button class="sm" id="padFull">전체화면</button>
+  <div id="pPick">
+    <button data-k="ArrowUp" style="left:var(--m); bottom:calc(var(--mb) + 80px); width:120px; height:70px; font-size:28px">▲</button>
+    <button data-k="ArrowDown" style="left:var(--m); bottom:var(--mb); width:120px; height:70px; font-size:28px">▼</button>
+    <button class="go" data-k="Enter" style="right:var(--mr); bottom:var(--mb); width:120px; height:96px; font-size:22px">선택</button>
+    <button data-k="q" style="right:var(--mr); bottom:calc(var(--mb) + 106px); width:120px; height:54px">뒤로</button>
+  </div>
+  <div id="pMenu">
+    <div class="col" style="left:var(--m); top:8px; grid-template-columns:62px 62px">
+      <button data-k="v">차</button><button data-k="f">차 색</button><button data-k="c">시점</button><button data-k="p">화질</button><button data-k="b">소리</button><button data-k="t">날씨</button>
+      <button data-k="d" data-if="diff">난이도</button><button data-k="u" data-if="updown">오르내림</button><button data-k="g" data-if="ghost">고스트</button><button data-k="l" data-if="rank">순위</button>
+    </div>
+    <button data-k="ArrowLeft" style="left:var(--m); bottom:var(--mb); width:62px; height:62px; font-size:24px">◀</button>
+    <button data-k="ArrowRight" style="left:calc(var(--m) + 68px); bottom:var(--mb); width:62px; height:62px; font-size:24px">▶</button>
+    <button class="go" data-k="Enter" style="right:var(--mr); bottom:var(--mb); width:120px; height:96px; font-size:22px">출발</button>
+    <button data-k="q" style="right:var(--mr); bottom:calc(var(--mb) + 106px); width:120px; height:54px">뒤로</button>
+    <button id="padFull" style="right:var(--mr); top:60px; width:120px; height:40px; font-size:13px; border-width:1px">전체화면</button>
+  </div>
+  <div id="pDone">
+    <button class="go" data-k="Enter" style="right:var(--mr); bottom:var(--mb); width:120px; height:80px; font-size:20px">확인</button>
   </div>
 </div>
 <script>
@@ -69,23 +92,31 @@ if (window.__touch) try { localStorage.setItem("racer3d.keyHelp", "false"); } ca
   const help = document.getElementById("help"); document.getElementById("helpText").textContent = "\n" + g.help;
   document.getElementById("helpBtn").onclick = () => { help.style.display = "flex"; }; help.onclick = () => { help.style.display = "none"; };
   // 터치 조작 (휴대폰 · 태블릿): 화면 단추가 키보드 키를 대신 누름 — ◀ ▶ 핸들 · 가속 · 브레이크 · 드리프트 (메뉴에서는 ◀ ▶ = 맵, 가속/브레이크 = 위/아래)
-  const pad = document.getElementById("pad"), more = document.getElementById("padMore");
+  const pad = document.getElementById("pad");
   if (window.__touch) {
-    pad.style.display = "block"; 
-    const ev = (k) => ({ key: k, code: "", target: null, preventDefault() {} });
+    pad.style.display = "block";
     let AC = null; window.__R3D_AC = () => AC || (AC = new (window.AudioContext || window.webkitAudioContext)());   // 소리: 손가락을 뗄 때(브라우저가 인정하는 조작)마다 다시 켬
     for (const t of ["pointerup", "touchend", "click"]) addEventListener(t, () => { if (AC && AC.state === "suspended") AC.resume().catch(() => {}); }, true);
-    const ups = [];
+    const ev = (k) => ({ key: k, code: "", target: null, preventDefault() {} }), ups = [];
     pad.querySelectorAll("button[data-k]").forEach((b) => {
-      const k = b.dataset.k, hold = b.classList.contains("big"); let id = null;
+      const k = b.dataset.k, hold = "hold" in b.dataset; let id = null;
       const up = (e) => { if (id === null || (e && e.pointerId !== id)) return; id = null; b.classList.remove("on"); inst.keyup && inst.keyup(ev(k)); };
       b.addEventListener("pointerdown", (e) => { e.preventDefault(); if (id !== null) return; id = e.pointerId; try { b.setPointerCapture(id); } catch (x) {} b.classList.add("on"); inst.key && inst.key(ev(k)); if (!hold) setTimeout(() => up(), 120); });
       ups.push(() => up()); b.addEventListener("pointerup", up); b.addEventListener("pointercancel", up); b.addEventListener("lostpointercapture", up);
       b.addEventListener("contextmenu", (e) => e.preventDefault());
     });
-    document.getElementById("padMoreBtn").onclick = () => { more.style.display = more.style.display === "flex" ? "none" : "flex"; };
     document.getElementById("padFull").onclick = () => { const d = document.documentElement; if (document.fullscreenElement) document.exitFullscreen(); else if (d.requestFullscreen) d.requestFullscreen().then(() => { try { screen.orientation.lock("landscape").catch(() => {}); } catch (x) {} }).catch(() => {}); };
     addEventListener("blur", () => ups.forEach((f) => f()));
+    // 지금 화면(모드 고르기 · 맵 화면 · 달리는 중 · 도착)에 맞는 단추만 보임 · 메뉴에서는 게임 화면을 가운데로 좁혀 단추와 겹치지 않게
+    let last = "";
+    const sync = () => {
+      const u = inst.ui ? inst.ui() : { mode: "race" }, s = u.mode === "race" ? (u.done ? "done" : "race") : u.mode === "menu" ? (u.pick ? "pick" : "menu") : "done";
+      const F = { free: u.free, diff: !u.ghost && !u.free, updown: u.road && !u.city, ghost: u.ghost, rank: !u.free }, key = s + JSON.stringify(F);
+      if (key === last) return; last = key; ups.forEach((f) => f());
+      pad.dataset.s = s; document.body.classList.toggle("side", s === "menu" || s === "pick");
+      pad.querySelectorAll("[data-if]").forEach((b) => { b.hidden = !F[b.dataset.if]; });
+    };
+    sync(); setInterval(sync, 150);
   }
 })();
 </script>
