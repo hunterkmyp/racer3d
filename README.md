@@ -8,3 +8,4 @@
 - 도로 · 건물: © OpenStreetMap contributors (ODbL 1.0) · 표고: Open-Meteo (CC BY 4.0) — 출처 전체는 `games/racer3d/CREDITS.md`
 - 차 20대: Blender 스크립트로 만든 새 디자인 (실제 차종 아님) · 소리 · 음악: 게임 안에서 코드로 만듦
 - 라디오: 온라인일 때 고르면 Radio Browser 공개 목록의 방송을 틂
+- 온라인 순위: 코스마다 상위 10명 (Firebase Cloud Firestore). 맵 화면에서 `L`, 코스를 끝까지 달리면 닉네임을 적어 기록을 올림

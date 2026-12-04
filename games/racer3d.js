@@ -46,18 +46,18 @@
             ["화산 들판", "volcano", 4.0], ["깊은 밀림", "jungle", 4.2], ["설산 능선", "snow", 4.4], ["황금 들판", "golden", 4.4], ["바위 사막", "canyon", 4.6], ["강변 숲길", "jungle", 4.6], ["노을 해안", "coast", 4.8], ["북쪽 자작숲", "birch", 5.0], ["단풍 고원", "autumn", 5.2], ["챔피언 스테이지", "forest", 6.0]], "rally"),
     };
     MAPS.city = [["올림픽대로 (서울 강동)", "gd_olympic", -1], ["천호대로 (서울 강동)", "gd_cheonho", 0], ["양재대로 (서울 강동)", "gd_yangjae", 0]].map(([name, road, river], i) => ({ name, road, river, env: "t_city", len: 6000, seed: 7700 + i * 211, d: i / 2, mode: "touge", idx: i, region: "city", city: true, gi: i }));   // 밤 드라이브: 서울 강동구 실제 도로 (OSM) · river = 강이 있는 쪽 (-1 왼쪽)
-    MAPS.gcity = MAPS.city.map((m) => ({ ...m, ghost: true })); MAPS.grally = MAPS.rally.map((m, i) => ({ ...m, ghost: true, gi: i }));
+    MAPS.gcity = MAPS.city.map((m) => ({ ...m, ghost: true })); MAPS.city = MAPS.city.map((m, i) => ({ ...m, free: true, fe: [12, 8, 17][i], name: m.name.replace(" (서울 강동)", "에서 출발") }));   // 자유 드라이브: 출발 길만 다름 (올림픽대로 · 천호대로 · 양재대로) MAPS.grally = MAPS.rally.map((m, i) => ({ ...m, ghost: true, gi: i }));
     MAPS.gjp = MAPS.jp.map((m, i) => ({ ...m, ghost: true, gi: i })); MAPS.gkr = MAPS.kr.map((m, i) => ({ ...m, ghost: true, gi: i }));   // 고스트 타임어택: 고갯길 40개 혼자 달리기 + 내 최고 기록 고스트
-    const MODE_N = { jp: "고갯길 · 일본 · 라이벌 배틀 (1:1)", kr: "고갯길 · 한국 · 라이벌 배틀 (1:1)", gjp: "고갯길 · 일본 · 고스트 타임어택", gkr: "고갯길 · 한국 · 고스트 타임어택", rally: "랠리 · 10대 레이스", grally: "랠리 · 고스트 타임어택", city: "밤 드라이브 · 라이벌 배틀 (1:1)", gcity: "밤 드라이브 · 고스트 타임어택" }, MODES = ["kr", "gkr", "jp", "gjp", "rally", "grally", "city", "gcity"];
+    const MODE_N = { jp: "고갯길 · 일본 · 라이벌 배틀 (1:1)", kr: "고갯길 · 한국 · 라이벌 배틀 (1:1)", gjp: "고갯길 · 일본 · 고스트 타임어택", gkr: "고갯길 · 한국 · 고스트 타임어택", rally: "랠리 · 10대 레이스", grally: "랠리 · 고스트 타임어택", city: "밤 드라이브 · 자유 드라이브 (강동구)", gcity: "밤 드라이브 · 고스트 타임어택" }, MODES = ["kr", "gkr", "jp", "gjp", "rally", "grally", "city", "gcity"];
     // 시작 메뉴: 모드 → (고갯길) 지역 → 방식
     const PICK = [
-        { t: "모드 고르기", o: [["고갯길", "실제 고갯길 · 한국 20개 · 일본 20개"], ["랠리", "흙길 · 눈길 20맵"], ["밤 드라이브", "서울 강동구 실제 도로 3개"]] },
+        { t: "모드 고르기", o: [["고갯길", "실제 고갯길 · 한국 20개 · 일본 20개"], ["랠리", "흙길 · 눈길 20맵"], ["밤 드라이브", "서울 강동구 실제 도로 · 자유 드라이브"]] },
         { t: "고갯길 · 지역 고르기", o: [["한국 고갯길", "미시령 · 한계령 · 대관령 등 20개"], ["일본 고갯길", "하루나 · 아카기 · 이로하자카 등 20개"]] },
     ];
     const PTYPE = [   // 방식 고르기 (모드마다): [이름, 설명, 겨루는 방식인가]
         { t: "고갯길 · 방식 고르기", o: [["라이벌 배틀", "상대 차 1대와 1:1 · 난이도를 고름", 1], ["고스트 타임어택", "혼자 달리기 · 내 기록이나 메달 고스트와 겨룸"]] },
         { t: "랠리 · 방식 고르기", o: [["10대 레이스", "9대와 함께 출발 · 난이도를 고름", 1], ["고스트 타임어택", "혼자 달리기 · 내 기록이나 메달 고스트와 겨룸"]] },
-        { t: "밤 드라이브 · 방식 고르기", o: [["라이벌 배틀", "상대 차 1대와 1:1 · 난이도를 고름", 1], ["고스트 타임어택", "혼자 달리기 · 내 기록이나 메달 고스트와 겨룸"]] },
+        { t: "밤 드라이브 · 방식 고르기", o: [["자유 드라이브", "강동구 도로 12개를 이어 자유롭게 · 갈림길에서 길을 고름"], ["고스트 타임어택", "혼자 달리기 · 내 기록이나 메달 고스트와 겨룸"]] },
     ];
     const GRIP = { touge: 12, tougeSnow: 9, tarmac: 12, dirt: 10.5, gravel: 10, sand: 9.5, snow: 8.5 };
     const SURF_N = { touge: "포장길", tougeSnow: "눈 덮인 포장길", tarmac: "포장길", dirt: "흙길", gravel: "자갈길", sand: "모래길", snow: "눈길" };
@@ -300,6 +300,59 @@
     function at(C, s) {
         const f = clamp(s / STEP, 0, C.n - 1.001), i = Math.floor(f), t = f - i, a = C.pts[i], b = C.pts[i + 1];
         return { x: a[0] + (b[0] - a[0]) * t, z: a[1] + (b[1] - a[1]) * t, y: C.y[i] + (C.y[i + 1] - C.y[i]) * t, th: C.th[i] + angD(C.th[i + 1] - C.th[i]) * t, k: C.k[i] + (C.k[i + 1] - C.k[i]) * t, i };
+    }
+    // ------------------------------------------------------------ 밤 드라이브 · 자유 드라이브: 강동구 도로망 (R3D_NET) — 길마다 코스 하나, 갈림길에서 이어 달림
+    function mkC(pts, lim) {   // 점 목록(6m 간격) → 코스 (평지)
+        const n = pts.length, T0 = new Float64Array(n), K = new Float64Array(n), kr = new Float64Array(n), rin = new Float64Array(n);
+        for (let i = 0; i < n; i++) { const a = pts[Math.max(0, i - 1)], b = pts[Math.min(n - 1, i + 1)]; T0[i] = Math.atan2(b[1] - a[1], b[0] - a[0]); }
+        for (let i = 1; i < n - 1; i++) kr[i] = angD(T0[i + 1] - T0[i - 1]) / (2 * STEP);
+        for (let i = 0; i < n; i++) { let s = 0, c = 0; for (let j = i - 3; j <= i + 3; j++) if (j >= 0 && j < n) { s += kr[j]; c++; } K[i] = s / c; }
+        for (let i = 0; i < n; i++) { let m = 0; for (let j = i - 12; j <= i + 12; j++) if (j >= 0 && j < n) m = Math.max(m, Math.abs(K[j])); rin[i] = m > 1e-4 ? 0.85 / m : 1e4; }
+        return { pts, n, L: (n - 1) * STEP, th: T0, k: K, y: new Float64Array(n), rin, lim: lim || [new Float64Array(n).fill(170), new Float64Array(n).fill(170)], real: true, free: true, startName: "출발", endName: "" };
+    }
+    function resamp(P) {   // 꺾은선 → 6m 간격 점
+        const out = [P[0]]; let carry = 0;
+        for (let i = 1; i < P.length; i++) { const a = P[i - 1], b = P[i], L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L < 1e-6) continue; let t = STEP - carry; while (t <= L) { out.push([a[0] + (b[0] - a[0]) * t / L, a[1] + (b[1] - a[1]) * t / L]); t += STEP; } carry = L - (t - STEP); }
+        return out;
+    }
+    let NETC = null;
+    function netCourses() {   // 길 35개를 코스로 (한 번만 만듦) · 옆 여유(lim)는 다른 길까지 따져서 땅이 다른 길을 덮지 않게
+        if (NETC) return NETC; const N = window.R3D_NET; if (!N) return null;
+        const ch = (Q) => { const o = [Q[0]]; for (let i = 0; i < Q.length - 1; i++) { const a = Q[i], b = Q[i + 1]; o.push([a[0] * 0.75 + b[0] * 0.25, a[1] * 0.75 + b[1] * 0.25], [a[0] * 0.25 + b[0] * 0.75, a[1] * 0.25 + b[1] * 0.75]); } o.push(Q[Q.length - 1]); return o; };
+        const E = N.edges.map((e, id) => { const P = ch(e.p.split(";").filter(Boolean).map((t) => t.split(",").map(Number))), pts = resamp(P); return { id, name: e.n, a: e.a, b: e.b, w: e.w || 15, bld: e.b2 || "", pts, rpts: pts.slice().reverse() }; });
+        const G = new Map(), gk = (x, z) => Math.floor(x / 40) + "," + Math.floor(z / 40);
+        E.forEach((e) => e.pts.forEach((p, i) => { const k = gk(p[0], p[1]); if (!G.has(k)) G.set(k, []); G.get(k).push(e.id, i); }));
+        for (const e of E) {
+            const pts = e.pts, n = pts.length, lim = [new Float64Array(n).fill(170), new Float64Array(n).fill(170)], C = mkC(pts, lim), T0 = C.th, hw = e.w / 2;
+            for (let i = 0; i < n; i++) { const p = pts[i], tx = Math.cos(T0[i]), tz = Math.sin(T0[i]), cx = Math.floor(p[0] / 40), cz = Math.floor(p[1] / 40);
+                for (let a = cx - 2; a <= cx + 2; a++) for (let b = cz - 2; b <= cz + 2; b++) { const L = G.get(a + "," + b); if (L) for (let q = 0; q < L.length; q += 2) { const id = L[q], j = L[q + 1]; if (id === e.id && Math.abs(j - i) < 12) continue; const o = E[id].pts[j], vx = o[0] - p[0], vz = o[1] - p[1], al = vx * tx + vz * tz, la = -vx * tz + vz * tx; if (Math.abs(al) > 20) continue; const sd = la > 0 ? 1 : 0, h = Math.abs(la) / 2 - 0.5; if (h < lim[sd][i]) lim[sd][i] = h; } } }
+            for (let i = 0; i < n; i++) for (const sd of [0, 1]) { const p = pts[i], nx = -Math.sin(T0[i]) * (sd ? 1 : -1), nz = Math.cos(T0[i]) * (sd ? 1 : -1);
+                for (let dd = 8; dd < lim[sd][i] + 14; dd += 4) { const qx = p[0] + nx * dd, qz = p[1] + nz * dd, cx = Math.floor(qx / 40), cz = Math.floor(qz / 40); let hit = false;
+                    for (let a = cx - 1; a <= cx + 1 && !hit; a++) for (let b = cz - 1; b <= cz + 1 && !hit; b++) { const L = G.get(a + "," + b); if (L) for (let q = 0; q < L.length; q += 2) { const id = L[q], j = L[q + 1]; if (id === e.id && Math.abs(j - i) < 25) continue; const o = E[id].pts[j]; if (Math.hypot(o[0] - qx, o[1] - qz) < 14) { hit = true; break; } } }
+                    if (hit) { lim[sd][i] = Math.max(hw + 0.6, Math.min(lim[sd][i], dd - 12)); break; } } }
+            C.lim = lim.map((A) => A.map((_, i) => { let m = 999; for (let j = i - 3; j <= i + 3; j++) if (j >= 0 && j < n) m = Math.min(m, A[j]); return Math.max(0, m); }));
+            e.C = C;
+        }
+        NETC = { N, E }; return NETC;
+    }
+    const netPts = (c) => (c.d > 0 ? NETC.E[c.id].pts : NETC.E[c.id].rpts);
+    const netEnd = (c) => (c.d > 0 ? NETC.E[c.id].b : NETC.E[c.id].a);
+    const netHead = (c, end) => { const P = netPts(c), n = P.length, k = Math.min(n - 1, 4), a = end ? P[n - 1 - k] : P[0], b = end ? P[n - 1] : P[k]; return Math.atan2(b[1] - a[1], b[0] - a[0]); };
+    function netOpts(cur) {   // 갈림길에서 고를 수 있는 길 (돌아가는 길 빼고) · 회전각 순 (음수 = 왼쪽)
+        const node = netEnd(cur), h = netHead(cur, true), o = [];
+        for (const e of NETC.E) { if (e.id === cur.id) continue; if (e.a === node) o.push({ id: e.id, d: 1 }); if (e.b === node) o.push({ id: e.id, d: -1 }); }
+        if (!o.length) o.push({ id: cur.id, d: -cur.d });
+        for (const c of o) c.ang = angD(netHead(c, false) - h);
+        return o.sort((p, q) => p.ang - q.ang);
+    }
+    function netPick(cur, want) { const o = netOpts(cur); if (want < 0) return o[0]; if (want > 0) return o[o.length - 1]; return o.reduce((m, c) => (Math.abs(c.ang) < Math.abs(m.ang) ? c : m)); }
+    function netChain(F) {   // 지금 길(F.cur, 앞 F.t0 m 잘라냄) + 갈림길 곡선 + 다음 길(F.nxt) → 하나의 코스
+        const A = netPts(F.cur), B = netPts(F.nxt), LA = (A.length - 1) * STEP, LB = (B.length - 1) * STEP, T = Math.min(20, LA * 0.35, LB * 0.35);
+        const i0 = Math.min(A.length - 3, Math.round(F.t0 / STEP)), i1 = Math.max(i0 + 1, A.length - 1 - Math.round(T / STEP)), j0 = Math.round(T / STEP), nd = NETC.N.nodes[netEnd(F.cur)];
+        const P = A.slice(i0, i1 + 1), p0 = A[i1], p2 = B[j0]; let la = 0; for (let i = 1; i < P.length; i++) la += Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]);
+        let lb = 0, q = p0; for (let k = 1; k <= 12; k++) { const t = k / 12, u = 1 - t, b = [u * u * p0[0] + 2 * u * t * nd[0] + t * t * p2[0], u * u * p0[1] + 2 * u * t * nd[1] + t * t * p2[1]]; lb += Math.hypot(b[0] - q[0], b[1] - q[1]); q = b; P.push(b); }
+        for (let j = j0 + 1; j < B.length; j++) P.push(B[j]);
+        const C = mkC(resamp(P)); C.map = F.map; F.sJ = la + lb / 2; F.sB = la + lb; F.T = j0 * STEP; F.C = C; return C;
     }
     function pacenote(C, s) {
         let best = 0, sign = 0;
@@ -804,8 +857,8 @@
         const radioWant = () => alive && st.snd === "radio";
         const limit = (pr, ms) => new Promise((ok, bad) => { const tm = setTimeout(() => bad(new Error("시간 초과")), ms); Promise.resolve(pr).then((v) => { clearTimeout(tm); ok(v); }, (e) => { clearTimeout(tm); bad(e); }); });
         function radioFail(msg) {   // 라디오가 안 될 때: 안내하고 게임 음악으로 돌아감
-            radioOff(); st.snd = "music"; save("snd", st.snd); st.music = true; save("music", true); st.radioErr = 4; st.radioMsg = msg;
-            if (st.mode === "race" && race && race.phase !== "done") { AUD.music.play(st.songI); race.songT = 4; }
+            radioOff(); st.snd = "music"; save(sndKey(), st.snd); st.radioErr = 4; st.radioMsg = cityNow() ? msg.replace("게임 음악", "소리 끔") : msg;
+            if (st.snd === "music" && st.mode === "race" && race && race.phase !== "done") { AUD.music.play(st.songI); race.songT = 4; }
         }
         function radioBad(el) {   // 듣는 중에 끊김: 다음 방송을 두 번까지 해 보고, 그래도 안 되면 게임 음악으로
             if (RADIO.el !== el || !radioWant()) return;
@@ -847,7 +900,10 @@
         function radioOff() { if (RADIO.el) { const a = RADIO.el; RADIO.el = null; stopEl(a); } }
         const bgmStart = () => { if (st.snd === "music") { AUD.music.play(st.songI); st.songI = (st.songI + 1) % SONGS.length; save("songI", st.songI); if (race) race.songT = 4; } else if (st.snd === "radio") radioOn(false); };
         const bgmStop = () => { AUD.music.stop(); RADIO.gen++; RADIO.again = false; radioOff(); };   // gen: 기다리던 라디오 시도를 무효로 함
-        const st = { snd: ["music", "radio", "off"].includes(load("snd", "")) ? load("snd", "") : load("music", true) ? "music" : "off", radioErr: 0, songI: clamp(load("songI", 0) | 0, 0, SONGS.length - 1), q: clamp(load("q", 1) | 0, 0, 3), diff: clamp(load("diff", 1) | 0, 0, 2), wx: clamp(load("wx", 0) | 0, 0, WX.length - 1), paint: clamp(load("paint", 0) | 0, 0, PAINT.length - 1), gsel: clamp(load("gsel", 0) | 0, 0, 3), rn: !!load("rn", false), gfx: 1, mode: "load", gm: MODES.includes(load("gm", "kr")) ? load("gm", "kr") : "kr", pk: { lv: 0, i: 0 }, up: !!load("up", false), cwx: clamp(load("cwx", 0) | 0, 0, 3), mapI: (() => { const o = load("mapI", {}), r = {}; for (const g of Object.keys(MAPS)) { const v = o && typeof o === "object" ? o[g] : 0, n = MAPS[g].length; r[g] = typeof v === "number" && isFinite(v) ? ((Math.floor(v) % n) + n) % n : 0; } return r; })(), carId: Object.assign({ jp: "j_hayate", kr: "k_hanul", gjp: "j_hayate", gkr: "k_hanul", rally: "j_fujin", grally: "j_fujin", city: "j_tsuba", gcity: "j_tsuba" }, load("carId", {})), car: load("car", 0), view: clamp(load("view", 0) | 0, 0, 2), music: load("music", true), msg: "그래픽 불러오는 중...", err: "" };
+        const st = { keyHelp: load("keyHelp", true) !== false, sndM: ((v) => (v === "music" || v === "off" ? v : v === "radio" ? "music" : null))(load("snd", "")) || (load("music", true) ? "music" : "off"), sndC: load("sndC", "radio") === "off" ? "off" : "radio", radioErr: 0, songI: clamp(load("songI", 0) | 0, 0, SONGS.length - 1), q: clamp(load("q", 1) | 0, 0, 3), diff: clamp(load("diff", 1) | 0, 0, 2), wx: clamp(load("wx", 0) | 0, 0, WX.length - 1), paint: clamp(load("paint", 0) | 0, 0, PAINT.length - 1), gsel: clamp(load("gsel", 0) | 0, 0, 3), rn: !!load("rn", false), gfx: 1, mode: "load", gm: MODES.includes(load("gm", "kr")) ? load("gm", "kr") : "kr", pk: { lv: 0, i: 0 }, up: !!load("up", false), cwx: clamp(load("cwx", 0) | 0, 0, 3), mapI: (() => { const o = load("mapI", {}), r = {}; for (const g of Object.keys(MAPS)) { const v = o && typeof o === "object" ? o[g] : 0, n = MAPS[g].length; r[g] = typeof v === "number" && isFinite(v) ? ((Math.floor(v) % n) + n) % n : 0; } return r; })(), carId: Object.assign({ jp: "j_hayate", kr: "k_hanul", gjp: "j_hayate", gkr: "k_hanul", rally: "j_fujin", grally: "j_fujin", city: "j_tsuba", gcity: "j_tsuba" }, load("carId", {})), car: load("car", 0), view: clamp(load("view", 0) | 0, 0, 2), music: load("music", true), msg: "그래픽 불러오는 중...", err: "" };
+        const cityNow = () => !!((st.mode === "race" && race ? race.map : curMap()) || {}).city;   // 밤 드라이브: 라디오만 · 고갯길·랠리: 게임 음악만
+        Object.defineProperty(st, "snd", { get: () => (cityNow() ? st.sndC : st.sndM), set: (v) => { if (cityNow()) st.sndC = v === "radio" ? "radio" : "off"; else st.sndM = v === "music" ? "music" : "off"; } });
+        const sndKey = () => (cityNow() ? "sndC" : "snd");
         const keys = {}; let raf = 0, alive = true, last = 0, dead = false, glLost = false;   // dead: loop 가 오류로 멈춤 · glLost: WebGL 연결 끊김
         const AUD = makeAudio();
         let T, renderer, scene, cam, carProto = {}, world = null, race = null, menu = null;
@@ -899,12 +955,61 @@
 
         // ---------------------------------------------------- 메뉴 (차 고르기 화면 — 차가 천천히 돎)
         const curMap = () => { const m = MAPS[st.gm][st.mapI[st.gm]]; return st.up && m.road && !m.city ? m._r || (m._r = { ...m, rev: true }) : m; };
+        const clearOv = () => { api.clearOver(); rkHide(); };
         const ghostKey = (m) => "ghostrec." + (m.region || m.mode) + "." + m.idx + (m.rev ? "r" : "");
+        // 온라인 코스 순위 (Firebase Cloud Firestore · 인터넷이 될 때만 · 순위 창을 열거나 기록을 올릴 때만 바깥에 나감)
+        //   자료: /rk/{코스}/s/{자동 id} = { n: 닉네임, t: 기록(1/1000초), c: 차 id } · 콘솔 보안 규칙이 추가만 허용
+        const RK = { base: "https://firestore.googleapis.com/v1/projects/racer3d-41fe2/databases/(default)/documents", cache: {}, el: null, map: null, sendT: 0, sent: false };
+        const rkKey = (m) => (m.region || m.mode) + m.idx + (m.rev ? "r" : "");
+        const rkFetch = (url, body) => { const ac = new AbortController(), tm = setTimeout(() => ac.abort(), 6000); return fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal: ac.signal }).then((r) => { clearTimeout(tm); if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); }).catch((er) => { clearTimeout(tm); throw er; }); };
+        async function rkLoad(m, force) {   // 상위 10개 (60초 동안 기억)
+            const k = rkKey(m), c = RK.cache[k]; if (!force && c && Date.now() - c.at < 60000) return c.list;
+            if (!navigator.onLine) throw new Error("오프라인");
+            const j = await rkFetch(RK.base + "/rk/" + k + ":runQuery", { structuredQuery: { from: [{ collectionId: "s" }], orderBy: [{ field: { fieldPath: "t" }, direction: "ASCENDING" }], limit: 10 } });
+            const list = (Array.isArray(j) ? j : []).filter((x) => x.document).map((x) => { const f = x.document.fields || {}; return { n: String((f.n && f.n.stringValue) || "?").slice(0, 12), t: Number((f.t && f.t.integerValue) || 0) / 1000, c: String((f.c && f.c.stringValue) || "") }; }).filter((x) => x.t > 0);
+            RK.cache[k] = { at: Date.now(), list }; return list;
+        }
+        const BADW = ["시발", "씨발", "병신", "fuck", "shit"];
+        const rkNick = (v) => { const n = String(v || "").replace(/[\u0000-\u001f<>]/g, "").trim().slice(0, 12); return n && !BADW.some((w) => n.toLowerCase().includes(w)) ? n : ""; };
+        function rkHide() { if (RK.el) { RK.el.remove(); RK.el = null; RK.map = null; } }
+        // 순위 창 (send = 올릴 수 있는 내 기록 { t, car })
+        function rkShow(m, send) {
+            rkHide(); RK.map = m; if (getComputedStyle(el).position === "static") el.style.position = "relative";
+            const d = document.createElement("div"); RK.el = d;
+            const cv = el.querySelector("canvas"), cr = cv ? cv.getBoundingClientRect() : el.getBoundingClientRect(), er = el.getBoundingClientRect(), fz = Math.max(13, Math.round(cr.height / 34));   // 게임 화면(16:9) 크기에 맞춤 · 왼쪽 코스 그림 자리
+            d.style.cssText = `position:absolute;left:${Math.round(cr.left - er.left + cr.width * 0.02)}px;top:${Math.round(cr.top - er.top + cr.height * 0.3)}px;width:${Math.round(cr.width * 0.45)}px;max-height:${Math.round(cr.height * 0.58)}px;overflow:auto;z-index:4;background:rgba(10,12,24,.92);color:#fff;border-radius:12px;padding:${Math.round(fz * 0.8)}px ${fz}px;font:${fz}px/1.5 'Pretendard','Malgun Gothic',system-ui,sans-serif;box-shadow:0 4px 18px #0008;box-sizing:border-box`;
+            const h = document.createElement("div"); h.style.cssText = "font-weight:800;color:#ffd479;font-size:1.1em;margin-bottom:6px"; h.textContent = "온라인 순위 · " + m.name.replace(/ \(.*\)$/, "") + (m.rev ? " (오르막)" : ""); d.appendChild(h);
+            const box = document.createElement("div"); box.textContent = "불러오는 중…"; box.style.minHeight = "40px"; d.appendChild(box);
+            const msg = document.createElement("div"); msg.style.cssText = "margin-top:6px;color:#9fd;font-size:.9em"; d.appendChild(msg);
+            const draw = (list, mine) => { box.textContent = ""; if (!list.length) { box.textContent = "아직 기록이 없습니다"; return; }
+                list.forEach((r, i) => { const row = document.createElement("div"); row.style.cssText = "display:flex;gap:8px" + (mine && Math.abs(r.t - mine.t) < 0.0005 && r.n === mine.n ? ";color:#7ee0a0;font-weight:700" : ""); const a = document.createElement("span"); a.style.cssText = "width:1.6em;text-align:right;opacity:.7"; a.textContent = i + 1; const b = document.createElement("span"); b.style.cssText = "flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"; const car = MYCARS.find((x) => x.id === r.c); b.textContent = r.n + (car ? "  · " + car.name : ""); const c = document.createElement("span"); c.textContent = fmtT(r.t); row.append(a, b, c); box.appendChild(row); }); };
+            const load1 = (force, mine) => rkLoad(m, force).then((l) => { if (RK.el === d) draw(l, mine); }).catch(() => { if (RK.el === d) box.textContent = "순위를 불러올 수 없음 (인터넷 연결이 없거나 막힘)"; });
+            load1(false);
+            if (send && send.t >= 20 && send.t <= 3600) {
+                const f = document.createElement("div"); f.style.cssText = "margin-top:10px;display:flex;gap:6px";
+                const inp = document.createElement("input"); inp.maxLength = 12; inp.placeholder = "닉네임"; inp.value = load("nick", ""); inp.style.cssText = "flex:1;min-width:0;padding:6px 8px;border-radius:8px;border:none;font:inherit";
+                const btn = document.createElement("button"); btn.type = "button"; btn.textContent = "순위에 올리기 · " + fmtT(send.t); btn.style.cssText = "padding:6px 10px;border-radius:8px;border:none;background:#ffd479;color:#1a1d2a;font:inherit;font-weight:700;cursor:pointer;white-space:nowrap";
+                const go = async () => {
+                    if (RK.sent) return; const n = rkNick(inp.value); if (!n) { msg.textContent = "닉네임을 1~12자로 적어 주세요"; return; }
+                    if (!navigator.onLine) { msg.textContent = "인터넷 연결이 없어 올릴 수 없음"; return; }
+                    btn.disabled = true; msg.textContent = "올리는 중…"; save("nick", n);
+                    try { await rkFetch(RK.base + "/rk/" + rkKey(m) + "/s", { fields: { n: { stringValue: n }, t: { integerValue: String(Math.round(send.t * 1000)) }, c: { stringValue: String(send.car).slice(0, 12) } } });
+                        RK.sent = true; if (RK.el !== d) return; msg.textContent = "올렸습니다"; f.remove(); hint.remove(); load1(true, { n, t: Math.round(send.t * 1000) / 1000 });
+                    } catch (er) { if (RK.el !== d) return; btn.disabled = false; msg.textContent = "올리지 못함 (인터넷 연결이 없거나 막힘)"; }
+                };
+                btn.onclick = go; inp.addEventListener("keydown", (e) => { e.stopPropagation(); if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); go(); } if (e.key === "Escape") inp.blur(); });
+                inp.addEventListener("keyup", (e) => e.stopPropagation());
+                f.append(inp, btn); d.appendChild(f);
+                const hint = document.createElement("div"); hint.style.cssText = "margin-top:4px;opacity:.6;font-size:.82em"; hint.textContent = "닉네임 칸을 눌러 적고 Enter · 게임으로 돌아가려면 칸 밖을 누르기"; d.appendChild(hint);
+            } else { const hint = document.createElement("div"); hint.style.cssText = "margin-top:6px;opacity:.6;font-size:.82em"; hint.textContent = "[L] 닫기 · 코스를 끝까지 달리면 기록을 올릴 수 있음"; d.appendChild(hint); }
+            el.appendChild(d);
+        }
         const curCar = () => { const P = carPool(st.gm); return P.find((c) => c.id === st.carId[st.gm]) || P[0]; };
         const CWX = [null, { name: "도시 · 비 오는 밤", rain: true, wet: true, fogF: 300 }, { name: "도시 · 새벽", from: "t_dawn" }, { name: "도시 · 노을", from: "t_dusk" }];
         const envId = (map) => (map.mode === "touge" && !map.city && st.wx ? WX[st.wx] : map.env);
         function envOf(map) { let e = ENVS[envId(map)]; if (map.city && st.cwx) { const c = CWX[st.cwx], f = c.from && ENVS[c.from]; e = f ? { ...e, name: c.name, sky: f.sky, fog: f.fog, fogN: f.fogN, fogF: f.fogF, sun: f.sun, sunI: f.sunI, low: f.low, hemi: f.hemi, night: false, moon: 0, grass: 0x34502e } : { ...e, ...c }; } if (map.mode === "rally" && st.rn) e = { ...e, name: e.name + " · 밤", sky: 0x05070f, fog: 0x0b0e1a, fogN: Math.min(e.fogN, 45), fogF: Math.min(e.fogF, 300), sun: 0x8090c0, sunI: 0.15, moon: 0.3, hemi: [0x4a5480, 0x15151d, 0.8], night: true, low: false }; return { ...e, touge: map.mode === "touge", urban: !!map.city, water: map.city ? map.river || 0 : e.water, dust: !/touge|tarmac/.test(e.surf) }; }
         function buildMenu() {
+            if (RK.el && !RK.el.querySelector("input") && RK.map !== curMap()) rkShow(curMap(), null);   // 순위 창이 열려 있으면 바뀐 코스로
             disposeWorld(); st.mode = st.mode === "race" ? "menu" : st.mode; applyPix(); renderer.toneMapping = st.gfx ? T.ACESFilmicToneMapping : T.NoToneMapping;
             const M = envOf(curMap());
             scene = new T.Scene(); scene.background = new T.Color(M.sky); scene.fog = new T.Fog(M.fog, 10, 60);
@@ -924,7 +1029,7 @@
             st.mode = "gen"; st.msg = "코스 만드는 중...";
             await new Promise((ok) => setTimeout(ok, 30));
             if (!alive) return;
-            const map = curMap(), C = makeCourse(map);
+            const map = curMap(), C = map.free ? freeInit(map) : makeCourse(map);
             // 고스트 기록의 차가 지금 차 목록(MYCARS)에 없으면 그 기록은 무시 (setupRace 도 같은 확인을 함)
             { const pool = carPool(map.region || "rally").map((c) => c.id).filter((id) => id !== curCar().id); const gd = map.ghost ? ghostOk(load(ghostKey(map), null)) : null; if (map.ghost) await ensureCars([curCar().id, ...(gd && MYCARS.some((c) => c.id === gd.car) ? [gd.car] : [])]); else await ensureCars([curCar().id, ...(map.mode === "touge" ? [pool[map.idx % pool.length]] : Array.from({ length: 9 }, (_, k) => pool[(k * 2 + 1) % pool.length]))]); if (!alive || glLost || st.mode !== "gen") return; }
             buildWorld(C, map); setupRace(C, map);
@@ -938,7 +1043,7 @@
         const ATL = { tex: null, defs: null };
         function buildWorld(C, map) {
             disposeWorld();
-            const M = envOf(map), rnd = rngOf(map.seed * 7 + 3);
+            const M = map.free ? { ...envOf(map), water: 0 } : envOf(map), rnd = rngOf(map.seed * 7 + 3), TXC = {};
             const world3 = {}; const REAL = !!st.gfx, Mat = (o) => (REAL ? new T.MeshStandardMaterial({ roughness: 0.95, ...o }) : new T.MeshLambertMaterial(o));
             scene = new T.Scene(); scene.background = new T.Color(M.sky); scene.fog = new T.Fog(M.fog, M.fogN, M.fogF);
             renderer.toneMapping = st.gfx ? T.ACESFilmicToneMapping : T.NoToneMapping; renderer.shadowMap.enabled = !!st.gfx;
@@ -951,14 +1056,15 @@
             if (REAL) { sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); const sc2 = sun.shadow.camera; sc2.left = -28; sc2.right = 28; sc2.top = 28; sc2.bottom = -28; sc2.near = 1; sc2.far = 260; sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.03; }
             const sunOff = sun.position.clone().normalize().multiplyScalar(90);
             cam = new T.PerspectiveCamera(70, W / H, 0.3, 900);
+            const addCourse = (C, o) => {   // 코스 하나의 길·땅·벽·그림 (자유 드라이브는 길 35개마다 부름)
             const n = C.n, pt = (i, off, dy) => { const p = C.pts[i], th = C.th[i]; return [p[0] - Math.sin(th) * off, C.y[i] + (dy || 0), p[1] + Math.cos(th) * off]; };   // off>0 오른쪽 (n = (-sin, cos))
             // 도로 띠
             {
                 const pos = [], uv = [], idx = [];
                 for (let i = 0; i < n; i++) { const a = pt(i, -ROAD_W / 2, 0.02), b = pt(i, ROAD_W / 2, 0.02); pos.push(...a, ...b); const v = i * STEP / 14; uv.push(0, v, 1, v); if (i) { const q = i * 2; idx.push(q - 2, q, q - 1, q - 1, q, q + 1); } }
                 const g = new T.BufferGeometry(); g.setAttribute("position", new T.Float32BufferAttribute(pos, 3)); g.setAttribute("uv", new T.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals();
-                const tx = new T.CanvasTexture(roadTex(M.surf)); tx.wrapS = tx.wrapT = T.RepeatWrapping; tx.magFilter = T.NearestFilter; tx.colorSpace = T.SRGBColorSpace;
-                if (REAL) { const at2 = new T.CanvasTexture(asphaltTex(M.surf, M.touge)); at2.wrapS = at2.wrapT = T.RepeatWrapping; at2.colorSpace = T.SRGBColorSpace; at2.anisotropy = 8; const rm = new T.Mesh(g, new T.MeshStandardMaterial({ map: at2, roughness: M.wet ? 0.22 : 0.88, metalness: 0, side: T.DoubleSide })); rm.receiveShadow = true; scene.add(rm); }
+                const tx = TXC.r || (TXC.r = new T.CanvasTexture(roadTex(M.surf))); tx.wrapS = tx.wrapT = T.RepeatWrapping; tx.magFilter = T.NearestFilter; tx.colorSpace = T.SRGBColorSpace;
+                if (REAL) { const at2 = TXC["a" + ROAD_LN] || (TXC["a" + ROAD_LN] = new T.CanvasTexture(asphaltTex(M.surf, M.touge))); at2.wrapS = at2.wrapT = T.RepeatWrapping; at2.colorSpace = T.SRGBColorSpace; at2.anisotropy = 8; const rm = new T.Mesh(g, new T.MeshStandardMaterial({ map: at2, roughness: M.wet ? 0.22 : 0.88, metalness: 0, side: T.DoubleSide })); rm.receiveShadow = true; scene.add(rm); }
                 else scene.add(new T.Mesh(g, M.wet ? new T.MeshPhongMaterial({ map: tx, shininess: 90, specular: 0x8899aa, side: T.DoubleSide }) : Mat({ map: tx, side: T.DoubleSide })));
             }
             // 땅 높이 (길 기준, off>0 오른쪽): 마디 사이를 곧게 이음 — 땅 그물과 배경 그림이 같은 높이를 씀
@@ -990,9 +1096,9 @@
                 const g = new T.BufferGeometry(); g.setAttribute("position", new T.Float32BufferAttribute(pos, 3)); g.setAttribute("color", new T.Float32BufferAttribute(cols, 3)); g.setIndex(idx); g.computeVertexNormals();
                 { const gm2 = new T.Mesh(g, Mat({ vertexColors: true, side: T.DoubleSide })); gm2.receiveShadow = true; scene.add(gm2); }
                 let my = Infinity; for (let i = 0; i < n; i++) my = Math.min(my, C.y[i]);
-                const base = new T.Mesh(new T.PlaneGeometry(8000, 8000), Mat({ color: M.water ? wc : gc.clone().offsetHSL(0, 0, -0.05) })); base.rotation.x = -Math.PI / 2; base.position.y = my - (M.urban ? 3.3 : M.touge ? 160 : M.water ? 2.6 : 4); scene.add(base);
+                if (o.first) { const base = new T.Mesh(new T.PlaneGeometry(8000, 8000), Mat({ color: M.water ? wc : gc.clone().offsetHSL(0, 0, -0.05) })); base.rotation.x = -Math.PI / 2; base.position.y = my - (M.urban ? 3.3 : M.touge ? 160 : M.water ? 2.6 : 4); scene.add(base); }
             }
-            if (M.touge) {
+            if (M.touge && !o.net) {
                 // 왼쪽 바위벽 (울퉁불퉁)
                 const pos = [], cols = [], idx = [], c0 = new T.Color(0x5a5248);
                 for (let i = 0; i < n; i++) { const j1 = Math.sin(i * 1.7) * 0.4 + Math.sin(i * 0.37) * 0.6; const lw = C.lim[0][i], wk = clamp((lw - ROAD_W / 2 - 0.6) / 4, 0.15, 1); for (const [o, dy] of M.urban && M.water === -1 ? [[-ROAD_W / 2 - 1.0, -0.4], [-ROAD_W / 2 - 1.02, 0.85], [-ROAD_W / 2 - 1.3, 0.9]] : M.urban ? [[-ROAD_W / 2 - 1.0, -0.4], [-ROAD_W / 2 - 1.02, 3.4], [-ROAD_W / 2 - 0.5, 5.2]] : [[-ROAD_W / 2 - 1.0, -0.4], [-Math.min(lw, ROAD_W / 2 + 1.6 + j1 * 0.5), 3.5 * wk], [-Math.min(lw, ROAD_W / 2 + 3.2 + j1), 9 * wk]]) { pos.push(...pt(i, o, dy)); const c = c0.clone().offsetHSL(0, 0, (rnd() - 0.5) * 0.1 + dy * 0.004); cols.push(c.r, c.g, c.b); } if (i) for (let k = 0; k < 2; k++) { const a = (i - 1) * 3 + k, c = i * 3 + k; idx.push(a, a + 1, c, a + 1, c + 1, c); } }
@@ -1077,7 +1183,7 @@
                         idx.push(b, b + 1, b + 2, b, b + 2, b + 3);
                     }
                 };
-                for (let i = 3; i < n - 3; i++) for (const sd of [-1, 1]) {
+                for (let i = o.net ? 5 : 3; i < n - (o.net ? 5 : 3); i++) for (const sd of [-1, 1]) {
                     const wallL = M.touge && sd < 0, cliffR = M.touge && sd > 0, wat = M.water === sd;
                     // 길가 가까이
                     for (let q = 0; q < (M.touge ? 1 : 2); q++) if (rnd() < (M.touge ? 0.5 : 0.8) && !wallL) add(pick(SET.near), i + rnd(), sd * (ROAD_W / 2 + 0.8 + rnd() * (q ? 12 : 5)), 0.7 + rnd() * 0.6);
@@ -1108,12 +1214,12 @@
                     { const pg = new T.BufferGeometry(); pg.setAttribute("position", new T.Float32BufferAttribute(pool.pos, 3)); pg.setAttribute("uv", new T.Float32BufferAttribute(pool.uv, 2)); pg.setIndex(pool.idx);
                       const ptx = new T.CanvasTexture(cvs(64, 64, (g2) => { const gr = g2.createRadialGradient(46, 32, 0, 40, 32, 34); gr.addColorStop(0, "rgba(255,190,110,.55)"); gr.addColorStop(0.5, "rgba(255,170,90,.2)"); gr.addColorStop(1, "rgba(255,160,80,0)"); g2.fillStyle = gr; g2.fillRect(0, 0, 64, 64); }));
                       const pm = new T.Mesh(pg, new T.MeshBasicMaterial({ map: ptx, transparent: true, depthWrite: false, blending: T.AdditiveBlending, side: T.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2 })); pm.renderOrder = 2; scene.add(pm); }
-                    world3.lamps = lamps; world3.lampL = [0, 1, 2].map(() => { const pl = new T.PointLight(0xffc880, 0, 32, 1.6); scene.add(pl); return pl; }); }
+                    world3.lamps = (world3.lamps || []).concat(lamps); if (!world3.lampL) world3.lampL = [0, 1, 2].map(() => { const pl = new T.PointLight(0xffc880, 0, 32, 1.6); scene.add(pl); return pl; }); }
                 {
                     const AG = new T.BoxGeometry(1, 1, 1), list = [[], []];
-                    const RB = M.urban && window.R3D_ROADS[map.road] && window.R3D_ROADS[map.road].b, has = [new Uint8Array(n), new Uint8Array(n)];
+                    const RB = o.net ? o.bld : M.urban && window.R3D_ROADS[map.road] && window.R3D_ROADS[map.road].b, has = [new Uint8Array(n), new Uint8Array(n)];
                     if (RB) for (const t of RB.split(";")) { const [bs, bo, bw, bd, bh] = t.split(",").map(Number), i = clamp(Math.round(bs / STEP), 1, n - 2), sd = bo > 0 ? 1 : 0; if (Math.abs(bo) + bd / 2 > C.lim[sd][i] + 30) continue; const p = pt(i, bo, 0); list[(bs + bo) & 1].push(new T.Matrix4().compose(new T.Vector3(p[0], p[1] + bh / 2 - 1, p[2]), yawQ(i), new T.Vector3(bw, bh, bd))); for (let j = Math.max(0, i - 6); j < Math.min(n, i + 7); j++) has[sd][j] = 1; }   // 실제 건물 (OSM 윤곽 · 높이)
-                    if (M.urban) for (let i = 6; i < n - 4; i += 5) for (const sd of [-1, 1]) for (let row = 0; row < 2; row++) { if (sd === M.water || has[sd > 0 ? 1 : 0][i] || rnd() < 0.3) continue; const w = 26 + rnd() * 26, dp = 11 + rnd() * 4, hh = (10 + Math.floor(rnd() * 14)) * 2.9, off = sd * (ROAD_W / 2 + 26 + row * 46 + rnd() * 14); if (Math.abs(off) > C.lim[sd > 0 ? 1 : 0][i] - dp) continue; const p = pt(i, off, 0); list[Math.floor(rnd() * 2)].push(new T.Matrix4().compose(new T.Vector3(p[0], p[1] + hh / 2 - 1, p[2]), new T.Quaternion().setFromAxisAngle(yAx, -C.th[i] + (rnd() < 0.3 ? Math.PI / 2 : 0)), new T.Vector3(dp, hh, w))); }
+                    if (M.urban && !o.net) for (let i = 6; i < n - 4; i += 5) for (const sd of [-1, 1]) for (let row = 0; row < 2; row++) { if (sd === M.water || has[sd > 0 ? 1 : 0][i] || rnd() < 0.3) continue; const w = 26 + rnd() * 26, dp = 11 + rnd() * 4, hh = (10 + Math.floor(rnd() * 14)) * 2.9, off = sd * (ROAD_W / 2 + 26 + row * 46 + rnd() * 14); if (Math.abs(off) > C.lim[sd > 0 ? 1 : 0][i] - dp) continue; const p = pt(i, off, 0); list[Math.floor(rnd() * 2)].push(new T.Matrix4().compose(new T.Vector3(p[0], p[1] + hh / 2 - 1, p[2]), new T.Quaternion().setFromAxisAngle(yAx, -C.th[i] + (rnd() < 0.3 ? Math.PI / 2 : 0)), new T.Vector3(dp, hh, w))); }
                     else if (M.touge && M.night) for (let i = 12; i < n - 6; i += 7) {   // 고갯길 밤: 낭떠러지 쪽 산비탈 마을 (창문 불빛)
                         if (rnd() > 0.3) continue; const w = 12 + rnd() * 14, dp = 9 + rnd() * 3, off = 30 + rnd() * 45; if (off + w > C.lim[1][i] - 4) continue; const g0 = gy(i, off), up = 3 + Math.floor(rnd() * 5) * 2.9, hh = -g0 + up + 6, p = pt(i, off, 0);
                         list[Math.floor(rnd() * 2)].push(new T.Matrix4().compose(new T.Vector3(p[0], p[1] + g0 - 6 + hh / 2, p[2]), new T.Quaternion().setFromAxisAngle(yAx, -C.th[i] + (rnd() < 0.4 ? Math.PI / 2 : 0)), new T.Vector3(dp, hh, w))); }
@@ -1157,7 +1263,15 @@
                 const bar = new T.Mesh(new T.BoxGeometry(ROAD_W + 2.2, 1.2, 0.3), new T.MeshBasicMaterial({ map: tx })); bar.position.y = 6; g.add(bar);
                 const p = C.pts[i]; g.position.set(p[0], C.y[i], p[1]); g.rotation.y = Math.PI / 2 - C.th[i]; scene.add(g); void label;
             };
-            gate(START_S, "출발"); gate(C.L - 12, "도착");
+            if (!o.net) { gate(START_S, "출발"); gate(C.L - 12, "도착"); }
+            if (!o.net && !map.city) for (const cs of cpS(C)) {   // 체크포인트 문 (파란 띠)
+                const i = Math.round(cs / STEP), g = new T.Group(), pm = new T.MeshLambertMaterial({ color: 0xdddddd }), bm = new T.MeshBasicMaterial({ color: 0x2a8cff, toneMapped: false });
+                for (const sd of [-1, 1]) { const q = new T.Mesh(new T.BoxGeometry(0.4, 5.5, 0.4), pm); q.position.set(sd * (ROAD_W / 2 + 0.8), 2.75, 0); g.add(q); }
+                const bar = new T.Mesh(new T.BoxGeometry(ROAD_W + 2, 0.8, 0.25), bm); bar.position.y = 5.5; g.add(bar);
+                const p = C.pts[i]; g.position.set(p[0], C.y[i], p[1]); g.rotation.y = Math.PI / 2 - C.th[i]; scene.add(g); }
+            };
+            if (map.free) { NETC.E.forEach((e, k) => { ROAD_W = e.w; ROAD_LN = e.w >= 15 ? 4 : 2; addCourse(e.C, { net: true, first: k === 0, bld: e.bld }); }); ROAD_W = 15; ROAD_LN = 4; }
+            else addCourse(C, { first: true });
             // 비 · 먼지 입자
             world = { C, M, map, sun, sunOff, sky, ...world3 };
             if (M.rain || M.snow) { const N = 1400, g = new T.BufferGeometry(), a = new Float32Array(N * 3); for (let i = 0; i < N * 3; i++) a[i] = (Math.random() - 0.5) * 60; g.setAttribute("position", new T.BufferAttribute(a, 3)); world.rain = new T.Points(g, M.snow ? new T.PointsMaterial({ color: 0xffffff, size: 0.22, transparent: true, opacity: 0.9 }) : new T.PointsMaterial({ color: 0x9fb4d8, size: 0.12, transparent: true, opacity: 0.7 })); world.rainV = M.snow ? 3.5 : 28; scene.add(world.rain); }
@@ -1169,6 +1283,7 @@
             if (M.night) { const sl = new T.SpotLight(0xfff0d0, 900, 110, 0.42, 0.55, 1.6); sl.target = new T.Object3D(); scene.add(sl); scene.add(sl.target); world.head = sl; if (map.mode === "touge" && !map.ghost) { const s2 = new T.SpotLight(0xfff0d0, 600, 80, 0.42, 0.55, 1.6); s2.target = new T.Object3D(); scene.add(s2); scene.add(s2.target); world.head2 = s2; } const pl = new T.PointLight(0xb0c0ff, 25, 14, 1.5); scene.add(pl); world.carLight = pl; }   // 내 차가 보이게 위에서 약한 빛
         }
         const START_S = 70;
+        const cpS = (C) => [1, 2, 3].map((k) => START_S + (C.L - 12 - START_S) * k / 4);   // 고갯길 · 랠리 중간 체크포인트 3곳 (코스를 4등분)
         const simCache = {};
         function simGhost(C, lvl, gr, key) {
             const ck = key + "." + lvl + "." + gr; if (simCache[ck]) return simCache[ck];
@@ -1177,14 +1292,49 @@
             d.push(Math.round(s * 10) / 10, 0, 0); return (simCache[ck] = { t, dt: 0.2, d, medal: lvl });
         }
 
+        // ---------------------------------------------------- 자유 드라이브 (밤 드라이브): 갈림길에서 길 고르기
+        let FREE0 = null;
+        function freeInit(map) {
+            if (!netCourses()) throw new Error("강동구 도로망 자료(roads3d.js)가 없습니다");
+            const cur = { id: map.fe, d: 1 }, F = { map, cur, t0: 0, want: null, lock: false, dist: 0, msgT: 0 };
+            F.nxt = netPick(cur, 0); FREE0 = F; ROAD_W = 15; ROAD_LN = 4; return netChain(F);
+        }
+        function freeTick(R, dt) {
+            const F = R.free, me = R.me;
+            F.dist += me.v * dt; if (F.msgT > 0) F.msgT -= dt;
+            if (keys.z) F.want = -1; if (keys.x) F.want = 1;
+            if (!F.lock) {
+                const want = F.want != null ? F.want : me.lat < -2.5 ? -1 : me.lat > 2.5 ? 1 : 0, nx = netPick(F.cur, want);
+                if (nx.id !== F.nxt.id || nx.d !== F.nxt.d) { F.nxt = nx; R.C = netChain(F); }   // 갈림길 앞까지는 같은 길이라 s 는 그대로
+                if (me.s > F.sJ - 35) F.lock = true;
+            }
+            if (me.s > F.sB + 8) {   // 다음 길로 넘어감: 새 코스는 다음 길 시작점(sB)부터
+                me.s -= F.sB; if (R.camP) { /* 카메라는 세상 좌표라 그대로 */ }
+                F.cur = F.nxt; F.t0 = F.T; F.want = null; F.lock = false; F.nxt = netPick(F.cur, 0); R.C = netChain(F); F.msgT = 3;
+            }
+        }
+        function freeHud(R) {
+            const F = R.free, me = R.me, E = NETC.E, o = netOpts(F.cur);
+            txt(E[F.cur.id].name, 10, 30, "#ffd479", 18); txt(`달린 거리 ${(F.dist / 1000).toFixed(2)}km`, 10, 60, "#cfe", 11);
+            if (F.msgT > 0) txt(E[F.cur.id].name, W / 2, 70, "#ffd479", 16, "center");
+            if (o.length > 1) {
+                const d = Math.max(0, Math.round(F.sJ - me.s)), lab = (c) => (c.ang < -0.45 ? "◀ " : c.ang > 0.45 ? "▶ " : "▲ ") + E[c.id].name;
+                txt(`갈림길까지 ${d}m${F.lock ? " · 결정" : " · Z 왼쪽 / X 오른쪽 (또는 차로 위치)"}`, W / 2, 92, "#fff", 10, "center");
+                o.forEach((c, k) => { const sel = c.id === F.nxt.id && c.d === F.nxt.d; txt(lab(c), W / 2 + (k - (o.length - 1) / 2) * 92, 108, sel ? "#7ee0a0" : "#8a86a0", sel ? 12 : 10, "center"); });
+            }
+        }
+        function freeMap(R, tr) {   // 미니맵: 도로망 전체 + 지금 길 · 고른 다음 길
+            const F = R.free;
+            for (const e of NETC.E) { hx.strokeStyle = e.id === F.cur.id ? "#ffd479" : e.id === F.nxt.id ? "#7ee0a0" : "#ddd8"; hx.lineWidth = e.id === F.cur.id || e.id === F.nxt.id ? 2.5 : 1.5; hx.beginPath(); for (let i = 0; i < e.pts.length; i += 3) { const [x, y] = tr(e.pts[i][0], e.pts[i][1]); i ? hx.lineTo(x, y) : hx.moveTo(x, y); } hx.stroke(); }
+        }
         // ---------------------------------------------------- 경주 준비
         function setupRace(C, map) {
             const M = world.M, gr = GRIP[M.surf] / 12, d = map.d, DF = DIFF[st.diff];
             const me = { s: START_S - 20, lat: LANES[1], yaw: 0, v: 0, steer: 0, slip: 0, drift: false, me: true, fin: 0, mesh: cloneCar(curCar().id, PAINT[st.paint][0]), lap: 0, st: carStats(curCar()) }; if (map.city) me.st = { ...me.st, vmax: me.st.vmax * 1.5, acc: me.st.acc * 1.15 };   // 고속화도로: 최고속 약 150~180km/h
             const ai = [];
             const pool = carPool(map.region || "rally").map((c) => c.id).filter((id) => id !== curCar().id), rnd = rngOf(map.seed + 1);
-            const battle = map.mode === "touge" && !map.ghost;
-            if (map.ghost) { me.lat = 0; me.s = START_S - 2; }
+            const battle = map.mode === "touge" && !map.ghost && !map.free;
+            if (map.ghost || map.free) { me.lat = map.free ? 3.6 : 0; me.s = map.free ? 30 : START_S - 2; }
             else if (battle) { ai.push({ s: START_S - 2, lat: 3, lane: 2, v: 0, vmax: (29 + d * 3.5) * DF.v * (map.city ? 1.5 : 1), kc: (12 + d * 5) * gr * DF.k, carId: pool[map.idx % pool.length], mesh: cloneCar(pool[map.idx % pool.length]), fin: 0, rival: true }); ai[0].lat = ROAD_W / 4; me.lat = -ROAD_W / 4; me.s = START_S - 2; }   // 고개 배틀: 라이벌과 나란히
             else {
                 for (let k = 0; k < 9; k++) {   // 랠리: 9대 + 나 = 10대, 2대씩 5줄, 나는 맨 뒤
@@ -1198,8 +1348,9 @@
                 for (const c of ai) { const b = new T.Mesh(hg, hm); b.position.set(0, 0.08, 6.6); b.renderOrder = 2; c.mesh.add(b); } }   // 밤 랠리: 상대 차 앞 땅에 헤드라이트 빛
             let ghost = null;
             if (map.ghost) { const gd = st.gsel ? { ...simGhost(C, st.gsel, gr, ghostKey(map)), car: curCar().id } : load(ghostKey(map), null); if (ghostOk(gd) && MYCARS.some((c) => c.id === gd.car)) { const m = cloneCar(gd.car); m.traverse((o) => { if (o.material) { o.material = o.material.clone(); o.material.transparent = true; o.material.opacity = 0.35; o.material.depthWrite = false; if (gd.medal && o.material.color) o.material.color.setHex(MEDAL[gd.medal].c); } }); scene.add(m); ghost = { gd, mesh: m, s: 0, lat: 0, yaw: 0, v: 0, me: false }; } }
-            race = { C, map, me, ai, all: [me, ...ai], t: -3.5, phase: "count", hitCd: 0, finT: 0, rank: 0, beep: 4, camP: null, battle, shake: 0, skidT: 0, grip: gr, ghost, rec: [], recT: 0 };
-            st.mode = "race"; applyPix(); api.clearOver();
+            race = { C, map, me, ai, all: [me, ...ai], t: -3.5, phase: "count", hitCd: 0, finT: 0, rank: 0, beep: 4, camP: null, battle, shake: 0, skidT: 0, grip: gr, ghost, rec: [], recT: 0, free: map.free ? FREE0 : null };
+            if (!map.free && !map.city) { const bk = "best." + (map.ghost ? "ghost." : "") + (map.region || map.mode) + "." + map.idx + (map.rev ? "r" : ""), sp = load("split." + bk, null); race.cp = { s: cpS(C), i: 0, t: [], best: Array.isArray(sp) && sp.length === 3 && sp.every((v) => typeof v === "number" && v > 0) ? sp : null, bk, msgT: 0 }; }
+            st.mode = "race"; applyPix(); clearOv();
             if (window.Chip) Chip.stop();
             race.eng = AUD.engine(CAR_ENG[curCar().id] || "na4", 0); race.reng = AUD.engine(battle ? CAR_ENG[ai[0].carId] || "na4" : "na4", 0); AUD.loopsOn();
             bgmStart();
@@ -1216,19 +1367,19 @@
             } catch (e) {   // 예외: 같은 오류를 매 프레임 되풀이하지 않게 멈추고 화면에 알림
                 try { console.error(e); endSound(); } catch { /* 무시 */ }
                 st.mode = "error"; dead = true; st.err = "게임 오류로 멈춤: " + String((e && e.message) || e) + " · Enter: 메뉴로 (또 멈추면 게임을 닫았다가 다시 열어 주세요)";
-                try { api.clearOver(); drawHud(); } catch { /* 무시 */ }
+                try { clearOv(); drawHud(); } catch { /* 무시 */ }
                 return;
             }
             raf = requestAnimationFrame(loop);
         }
         // 그래픽 장치 연결이 끊김 (드라이버 재시작 · 절전 등)
-        glc.addEventListener("webglcontextlost", (e) => { e.preventDefault(); if (!alive) return; try { endSound(); } catch { /* 무시 */ } glLost = true; st.mode = "error"; st.err = "그래픽 장치 연결이 끊겼습니다 (WebGL) · 게임을 닫았다가 다시 열어 주세요"; try { api.clearOver(); if (dead) drawHud(); } catch { /* 무시 */ } });
+        glc.addEventListener("webglcontextlost", (e) => { e.preventDefault(); if (!alive) return; try { endSound(); } catch { /* 무시 */ } glLost = true; st.mode = "error"; st.err = "그래픽 장치 연결이 끊겼습니다 (WebGL) · 게임을 닫았다가 다시 열어 주세요"; try { clearOv(); if (dead) drawHud(); } catch { /* 무시 */ } });
         // 연결이 돌아오면 안내를 바꾸고 Enter 를 다시 받음 (Enter → recover 가 메뉴를 처음부터 다시 만듦). 그 전에는 Enter 를 받지 않음
         glc.addEventListener("webglcontextrestored", () => { if (!alive || !glLost) return; glLost = false; if (!renderer) return; st.err = "그래픽 장치가 다시 연결되었습니다 · Enter: 메뉴로"; if (dead) { try { drawHud(); } catch { /* 무시 */ } } });
         // 오류 화면에서 Enter: 상태를 정리하고 메뉴를 다시 만듦. loop 가 멈춰 있었으면 다시 돌림 (화면이 실제로 다시 그려지게)
         function recover() {
             if (glLost || !renderer) return;   // 그래픽 연결이 끊긴 동안 · 3D 를 못 켠 경우는 받지 않음
-            try { endSound(); api.clearOver(); for (const n in keys) keys[n] = false; buildMenu(); st.mode = "menu"; st.err = ""; }
+            try { endSound(); clearOv(); for (const n in keys) keys[n] = false; buildMenu(); st.mode = "menu"; st.err = ""; }
             catch (e) { st.mode = "error"; st.err = "게임을 닫았다가 다시 열어 주세요 (" + String((e && e.message) || e) + ")"; try { drawHud(); } catch { /* 무시 */ } return; }
             if (dead) { dead = false; last = 0; cancelAnimationFrame(raf); raf = requestAnimationFrame(loop); }
         }
@@ -1271,6 +1422,7 @@
             if (!sIn) me.yaw *= 1 - Math.min(1, dt * 0.9);   // 손을 놓으면 길 방향으로 조금씩 돌아옴 (오락실 느낌)
             me.yaw = clamp(me.yaw, -1.1, 1.1);
             me.s += me.v * Math.cos(me.yaw) * dt; me.lat += me.v * Math.sin(me.yaw) * dt;
+            if (R.free) freeTick(R, dt);
             const wall = world.M.touge ? ROAD_W / 2 - 1.0 : ROAD_W / 2 + 40;   // 고갯길: 바위벽 · 가드레일 밖으로 못 나감 / 랠리: 40m 까지 자유
             if (Math.abs(me.lat) > wall) { me.lat = Math.sign(me.lat) * wall; R.scrapeT = 0.15; if (R.hitCd <= 0) { if (me.v > 8) { AUD.fx.hit(Math.min(1, me.v / 25)); R.shake = 0.5; } R.hitCd = 0.9; me.v *= world.M.touge ? 0.8 : 0.55; } if (Math.sign(me.yaw) === Math.sign(me.lat)) me.yaw *= -0.3; me.drift = false; }   // 벽에 한 번 부딪힐 때만 감속 (긁고 지나가면 그대로)
             if (Math.abs(me.slip) > 0.14 && me.v > 8) { emitSmoke(me); R.skidT -= dt; if (R.skidT <= 0) { R.skidT = 0.04; skid(me); } }
@@ -1310,16 +1462,20 @@
             if (R.map.ghost && go) { R.recT -= dt; if (R.recT <= 0 && !me.fin) { R.recT += 0.2; R.rec.push(Math.round(me.s * 10) / 10, Math.round(me.lat * 100) / 100, Math.round((me.yaw + me.slip) * 1000) / 1000); }
                 const G = R.ghost; if (G) { const d = G.gd.d, f = Math.max(0, R.t) / (G.gd.dt || 0.1), i = Math.min(Math.floor(f), d.length / 3 - 2), t = Math.min(1, f - i), a = i * 3, b = a + 3; G.ps = G.s; G.s = d[a] + (d[b] - d[a]) * t; G.lat = d[a + 1] + (d[b + 1] - d[a + 1]) * t; G.yaw = d[a + 2] + (d[b + 2] - d[a + 2]) * t; G.v = Math.max(0, (G.s - (G.ps || G.s)) / Math.max(dt, 1e-3)); } }
             // 도착
-            for (const c of R.all) if (!c.fin && c.s >= C.L - 12) { c.fin = R.t; c.place = R.all.filter((x) => x.fin).length; if (!c.me) c.slot = parkSlot(R, c); }
+            if (R.cp && R.phase === "go" && R.cp.i < 3 && me.s >= R.cp.s[R.cp.i]) { const P = R.cp; P.t.push(R.t); P.i++; P.msgT = 3; AUD.fx.beep(false); }   // 체크포인트 통과: 구간 기록
+            if (R.cp && R.cp.msgT > 0) R.cp.msgT -= dt;
+            for (const c of R.all) if (!R.free && !c.fin && c.s >= C.L - 12) { c.fin = R.t; c.place = R.all.filter((x) => x.fin).length; if (!c.me) c.slot = parkSlot(R, c); }
             if (me.fin && R.phase === "go") {
                 R.phase = "done"; R.rank = me.place;
                 const kmh = Math.round(C.L / me.fin * 3.6), sc = Math.max(0, R.map.ghost ? kmh * 10 : ((R.battle ? 7 : R.all.length + 1) - R.rank) * 1000 + kmh * 10); api.score(sc); const nb = api.record(sc);
                 const bk = "best." + (R.map.ghost ? "ghost." : "") + (R.map.region || R.map.mode) + "." + R.map.idx + (R.map.rev ? "r" : ""); let lost = false;   // 최고 기록 · 메달 저장 실패 여부
                 if (R.map.ghost) { const og = ghostOk(load(ghostKey(R.map), null)); R.gdiff = R.ghost ? me.fin - R.ghost.gd.t : null; { let md = 0; for (let l = 1; l <= 3; l++) if (me.fin <= simGhost(R.C, l, R.grip, ghostKey(R.map)).t) md = l; R.medal = md; } if (!og || me.fin < og.t) { R.rec.push(Math.round(me.s * 10) / 10, Math.round(me.lat * 100) / 100, 0); const sv = saveGhost(ghostKey(R.map), { t: me.fin, car: curCar().id, dt: 0.2, at: Date.now(), d: R.rec }); R.newG = sv.ok; R.saveMsg = sv.ok ? (sv.cut ? `오래된 고스트 기록 ${sv.cut}개를 지우고 저장함` : "") : "기록 저장 실패(저장 공간 부족)" + (sv.cut ? ` · 오래된 고스트 기록 ${sv.cut}개를 지웠으나 모자람` : ""); }
                     const mk = "medal." + ghostKey(R.map); if (R.medal > load(mk, 0) && !save(mk, R.medal)) lost = true; }   // 메달은 고스트 저장(옛 기록 정리) 뒤에 저장
+                if (R.cp && R.cp.t.length === 3) { const bt = load(bk, 0); if ((!bt || me.fin < bt) && !save("split." + bk, R.cp.t.map((v) => Math.round(v * 1000) / 1000))) lost = true; }   // 최고 기록일 때 구간 기록도 저장
                 { const bt = load(bk, 0); if ((!bt || me.fin < bt) && !save(bk, me.fin)) lost = true; }   // 최고 기록도 고스트 저장 뒤에
                 if (lost) R.saveMsg = (R.saveMsg ? R.saveMsg + " · " : "") + "최고 기록·메달 저장 실패(저장 공간 부족)";
-                bgmStop(); AUD.fx.jingle(R.rank);
+                bgmStop(); AUD.fx.jingle(R.rank); RK.sent = false;
+                setTimeout(() => { if (alive && race === R && R.phase === "done") rkShow(R.map, { t: me.fin, car: curCar().id }); }, 1300);   // 온라인 순위 + 기록 올리기
                 setTimeout(() => { if (alive && race === R) api.over(R.map.ghost ? `${fmtT(me.fin)} · ${R.medal ? MEDAL[R.medal].n : "메달 없음"}${R.gdiff == null ? "" : R.gdiff < 0 ? ` · 고스트보다 ${(-R.gdiff).toFixed(2)}초 빠름` : ` · 고스트보다 ${R.gdiff.toFixed(2)}초 느림`}${R.newG ? " · 내 최고 기록 저장" : ""}${R.saveMsg ? " · " + R.saveMsg : ""}  (Enter: 메뉴)` : `${R.rank}위 · ${fmtT(me.fin)} · 평균 ${kmh}km/h${nb ? " · 최고 점수!" : ""}${R.saveMsg ? " · " + R.saveMsg : ""}  (Enter: 메뉴)`, R.rank <= 3); }, 1200);
             }
             if (me.s > C.L - 1) me.s = C.L - 1;
@@ -1386,7 +1542,7 @@
             if (world.sun && st.gfx) { world.sun.position.set(w.x + world.sunOff.x, w.y + world.sunOff.y, w.z + world.sunOff.z); world.sun.target.position.set(w.x, w.y, w.z); }
             if (world.carLight) world.carLight.position.set(w.x, w.y + 4, w.z);
             if (world.head2 && R.ai[0]) { const c = R.ai[0], cx = Math.cos(c.hd), cz = Math.sin(c.hd), py = c.mesh.position.y; world.head2.position.set(c.wx + cx * 1.8, py + 1, c.wz + cz * 1.8); world.head2.target.position.set(c.wx + cx * 30, py, c.wz + cz * 30); }
-            if (world.lampL) { const L = world.lamps.filter((l) => l.s > me.s - 25).slice(0, 3); world.lampL.forEach((pl, k) => { const l = L[k]; if (l) { pl.position.set(l.x, l.y - 0.5, l.z); pl.intensity = 220; } else pl.intensity = 0; }); }
+            if (world.lampL) { const L = R.free ? world.lamps.filter((l) => Math.abs(l.x - w.x) < 70 && Math.abs(l.z - w.z) < 70).map((l) => [l, (l.x - w.x - dx * 25) ** 2 + (l.z - w.z - dz * 25) ** 2]).sort((a, b) => a[1] - b[1]).slice(0, 3).map((a) => a[0]) : world.lamps.filter((l) => l.s > me.s - 25).slice(0, 3); world.lampL.forEach((pl, k) => { const l = L[k]; if (l) { pl.position.set(l.x, l.y - 0.5, l.z); pl.intensity = 220; } else pl.intensity = 0; }); }
             if (world.head) { world.head.position.set(w.x + dx * 1.8, w.y + 1.0, w.z + dz * 1.8); world.head.target.position.set(w.x + dx * 30, w.y, w.z + dz * 30); }
             if (world.rain) { const a = world.rain.geometry.attributes.position; for (let i = 0; i < a.count; i++) { let y = a.getY(i) - dt * world.rainV; if (y < -10) y += 30; a.setY(i, y); if (world.rainV < 10) a.setX(i, a.getX(i) + Math.sin(y + i) * dt * 0.8); } a.needsUpdate = true; world.rain.position.set(cam.position.x, cam.position.y, cam.position.z); }
             if (world.smoke) { const a = world.smoke.geometry.attributes.position; world.smokeP.forEach((p, i) => { if (p.life > 0) { p.life -= dt; p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; a.setXYZ(i, p.x, p.y, p.z); } else a.setXYZ(i, 0, -9999, 0); }); a.needsUpdate = true; }
@@ -1418,11 +1574,17 @@
                 txt("3D 레이서", 12, 22, "#ffd479", 16); txt(MODE_N[st.gm], 100, 21, map.ghost && !map.city ? "#c8b0ff" : st.gm !== "rally" ? "#ff8aa8" : "#7fe3f0", 12);
                 hx.fillStyle = "#000a"; hx.fillRect(8, 30, 222, 210);
                 txt(`${(map.ghost ? map.gi : map.idx) + 1}/${MAPS[st.gm].length}  ${map.name}`, 16, 45, "#fff", 12, "left", 206);
-                if (!C.real && map.road) txt("실제 도로 자료 준비 중 · 지금은 임시 코스", 16, 59, "#ffb86b", 11, "left", 206); else if (C.real) { const drop = Math.round(C.y[0] - Math.min(...C.y)); const rw = window.R3D_ROADS[map.road] || {}; txt(`실제 도로 · ${(C.L / 1000).toFixed(1)}km · 높이차 ${drop}m · ${E.name}`, 16, 59, "#cfe", 11, "left", 206); if (rw.w) txt(`길 폭 ${rw.w}m · ${rw.ln ? rw.ln + "차로" : "차로 수 자료 없음(2차로로 계산)"}${rw.ow ? " · 일방통행" : ""}`, 16, 85, "#9fd", 11, "left", 206); if (map.note) txt(map.note, 16, 221, "#ffb86b", 11, "left", 206); txt("© OpenStreetMap contributors · Open-Meteo", 16, 234, "#b4aec6", 11, "left", 206); } else txt(`${E.name}${E.name.includes("길") ? "" : " · " + SURF_N[E.surf]} · ${(map.len / 1000).toFixed(1)}km`, 16, 59, "#cfe", 11, "left", 206);
-                txt("어려움 " + "★".repeat(1 + Math.round(map.d * 4)) + "☆".repeat(4 - Math.round(map.d * 4)), 16, 72, "#ffd479", 11);
-                txt(bk ? `최고 기록 ${fmtT(bk)}` : "최고 기록 없음", 222, 72, "#b4aec6", 11, "right", 100);
+                const NC = map.free && netCourses();
+                if (NC) { let L = 0; for (const e of NC.E) L += e.C.L; txt(`실제 도로 · 길 ${new Set(NC.E.map((e) => e.name)).size}개 · ${(L / 1000).toFixed(1)}km 이어짐 · 평지`, 16, 59, "#9fe0b0", 11, "left", 206); txt("갈림길에서 길을 골라 자유롭게 달리기", 16, 72, "#ffd479", 11, "left", 206); }
+                else if (!C.real && map.road) txt("실제 도로 자료 준비 중 · 지금은 임시 코스", 16, 59, "#ffb86b", 11, "left", 206); else if (C.real) { const drop = Math.round(C.y[0] - Math.min(...C.y)); const rw = window.R3D_ROADS[map.road] || {}; txt(`실제 도로 · ${(C.L / 1000).toFixed(1)}km · 높이차 ${drop}m · ${E.name}`, 16, 59, "#cfe", 11, "left", 206); if (rw.w) txt(`길 폭 ${rw.w}m · ${rw.ln ? rw.ln + "차로" : "차로 수 자료 없음(2차로로 계산)"}${rw.ow ? " · 일방통행" : ""}`, 16, 85, "#9fd", 11, "left", 206); if (map.note) txt(map.note, 16, 221, "#ffb86b", 11, "left", 206); txt("© OpenStreetMap contributors · Open-Meteo", 16, 234, "#b4aec6", 11, "left", 206); } else txt(`${E.name}${E.name.includes("길") ? "" : " · " + SURF_N[E.surf]} · ${(map.len / 1000).toFixed(1)}km`, 16, 59, "#cfe", 11, "left", 206);
+                if (!NC) txt("어려움 " + "★".repeat(1 + Math.round(map.d * 4)) + "☆".repeat(4 - Math.round(map.d * 4)), 16, 72, "#ffd479", 11);
+                if (!NC) txt(bk ? `최고 기록 ${fmtT(bk)}` : "최고 기록 없음", 222, 72, "#b4aec6", 11, "right", 100);
                 // 코스 모양 미리보기 (출발 초록 · 도착 흰색)
-                { let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity; for (const p of C.pts) { x0 = Math.min(x0, p[0]); z0 = Math.min(z0, p[1]); x1 = Math.max(x1, p[0]); z1 = Math.max(z1, p[1]); }
+                if (NC) { let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity; for (const e of NC.E) for (const p of e.pts) { x0 = Math.min(x0, p[0]); z0 = Math.min(z0, p[1]); x1 = Math.max(x1, p[0]); z1 = Math.max(z1, p[1]); }
+                    const sc = Math.min(196 / (x1 - x0 || 1), 150 / (z1 - z0 || 1)), ox = 119 - (x0 + x1) / 2 * sc, oz = 160 - (z0 + z1) / 2 * sc;
+                    for (const e of NC.E) { hx.strokeStyle = e.id === map.fe ? "#7ee0a0" : "#d8d8d8"; hx.lineWidth = e.id === map.fe ? 2.5 : 1.2; hx.beginPath(); e.pts.forEach((p, i) => (i % 3 && i < e.pts.length - 1 ? 0 : i ? hx.lineTo(ox + p[0] * sc, oz + p[1] * sc) : hx.moveTo(ox + p[0] * sc, oz + p[1] * sc))); hx.stroke(); }
+                    const a = NC.E[map.fe].pts[0]; hx.fillStyle = "#7ee0a0"; hx.fillRect(ox + a[0] * sc - 3, oz + a[1] * sc - 3, 6, 6); }
+                else { let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity; for (const p of C.pts) { x0 = Math.min(x0, p[0]); z0 = Math.min(z0, p[1]); x1 = Math.max(x1, p[0]); z1 = Math.max(z1, p[1]); }
                     const sc = Math.min(196 / (x1 - x0 || 1), 92 / (z1 - z0 || 1)), ox = 119 - (x0 + x1) / 2 * sc, oz = 157 - (z0 + z1) / 2 * sc;
                     hx.strokeStyle = "#555"; hx.lineWidth = 4; hx.beginPath(); C.pts.forEach((p, i) => (i ? hx.lineTo(ox + p[0] * sc, oz + p[1] * sc) : hx.moveTo(ox + p[0] * sc, oz + p[1] * sc))); hx.stroke();
                     hx.strokeStyle = "#e8e8e8"; hx.lineWidth = 1.5; hx.stroke();
@@ -1432,12 +1594,12 @@
                 if (map.city) rows.push(["T", "시간·날씨: " + (st.cwx ? CWX[st.cwx].name.replace("도시 · ", "") : "밤")]);
                 if (map.mode === "rally") rows.push(["T", "시간: " + (st.rn ? "밤" : "낮")]);
                 if (map.mode === "touge" && !map.city) rows.push(["T", "시간·날씨: " + (st.wx ? E.name : "코스 기본 (" + E.name + ")")]);
-                rows.push(map.ghost ? ["G", "고스트: " + (st.gsel ? MEDAL[st.gsel].n : "내 최고 기록")] : ["D", "난이도: " + DIFF[st.diff].n]);
+                if (!map.free) rows.push(map.ghost ? ["G", "고스트: " + (st.gsel ? MEDAL[st.gsel].n : "내 최고 기록")] : ["D", "난이도: " + DIFF[st.diff].n]);
                 if (map.ghost) { const gr = GRIP[E.surf] / 12, k = ghostKey(map), mm = load("medal." + k, 0); txt(MEDAL.slice(1).map((m, i) => m.n[0] + " " + fmtT(simGhost(C, i + 1, gr, k).t).slice(0, -3)).join(" · ") + (mm ? " · 딴 메달: " + MEDAL[mm].n[0] : ""), 16, 98, "#ffd479", 11, "left", 206); }
                 rows.forEach(([k, b], i) => { const y = 152 + i * 12; txt(`[${k}]`, 240, y, "#b4aec6", 11); txt(b, 282, y, "#fff", 11, "left", 190); });
                 { const c = curCar(), S = carStats(c), P = carPool(st.gm); txt(`${c.name}  (${P.indexOf(c) + 1}/${P.length})`, 470, 45, "#fff", 12, "right"); txt(c.kind || "", 470, 58, "#cfe", 11, "right", 232); if (c.drive) txt(DRIVE_N[c.drive] + " · 엔진: " + (ENG[CAR_ENG[c.id]] || ENG.na4).name, 470, 71, "#b4aec6", 11, "right", 232);
                   [["가속", (S.acc * S.launch - 7) / 6], ["최고속", (S.vmax - 27) / 6], ["접지", (S.grip - 0.9) / 0.2], ["드리프트", S.slip / 0.7]].forEach(([n, f], i) => { const y = 79 + i * 12; txt(n, 390, y + 8, "#b4aec6", 11, "right"); hx.fillStyle = "#0008"; hx.fillRect(394, y, 76, 8); hx.fillStyle = "#ffd479"; hx.fillRect(394, y, Math.round(76 * clamp(f, 0.05, 1)), 8); }); }
-                txt("Enter: 출발", 119, 259, "#7ee0a0", 14, "center");   // 오른쪽 아래는 본 프로그램의 [☰ 메뉴] 손잡이 자리라 비워 둠
+                txt(map.free ? "Enter: 출발" : "Enter: 출발 · [L] 온라인 순위", 119, 259, "#7ee0a0", 13, "center", 220);   // 오른쪽 아래는 본 프로그램의 [☰ 메뉴] 손잡이 자리라 비워 둠
                 return;
             }
             if (!race) return;
@@ -1447,14 +1609,14 @@
             if (st.view === 2) drawCockpit(me);
             // 순위
             const rank = 1 + R.ai.filter((c) => (c.fin && (!me.fin || c.fin < me.fin)) || (!c.fin && !me.fin && c.s > me.s)).length;
-            if (!R.map.ghost) { txt(`${me.fin ? me.place : rank}`, 10, 30, "#ffd479", 26); txt(`/${R.all.length}위`, (me.fin ? me.place : rank) >= 10 ? 44 : 30, 30, "#fff", 11); } else txt("타임어택", 10, 28, "#c8b0ff", 14);
+            if (R.free) freeHud(R); else if (!R.map.ghost) { txt(`${me.fin ? me.place : rank}`, 10, 30, "#ffd479", 26); txt(`/${R.all.length}위`, (me.fin ? me.place : rank) >= 10 ? 44 : 30, 30, "#fff", 11); } else txt("타임어택", 10, 28, "#c8b0ff", 14);
             if (R.battle && R.phase !== "count" && !me.fin) { const gap = R.ai[0].s - me.s, ahead = gap < 0; txt(ahead ? `라이벌보다 ${Math.round(-gap)}m 앞` : `라이벌까지 ${Math.round(gap)}m`, W / 2, 46, ahead ? "#7ee0a0" : "#ff6b81", 11, "center"); }
             if (R.ghost && R.phase !== "count" && !me.fin) { const gap = R.ghost.s - me.s; txt(gap > 0 ? `고스트까지 ${Math.round(gap)}m` : `고스트보다 ${Math.round(-gap)}m 앞`, W / 2, 46, gap > 0 ? "#ff6b81" : "#7ee0a0", 11, "center"); } else if (R.map.ghost && !R.ghost && R.phase !== "count" && !me.fin) txt("내 기록 없음 · 이번 판이 고스트가 됨", W / 2, 46, "#cfe", 11, "center");
             if (RADIO.el) RADIO.el.muted = !!(window.Chip && Chip.isMuted && Chip.isMuted());
-            if (st.radioErr > 0) { st.radioErr -= 1 / 60; txt(st.radioMsg || "라디오를 틀 수 없음 → 게임 음악", W - 8, 108, "#ff8a8a", 11, "right", 300); } else if (R.songT > 0) txt(st.snd === "radio" ? "라디오 · " + RADIO.name : "♪ " + AUD.music.name(), W - 8, 108, "#ffd479", 11, "right", 220);
+            if (st.radioErr > 0) { st.radioErr -= 1 / 60; txt(st.radioMsg || "라디오를 틀 수 없음", W - 8, 108, "#ff8a8a", 11, "right", 300); } else if (R.songT > 0) txt(st.snd === "radio" ? "라디오 · " + RADIO.name : "♪ " + AUD.music.name(), W - 8, 108, "#ffd479", 11, "right", 220);
             if (!R.battle && Math.abs(me.lat) > ROAD_W / 2 + 0.3 && Math.floor(R.t * 3) % 2) txt("코스 이탈 · 감속", W / 2, 138, "#ffb86b", 13, "center");
             txt(fmtT(Math.max(0, me.fin || R.t)), 10, 46, "#fff", 11);
-            txt(`남은 ${Math.max(0, (C.L - 12 - me.s) / 1000).toFixed(2)}km`, 10, 60, "#cfe", 11);
+            if (!R.free) txt(`남은 ${Math.max(0, (C.L - 12 - me.s) / 1000).toFixed(2)}km`, 10, 60, "#cfe", 11);
             if (st.view !== 2) { txt(`${Math.round(me.v * 3.6)}`, W - 96, H - 12, "#fff", 24, "right"); txt("km/h", W - 92, H - 12, "#c8c4d4", 11); }   // 속도: 오른쪽 아래 구석([☰ 메뉴] 손잡이 자리)을 피해 왼쪽으로 옮김
             // 코너 안내 (페이스노트)
             const pn = pacenote(C, me.s);
@@ -1471,9 +1633,13 @@
             if (R.phase === "count") { const b = Math.ceil(-R.t); txt(b > 0 && b <= 3 ? String(b) : "", W / 2, H / 2, "#ffd479", 40, "center"); }
             else if (R.t < 1) txt("출발!", W / 2, H / 2, "#7ee0a0", 30, "center");
             if (R.phase === "done") txt(R.map.ghost ? (R.medal ? "도착! " + MEDAL[R.medal].n : R.gdiff == null ? "도착!" : R.gdiff < 0 ? "고스트를 이겼다!" : "도착!") : `도착! ${R.rank}위`, W / 2, 90, R.rank <= 3 ? "#ffd479" : "#fff", 24, "center");
+            if (R.cp && R.cp.msgT > 0 && R.cp.i) { const P = R.cp, k = P.i - 1, t = P.t[k], d = P.best ? t - P.best[k] : null; txt(`체크포인트 ${P.i}/3  ${fmtT(t)}`, W / 2, 74, "#7fc8ff", 16, "center"); if (d != null) txt(`${d <= 0 ? "-" : "+"}${Math.abs(d).toFixed(2)}초 (최고 기록 구간 대비)`, W / 2, 92, d <= 0 ? "#7ee0a0" : "#ff8aa8", 13, "center"); }
+            if (st.keyHelp) { const L = [["↑ ↓", "가속 · 브레이크"], ["← →", "핸들"], ["Space", "드리프트"], ...(R.free ? [["Z X", "갈림길 좌 · 우"]] : []), ["C", "시점"], ["R", "길 가운데로"], ["B", R.map.city ? "라디오 켬 · 끔" : "음악 켬 · 끔"], ["N", R.map.city ? "다음 방송" : "다음 곡"], ["Q", "메뉴로"], ["H", "이 설명 숨김"]];
+                hx.fillStyle = "#0008"; hx.fillRect(W - 132, 113, 128, L.length * 12 + 4); L.forEach(([a, b], k) => { txt(a, W - 129, 124 + k * 12, "#ffd479", 11); txt(b, W - 7, 124 + k * 12, "#e8e4f0", 11, "right", 84); }); }
+            else txt("H 단축키", W - 7, 124, "#ffffff88", 11, "right");
             drawMinimap(R);
             if (C.real) txt("© OpenStreetMap contributors", 6, H - 5, "#ffffffaa", 11);   // 왼쪽 아래 (오른쪽 아래는 [☰ 메뉴] 손잡이에 가려짐)
-            txt(`${C.startName || "출발"} → ${C.endName || "도착"}`, W - 8, 94, "#ddd", 11, "right", 200);
+            if (!R.free) txt(`${C.startName || "출발"} → ${C.endName || "도착"}`, W - 8, 94, "#ddd", 11, "right", 200);
             if (R.phase === "done" && R.saveMsg) txt(R.saveMsg, W / 2, 112, R.newG ? "#ffd479" : "#ff6b81", 13, "center", W - 40);
             
         }
@@ -1482,9 +1648,9 @@
             hx.save(); hx.beginPath(); hx.arc(cx, cy, rad, 0, Math.PI * 2); hx.fillStyle = "#0009"; hx.fill(); hx.clip();
             const a = -me.hd - Math.PI / 2, ca = Math.cos(a), sa = Math.sin(a);
             const tr = (x, z) => { const dx = (x - me.wx) * sc, dz = (z - me.wz) * sc; return [cx + dx * ca - dz * sa, cy + dx * sa + dz * ca]; };
-            hx.strokeStyle = "#ddd"; hx.lineWidth = 2; hx.beginPath(); const i0 = Math.max(0, Math.floor(me.s / STEP) - 120), i1 = Math.min(C.n - 1, Math.floor(me.s / STEP) + 160);
+            if (R.free) freeMap(R, tr); else { hx.strokeStyle = "#ddd"; hx.lineWidth = 2; hx.beginPath(); const i0 = Math.max(0, Math.floor(me.s / STEP) - 120), i1 = Math.min(C.n - 1, Math.floor(me.s / STEP) + 160);
             for (let i = i0; i <= i1; i += 2) { const [x, y] = tr(C.pts[i][0], C.pts[i][1]); i === i0 ? hx.moveTo(x, y) : hx.lineTo(x, y); } hx.stroke();
-            const fp = C.pts[C.n - 1], [fx, fy] = tr(fp[0], fp[1]); hx.fillStyle = "#fff"; hx.fillRect(fx - 2, fy - 2, 4, 4);
+            const fp = C.pts[C.n - 1], [fx, fy] = tr(fp[0], fp[1]); hx.fillStyle = "#fff"; hx.fillRect(fx - 2, fy - 2, 4, 4); }
             for (const c of R.ai) { const [x, y] = tr(c.wx, c.wz); hx.fillStyle = "#ff6b81"; hx.fillRect(x - 2, y - 2, 4, 4); }
             hx.fillStyle = "#7ee0a0"; hx.beginPath(); hx.moveTo(cx, cy - 5); hx.lineTo(cx + 4, cy + 4); hx.lineTo(cx - 4, cy + 4); hx.fill();
             hx.restore(); hx.strokeStyle = "#fff8"; hx.lineWidth = 1; hx.beginPath(); hx.arc(cx, cy, rad, 0, Math.PI * 2); hx.stroke();
@@ -1588,12 +1754,14 @@
         // 글자·숫자 키는 자판 위치(e.code)로 읽음 → 한글 입력 상태(e.key 가 "ㅂ"·"Process")에서도 동작. 그 밖(방향키·Enter·Space 등)은 e.key 그대로
         const keyOf = (e) => { const c = typeof e.code === "string" ? e.code : "", k = typeof e.key === "string" ? e.key : ""; return /^Key[A-Z]$/.test(c) ? c.slice(3).toLowerCase() : /^Digit[0-9]$/.test(c) ? c.slice(5) : k.length === 1 ? k.toLowerCase() : k; };
         function key(e) {
+            if (e && e.target && /^(INPUT|TEXTAREA)$/.test(e.target.tagName)) return;   // 닉네임 적는 중
             const k = keyOf(e);
             if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", " "].includes(k)) e.preventDefault();
             keys[k] = true;
+            if (k === "h") { st.keyHelp = !st.keyHelp; save("keyHelp", st.keyHelp); }
             if (k === "c") { st.view = (st.view + 1) % 3; save("view", st.view); if (race) race.camP = null; }
             if (k === "p") { st.q = (st.q + 1) % QN.length; save("q", st.q); applyPix(); }
-            if (k === "b") { st.snd = { music: "radio", radio: "off", off: "music" }[st.snd]; if (st.snd === "radio" && !navigator.onLine) st.snd = "off"; save("snd", st.snd); st.music = st.snd === "music"; save("music", st.music); bgmStop(); st.note = "배경 소리: " + { music: "게임 음악", radio: "라디오 (온라인)", off: "끔" }[st.snd]; if (st.mode === "race" && race && race.phase !== "done") bgmStart(); }   // [B] 게임 음악 → 라디오(온라인일 때) → 끔
+            if (k === "b") { st.snd = cityNow() ? (st.snd === "radio" ? "off" : "radio") : st.snd === "music" ? "off" : "music"; if (st.snd === "radio" && !navigator.onLine) { st.snd = "off"; st.radioErr = 3; st.radioMsg = "인터넷이 안 됨 → 라디오를 틀 수 없음"; } save(sndKey(), st.snd); bgmStop(); st.note = "배경 소리: " + { music: "게임 음악", radio: "라디오 (온라인)", off: "끔" }[st.snd]; if (st.mode === "race" && race && race.phase !== "done") bgmStart(); }   // [B] 고갯길·랠리: 게임 음악 ↔ 끔 · 밤 드라이브: 라디오(온라인일 때) ↔ 끔
             if (k === "n" && st.mode === "race" && race && race.phase !== "done") { if (st.snd === "radio") radioOn(true); else if (st.snd === "music") { AUD.music.play(st.songI); st.songI = (st.songI + 1) % SONGS.length; save("songI", st.songI); race.songT = 4; } }
             if (st.mode === "menu" && st.pk) {
                 const pk = st.pk, n = (pk.lv === 2 ? PTYPE[pk.md] : PICK[pk.lv]).o.length;
@@ -1607,7 +1775,8 @@
                     else { st.pk = null; setMode(pk.md === 0 ? [["kr", "gkr"], ["jp", "gjp"]][pk.rg][pk.i] : pk.md === 1 ? ["rally", "grally"][pk.i] : ["city", "gcity"][pk.i]); }
                 }
             } else if (st.mode === "menu") {
-                if (k === "q" || k === "Backspace") { const m = curMap(); st.pk = { lv: 2, i: m.ghost ? 1 : 0, md: m.city ? 2 : m.mode === "rally" ? 1 : 0, rg: m.region === "jp" ? 1 : 0 }; }
+                if (k === "q" || k === "Backspace") { rkHide(); const m = curMap(); st.pk = { lv: 2, i: m.ghost ? 1 : 0, md: m.city ? 2 : m.mode === "rally" ? 1 : 0, rg: m.region === "jp" ? 1 : 0 }; }
+                if (k === "l" && !curMap().free) { if (RK.el) rkHide(); else rkShow(curMap(), null); }
                 if (k === "u" && curMap().road && !curMap().city) { st.up = !st.up; save("up", st.up); buildMenu(); }
                 if (k === "t" && curMap().city) { st.cwx = (st.cwx + 1) % CWX.length; save("cwx", st.cwx); buildMenu(); }
                 if (k === "ArrowRight" || k === "ArrowLeft") setMap((st.mapI[st.gm] + (k === "ArrowRight" ? 1 : MAPS[st.gm].length - 1)) % MAPS[st.gm].length);
@@ -1619,15 +1788,15 @@
                 if (k === "v") { const P = carPool(st.gm), i = P.indexOf(curCar()); st.carId[st.gm] = P[(i + 1) % P.length].id; save("carId", st.carId); setCarMenu(); }
                 if (k === "Enter" || k === " ") { st.note = ""; newRace().catch((er) => { st.mode = "error"; st.err = String(er.message || er); }); }
             } else if (st.mode === "race") {
-                if (k === "Enter" && race && race.phase === "done") { api.clearOver(); endSound(); buildMenu(); st.mode = "menu"; }
+                if (k === "Enter" && race && race.phase === "done") { clearOv(); endSound(); buildMenu(); st.mode = "menu"; }
                 if (k === "r" && race && race.phase === "go") { const me = race.me; me.lat = LANES[1]; me.yaw = 0; me.v = Math.min(me.v, 5); }   // 길 가운데로 되돌리기
-                if (k === "q") { api.clearOver(); endSound(); buildMenu(); st.mode = "menu"; }
+                if (k === "q") { clearOv(); endSound(); buildMenu(); st.mode = "menu"; }
             } else if (st.mode === "error" && k === "Enter") recover();
         }
         function setMode(m) { st.gm = m; save("gm", m); buildMenu(); }
-        function setMap(i) { st.mapI[st.gm] = i; save("mapI", st.mapI); buildMenu(); }
+        function setMap(i) { st.mapI[st.gm] = i; save("mapI", st.mapI); buildMenu(); if (RK.el) rkShow(curMap(), null); }
         function endSound() { bgmStop(); AUD.loopsOff(); if (race) { race.eng && race.eng.off(); race.reng && race.reng.off(); } }
-        function keyup(e) { keys[keyOf(e)] = false; }
+        function keyup(e) { if (e && e.target && /^(INPUT|TEXTAREA)$/.test(e.target.tagName)) return; keys[keyOf(e)] = false; }
         function peek() {
             const R = race; return { mode: st.mode, view: st.view, gm: st.gm, mapI: st.mapI[st.gm], sprites: ATL.count, msg: st.msg, err: st.err, note: st.note || "", snd: st.snd, radio: { busy: RADIO.busy, on: !!RADIO.el, msg: st.radioErr > 0 ? st.radioMsg || "" : "" },
                 race: R && { t: +R.t.toFixed(2), phase: R.phase, L: Math.round(R.C.L), map: R.map.name, me: { slip: +R.me.slip.toFixed(2), drift: R.me.drift, s: +R.me.s.toFixed(1), lat: +R.me.lat.toFixed(2), v: +R.me.v.toFixed(1), yaw: +R.me.yaw.toFixed(3) }, ai: R.ai.map((c) => ({ s: Math.round(c.s), v: +c.v.toFixed(1), lane: c.lane })), rank: R.rank },
@@ -1640,9 +1809,9 @@
                 { label: "시점 바꾸기", key: "c", title: "C" },
                 { label: "음악", key: "b", title: "B", on: () => st.snd !== "off" },
             ],
-            choice: { label: "모드", items: ["한국 고갯길 배틀", "한국 고갯길 고스트", "일본 고갯길 배틀", "일본 고갯길 고스트", "랠리 10대", "랠리 고스트", "밤 드라이브 배틀", "밤 드라이브 고스트"], get: () => MODES.indexOf(st.gm), set: (i) => { if (st.mode === "menu") { st.pk = null; setMode(MODES[i]); } void (MODES[i]); } },
+            choice: { label: "모드", items: ["한국 고갯길 배틀", "한국 고갯길 고스트", "일본 고갯길 배틀", "일본 고갯길 고스트", "랠리 10대", "랠리 고스트", "밤 드라이브 자유", "밤 드라이브 고스트"], get: () => MODES.indexOf(st.gm), set: (i) => { if (st.mode === "menu") { st.pk = null; setMode(MODES[i]); } void (MODES[i]); } },
             choice2: { label: "맵", items: Array.from({ length: 40 }, (_, i) => `${i + 1}번`), get: () => st.mapI[st.gm], set: (i) => { if (st.mode === "menu") setMap(i % MAPS[st.gm].length); } },
-            stop() { alive = false; cancelAnimationFrame(raf); ro.disconnect(); document.removeEventListener("visibilitychange", onVis); el.style.background = elBg; endSound(); AUD.close(); disposeWorld(); if (renderer) { renderer.dispose(); try { renderer.forceContextLoss(); } catch { /* 무시 */ } } },
+            stop() { rkHide(); alive = false; cancelAnimationFrame(raf); ro.disconnect(); document.removeEventListener("visibilitychange", onVis); el.style.background = elBg; endSound(); AUD.close(); disposeWorld(); if (renderer) { renderer.dispose(); try { renderer.forceContextLoss(); } catch { /* 무시 */ } } },
         };
     }
 
@@ -1654,6 +1823,6 @@
     if (window.GameHub) GameHub.register({
         id: "racer3d", name: "3D 레이서", group: "액션", icon, start,
         desc: "3D 레이싱 — 고갯길(한국 20 · 일본 20) · 랠리 20맵 · 밤 드라이브(서울 강동구 실제 도로 3개) × 겨루기 / 고스트 타임어택 · 드리프트 · 차 뒤 시점 · 운전석 시점",
-        help: "모드 3개 × 방식 2개: 고갯길(한국 20 · 일본 20, 실제 고갯길) · 랠리(흙길·눈길 20맵) · 밤 드라이브(서울 강동구 실제 도로 3개) × 겨루기(고갯길·밤 드라이브는 1:1 라이벌 배틀, 랠리는 10대 레이스) / 고스트 타임어택(혼자 달리기 · 내 최고 기록이나 메달 고스트와 겨룸)\n메뉴: 시작하면 모드 → 고갯길은 지역(한국 / 일본) → 방식을 [↑ ↓] · [Enter] 로 고름 · [Q] 모드 메뉴로 · [← →] 맵 · [V] 차 · [F] 차 색 · [C] 시점 · [P] 화질 (굵은 픽셀 · 보통 · 선명 · 아주 선명) · [B] 배경 소리 (게임 음악 / 라디오(온라인) / 끔) · [U] 고갯길 오르막/내리막 · [T] 시간·날씨 · [D] 난이도 · [G] 고스트 종류 · Enter 출발\n달리기: ↑/W 가속 · ↓/S 브레이크 · ←→/A D 핸들 · C 시점 바꾸기 · R 길 가운데로 · Q 메뉴 · B 배경 소리 (게임 음악 → 라디오(온라인) → 끔) · N 다음 곡 / 다음 방송\n드리프트: 핸들을 꺾은 채 ↓ 또는 Space 를 톡 → 뒤가 미끄러짐, 핸들을 풀면 끝 (눈길·모래길은 더 미끄러움)\n위쪽 가운데 숫자는 앞 굽이의 급한 정도 (1 헤어핀 ~ 6 완만)\n라디오는 인터넷에 연결되어 있고 [B] 로 고를 때만 나감 (방송 목록: Radio Browser) · 그 밖에는 인터넷을 쓰지 않음\n그래픽: three.js (MIT) · 차: Blender로 만든 새 디자인 20대 · 도로·건물 © OpenStreetMap contributors · 표고 Open-Meteo · 배경 그림은 코드로 그린 것",
+        help: "모드 3개 × 방식 2개: 고갯길(한국 20 · 일본 20, 실제 고갯길) · 랠리(흙길·눈길 20맵) · 밤 드라이브(서울 강동구 실제 도로) × 겨루기(고갯길은 1:1 라이벌 배틀, 랠리는 10대 레이스, 밤 드라이브는 자유 드라이브) / 고스트 타임어택(혼자 달리기 · 내 최고 기록이나 메달 고스트와 겨룸)\n메뉴: 시작하면 모드 → 고갯길은 지역(한국 / 일본) → 방식을 [↑ ↓] · [Enter] 로 고름 · [Q] 모드 메뉴로 · [← →] 맵 · [V] 차 · [F] 차 색 · [C] 시점 · [P] 화질 (굵은 픽셀 · 보통 · 선명 · 아주 선명) · [B] 배경 소리 (고갯길·랠리: 게임 음악 / 끔 · 밤 드라이브: 라디오(온라인) / 끔) · [U] 고갯길 오르막/내리막 · [T] 시간·날씨 · [D] 난이도 · [G] 고스트 종류 · Enter 출발\n달리기: ↑/W 가속 · ↓/S 브레이크 · ←→/A D 핸들 · C 시점 바꾸기 · R 길 가운데로 · Q 메뉴 · B 배경 소리 켬/끔 · N 다음 곡 / 다음 방송 · H 오른쪽 단축키 설명 보이기/숨기기 · Z X 자유 드라이브 갈림길 방향\n드리프트: 핸들을 꺾은 채 ↓ 또는 Space 를 톡 → 뒤가 미끄러짐, 핸들을 풀면 끝 (눈길·모래길은 더 미끄러움)\n위쪽 가운데 숫자는 앞 굽이의 급한 정도 (1 헤어핀 ~ 6 완만)\n라디오는 인터넷에 연결되어 있고 [B] 로 고를 때만 나감 (방송 목록: Radio Browser) · 그 밖에는 인터넷을 쓰지 않음\n그래픽: three.js (MIT) · 차: Blender로 만든 새 디자인 20대 · 도로·건물 © OpenStreetMap contributors · 표고 Open-Meteo · 배경 그림은 코드로 그린 것 · 온라인 순위: 맵 화면에서 [L], 코스를 끝까지 달리면 닉네임을 적어 기록을 올릴 수 있음 (인터넷이 될 때만, Firebase)",
     });
 })();
