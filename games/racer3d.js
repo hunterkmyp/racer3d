@@ -256,6 +256,10 @@
         void e0; if (map.rev) { const m = out.length - 1, l = out[m], Lr = m * STEP, yl = yAt(Lr); return { pts: out.slice().reverse().map((p) => [p[0] - l[0], p[1] - l[1]]), yAt: (s) => yAt(Lr - s) - yl }; }   // 오르막: 같은 길을 거꾸로
         return { pts: out, yAt };
     }
+    function smoothTh(T0) {   // 길 방향을 앞뒤 7점 평균으로 (굽이 K 와 같은 폭) — 자료의 잔 꺾임 때문에 직진해도 차가 좌우로 까딱거리던 것 고침
+        const n = T0.length, U = new Float64Array(n); U[0] = T0[0]; for (let i = 1; i < n; i++) U[i] = U[i - 1] + angD(T0[i] - T0[i - 1]);
+        for (let i = 0; i < n; i++) { let s = 0, c = 0; for (let j = i - 3; j <= i + 3; j++) if (j >= 0 && j < n) { s += U[j]; c++; } T0[i] = s / c; }
+    }
     function makeCourse(map) {
         const RW = window.R3D_ROADS && map.road && window.R3D_ROADS[map.road]; ROAD_W = map.city ? 15 : RW && RW.w ? RW.w : 12; ROAD_LN = map.city ? 4 : 2; ROAD_OW = !!(RW && RW.ow);
         const real = map.road ? roadCourse(map) : null;
@@ -276,7 +280,7 @@
         const T0 = new Float64Array(n), K = new Float64Array(n), Y = new Float64Array(n);
         for (let i = 0; i < n; i++) { const a = pts[Math.max(0, i - 1)], b = pts[Math.min(n - 1, i + 1)]; T0[i] = Math.atan2(b[1] - a[1], b[0] - a[0]); }
         const kr = new Float64Array(n); for (let i = 1; i < n - 1; i++) kr[i] = angD(T0[i + 1] - T0[i - 1]) / (2 * STEP);
-        for (let i = 0; i < n; i++) { let s = 0, c = 0; for (let j = i - 3; j <= i + 3; j++) if (j >= 0 && j < n) { s += kr[j]; c++; } K[i] = s / c; }
+        for (let i = 0; i < n; i++) { let s = 0, c = 0; for (let j = i - 3; j <= i + 3; j++) if (j >= 0 && j < n) { s += kr[j]; c++; } K[i] = s / c; } smoothTh(T0);
         const A = 6 + d * 6, ph = r() * 6;
         for (let i = 0; i < n; i++) { const s = i * STEP; Y[i] = real ? real.yAt(s) : map.city ? (3.5 * Math.sin(s / 330 + ph) + 1.5 * Math.sin(s / 120 + 1 + ph)) * Math.min(1, s / 200) : touge ? -s * (0.055 + d * 0.025) + 3 * Math.sin(s / 90 + ph) : A * (0.6 * Math.sin(s / 180 + ph) + 0.35 * Math.sin(s / 61 + 1 + ph) + 0.8 * Math.sin(s / 410 + 2)) * Math.min(1, s / 150); }
         C.th = T0; C.k = K; C.y = Y;
@@ -306,7 +310,7 @@
         const n = pts.length, T0 = new Float64Array(n), K = new Float64Array(n), kr = new Float64Array(n), rin = new Float64Array(n);
         for (let i = 0; i < n; i++) { const a = pts[Math.max(0, i - 1)], b = pts[Math.min(n - 1, i + 1)]; T0[i] = Math.atan2(b[1] - a[1], b[0] - a[0]); }
         for (let i = 1; i < n - 1; i++) kr[i] = angD(T0[i + 1] - T0[i - 1]) / (2 * STEP);
-        for (let i = 0; i < n; i++) { let s = 0, c = 0; for (let j = i - 3; j <= i + 3; j++) if (j >= 0 && j < n) { s += kr[j]; c++; } K[i] = s / c; }
+        for (let i = 0; i < n; i++) { let s = 0, c = 0; for (let j = i - 3; j <= i + 3; j++) if (j >= 0 && j < n) { s += kr[j]; c++; } K[i] = s / c; } smoothTh(T0);
         for (let i = 0; i < n; i++) { let m = 0; for (let j = i - 12; j <= i + 12; j++) if (j >= 0 && j < n) m = Math.max(m, Math.abs(K[j])); rin[i] = m > 1e-4 ? 0.85 / m : 1e4; }
         return { pts, n, L: (n - 1) * STEP, th: T0, k: K, y: new Float64Array(n), rin, lim: lim || [new Float64Array(n).fill(170), new Float64Array(n).fill(170)], real: true, free: true, startName: "출발", endName: "" };
     }
@@ -1031,7 +1035,7 @@
             if (!alive) return;
             const map = curMap(), C = map.free ? freeInit(map) : makeCourse(map);
             // 고스트 기록의 차가 지금 차 목록(MYCARS)에 없으면 그 기록은 무시 (setupRace 도 같은 확인을 함)
-            { const pool = carPool(map.region || "rally").map((c) => c.id).filter((id) => id !== curCar().id); const gd = map.ghost ? ghostOk(load(ghostKey(map), null)) : null; if (map.ghost) await ensureCars([curCar().id, ...(gd && MYCARS.some((c) => c.id === gd.car) ? [gd.car] : [])]); else await ensureCars([curCar().id, ...(map.mode === "touge" ? [pool[map.idx % pool.length]] : Array.from({ length: 9 }, (_, k) => pool[(k * 2 + 1) % pool.length]))]); if (!alive || glLost || st.mode !== "gen") return; }
+            { const pool = carPool(map.region || "rally").map((c) => c.id).filter((id) => id !== curCar().id); const gd = map.ghost ? ghostOk(load(ghostKey(map), null)) : null; if (map.ghost) await ensureCars([curCar().id, ...(gd && MYCARS.some((c) => c.id === gd.car) ? [gd.car] : [])]); else await ensureCars([curCar().id, ...(map.free ? [1, 4, 7].map((i) => pool[i % pool.length]) : map.mode === "touge" ? [pool[map.idx % pool.length]] : Array.from({ length: 9 }, (_, k) => pool[(k * 2 + 1) % pool.length]))]); if (!alive || glLost || st.mode !== "gen") return; }
             buildWorld(C, map); setupRace(C, map);
         }
         function disposeWorld() {
@@ -1305,11 +1309,16 @@
             if (keys.z) F.want = -1; if (keys.x) F.want = 1;
             if (!F.lock) {
                 const want = F.want != null ? F.want : me.lat < -2.5 ? -1 : me.lat > 2.5 ? 1 : 0, nx = netPick(F.cur, want);
-                if (nx.id !== F.nxt.id || nx.d !== F.nxt.d) { F.nxt = nx; R.C = netChain(F); }   // 갈림길 앞까지는 같은 길이라 s 는 그대로
+                if (nx.id !== F.nxt.id || nx.d !== F.nxt.d) { F.nxt = nx; R.C = netChain(F); for (const c of R.ai) if (c.s > F.sJ - 10) c.s = -999; }   // 갈림길 앞까지는 같은 길이라 s 는 그대로
                 if (me.s > F.sJ - 35) F.lock = true;
             }
+            ROAD_W = NETC.E[(me.s < F.sJ ? F.cur : F.nxt).id].w;   // 지금 달리는 길의 실제 폭 (15m 또는 11m)
+            for (const c of R.ai) {   // 다른 차: 뒤로 80m 넘게 처지거나 이어진 길 끝에 닿으면 앞쪽 멀리(200~420m)에서 다시 나옴
+                if (c.s > -100 && (c.s < me.s - 80 || c.s > R.C.L - 15)) c.s = -999;
+                if (c.s < -100 && R.phase !== "count" && Math.random() < dt * 0.6) { const p = me.s + 200 + Math.random() * 220; if (p < R.C.L - 40 && !R.ai.some((o) => o !== c && Math.abs(o.s - p) < 25)) { c.s = p; c.v = c.vmax * 0.8; c.lat = ROAD_W >= 15 ? (c.ln ? 5.6 : 1.9) : 2.75; } }
+            }
             if (me.s > F.sB + 8) {   // 다음 길로 넘어감: 새 코스는 다음 길 시작점(sB)부터
-                me.s -= F.sB; if (R.camP) { /* 카메라는 세상 좌표라 그대로 */ }
+                me.s -= F.sB; for (const c of R.ai) if (c.s > -100) c.s -= F.sB;
                 F.cur = F.nxt; F.t0 = F.T; F.want = null; F.lock = false; F.nxt = netPick(F.cur, 0); R.C = netChain(F); F.msgT = 3;
             }
         }
@@ -1334,7 +1343,8 @@
             const ai = [];
             const pool = carPool(map.region || "rally").map((c) => c.id).filter((id) => id !== curCar().id), rnd = rngOf(map.seed + 1);
             const battle = map.mode === "touge" && !map.ghost && !map.free;
-            if (map.ghost || map.free) { me.lat = map.free ? 3.6 : 0; me.s = map.free ? 30 : START_S - 2; }
+            if (map.ghost || map.free) { me.lat = map.free ? 1.9 : 0; me.s = map.free ? 30 : START_S - 2; }
+            if (map.free) for (let k = 0; k < 6; k++) { const id = pool[((k % 3) * 3 + 1) % pool.length]; ai.push({ s: -999, lat: 1.9, lane: 1, ln: k % 2, v: 0, vmax: 14 + rnd() * 9, kc: 30, mesh: cloneCar(id), fin: 0, tr: true }); }   // 자유 드라이브: 같은 방향으로 가는 다른 차 6대 (시속 50~83km)
             else if (battle) { ai.push({ s: START_S - 2, lat: 3, lane: 2, v: 0, vmax: (29 + d * 3.5) * DF.v * (map.city ? 1.5 : 1), kc: (12 + d * 5) * gr * DF.k, carId: pool[map.idx % pool.length], mesh: cloneCar(pool[map.idx % pool.length]), fin: 0, rival: true }); ai[0].lat = ROAD_W / 4; me.lat = -ROAD_W / 4; me.s = START_S - 2; }   // 고개 배틀: 라이벌과 나란히
             else {
                 for (let k = 0; k < 9; k++) {   // 랠리: 9대 + 나 = 10대, 2대씩 5줄, 나는 맨 뒤
@@ -1406,10 +1416,10 @@
             const go = R.phase !== "count";
             // 내 차
             const thr = go && !me.fin && (keys.ArrowUp || keys.w) ? 1 : 0, brk = go && !me.fin && (keys.ArrowDown || keys.s) ? 1 : 0;
-            const sIn = me.fin ? 0 : ((keys.ArrowRight || keys.d) ? 1 : 0) - ((keys.ArrowLeft || keys.a) ? 1 : 0);
+            const sIn = me.fin ? 0 : clamp(((keys.ArrowRight || keys.d) ? 1 : 0) - ((keys.ArrowLeft || keys.a) ? 1 : 0) + (st.tilt ? st.axis || 0 : 0), -1, 1);
             me.steer += (sIn - me.steer) * Math.min(1, dt * (sIn ? 6 : 9));
             // 드리프트: 핸들을 꺾은 채 브레이크(↓)나 Space 를 톡 → 차 뒤가 미끄러짐. 핸들을 풀거나 느려지면 끝
-            if (go && !me.fin && me.v > 14 && sIn && (keys[" "] || brk)) me.drift = true;
+            if (go && !me.fin && me.v > 14 && Math.abs(sIn) > 0.3 && (keys[" "] || brk)) me.drift = true;
             if (me.drift && ((!sIn && Math.abs(me.slip) < 0.1) || me.v < 9)) me.drift = false;
             me.slip += ((me.drift ? me.steer * me.st.slip : 0) - me.slip) * Math.min(1, dt * (me.drift ? 3.2 : 4));
             const offD = Math.abs(me.lat) - (ROAD_W / 2 + 0.3), off = offD > 0, vmax = off ? Math.max(8, 14 - offD * 0.15) : me.st.vmax;   // 랠리: 코스 밖은 자유롭게 가되 멀어질수록 느려짐
@@ -1429,7 +1439,7 @@
             if (off && me.v > 5) emitDust(me, 2); else if (world.M.dust && me.v > 12) emitDust(me, 1);
             // 상대 차
             for (const c of R.ai) {
-                if (!go) continue;
+                if (!go || (c.tr && c.s < -100)) continue;
                 if (c.fin) {   // 도착한 차: 도착선 뒤 정해진 자리(c.slot)까지 가서 멈춤 (차끼리 겹치지 않게)
                     const sl = c.slot, ds = Math.max(0, sl.s - c.s), el = sl.lat - c.lat;
                     c.v = Math.min(c.v + 6 * dt, ds * 5, 40); if (ds < 0.05) { c.v = 0; c.park = true; }   // park: 제자리에 섬
@@ -1440,8 +1450,8 @@
                 const vt = Math.min(c.vmax, kmax > 1e-4 ? Math.sqrt(c.kc / kmax) : 99);
                 c.v += clamp(vt - c.v, -14 * dt, (R.map.city ? 9 : 7.5) * dt * (1 - c.v / (R.map.city ? 62 : 40)));
                 // 앞차 피하기 (차로 바꾸기)
-                for (const o of R.all) { if (o === c) continue; const ds = o.s - c.s; if (ds > 0 && ds < 18 && Math.abs(o.lat - c.lat) < 2.6 && o.v < c.v) { const opts = (R.battle ? [0, 2] : [0, 1, 2]).filter((l) => l !== c.lane).sort((p, q) => Math.abs(p - c.lane) - Math.abs(q - c.lane)); for (const l of opts) if (!R.all.some((x) => x !== c && Math.abs(x.s - c.s) < 10 && Math.abs(x.lat - LANES[l]) < 2.4)) { c.lane = l; break; } } }
-                const tl = R.battle ? (c.lane ? 1 : -1) * ROAD_W / 4 : LANES[c.lane]; c.dl = clamp(tl - c.lat, -2.4 * dt, 2.4 * dt); c.lat += c.dl;
+                if (!c.tr) for (const o of R.all) { if (o === c) continue; const ds = o.s - c.s; if (ds > 0 && ds < 18 && Math.abs(o.lat - c.lat) < 2.6 && o.v < c.v) { const opts = (R.battle ? [0, 2] : [0, 1, 2]).filter((l) => l !== c.lane).sort((p, q) => Math.abs(p - c.lane) - Math.abs(q - c.lane)); for (const l of opts) if (!R.all.some((x) => x !== c && Math.abs(x.s - c.s) < 10 && Math.abs(x.lat - LANES[l]) < 2.4)) { c.lane = l; break; } } }
+                const tl = c.tr ? (ROAD_W >= 15 ? (c.ln ? 5.6 : 1.9) : 2.75) : R.battle ? (c.lane ? 1 : -1) * ROAD_W / 4 : LANES[c.lane]; c.dl = clamp(tl - c.lat, -2.4 * dt, 2.4 * dt); c.lat += c.dl;
                 c.s += c.v * dt;
             }
             // 부딪힘 (s·lat 공간)
@@ -1538,7 +1548,7 @@
                 const sd2 = Math.sin(me.slip) * 6; cam.lookAt(w.x + dx * 20 - dz * sd2, w.y + 1.0 + (at(C, me.s + 20).y - at(C, me.s).y), w.z + dz * 20 + dx * sd2);
             }
             cam.updateProjectionMatrix(); if (world.sky) world.sky.position.copy(cam.position);
-            for (const c of R.ai) { const p = c.mesh.position; c.mesh.visible = st.view === 2 || Math.hypot(p.x - cam.position.x, p.y + 0.7 - cam.position.y, p.z - cam.position.z) > 3.4; }   // 카메라에 겹친 차는 잠깐 숨김
+            for (const c of R.ai) { if (c.tr && c.s < -100) { c.mesh.visible = false; continue; } const p = c.mesh.position; c.mesh.visible = st.view === 2 || Math.hypot(p.x - cam.position.x, p.y + 0.7 - cam.position.y, p.z - cam.position.z) > 3.4; }   // 카메라에 겹친 차는 잠깐 숨김
             if (world.sun && st.gfx) { world.sun.position.set(w.x + world.sunOff.x, w.y + world.sunOff.y, w.z + world.sunOff.z); world.sun.target.position.set(w.x, w.y, w.z); }
             if (world.carLight) world.carLight.position.set(w.x, w.y + 4, w.z);
             if (world.head2 && R.ai[0]) { const c = R.ai[0], cx = Math.cos(c.hd), cz = Math.sin(c.hd), py = c.mesh.position.y; world.head2.position.set(c.wx + cx * 1.8, py + 1, c.wz + cz * 1.8); world.head2.target.position.set(c.wx + cx * 30, py, c.wz + cz * 30); }
@@ -1636,7 +1646,7 @@
             if (R.cp && R.cp.msgT > 0 && R.cp.i) { const P = R.cp, k = P.i - 1, t = P.t[k], d = P.best ? t - P.best[k] : null; txt(`체크포인트 ${P.i}/3  ${fmtT(t)}`, W / 2, 74, "#7fc8ff", 16, "center"); if (d != null) txt(`${d <= 0 ? "-" : "+"}${Math.abs(d).toFixed(2)}초 (최고 기록 구간 대비)`, W / 2, 92, d <= 0 ? "#7ee0a0" : "#ff8aa8", 13, "center"); }
             if (st.keyHelp) { const L = [["↑ ↓", "가속 · 브레이크"], ["← →", "핸들"], ["Space", "드리프트"], ...(R.free ? [["Z X", "갈림길 좌 · 우"]] : []), ["C", "시점"], ["R", "길 가운데로"], ["B", R.map.city ? "라디오 켬 · 끔" : "음악 켬 · 끔"], ["N", R.map.city ? "다음 방송" : "다음 곡"], ["Q", "메뉴로"], ["H", "이 설명 숨김"]];
                 hx.fillStyle = "#0008"; hx.fillRect(W - 132, 113, 128, L.length * 12 + 4); L.forEach(([a, b], k) => { txt(a, W - 129, 124 + k * 12, "#ffd479", 11); txt(b, W - 7, 124 + k * 12, "#e8e4f0", 11, "right", 84); }); }
-            else txt("H 단축키", W - 7, 124, "#ffffff88", 11, "right");
+            else if (!PAD) txt("H 단축키", W - 7, 124, "#ffffff88", 11, "right");
             drawMinimap(R);
             if (C.real) txt("© OpenStreetMap contributors", 6, H - 5, "#ffffffaa", 11);   // 왼쪽 아래 (오른쪽 아래는 [☰ 메뉴] 손잡이에 가려짐)
             if (!R.free) txt(`${C.startName || "출발"} → ${C.endName || "도착"}`, W - 8, 94, "#ddd", 11, "right", 200);
@@ -1797,11 +1807,64 @@
         function setMap(i) { st.mapI[st.gm] = i; save("mapI", st.mapI); buildMenu(); if (RK.el) rkShow(curMap(), null); }
         function endSound() { bgmStop(); AUD.loopsOff(); if (race) { race.eng && race.eng.off(); race.reng && race.reng.off(); } }
         function keyup(e) { if (e && e.target && /^(INPUT|TEXTAREA)$/.test(e.target.tagName)) return; keys[keyOf(e)] = false; }
+        // ---------------------------------------------------- 터치 조작 (휴대폰 · 태블릿): 화면 단추 + 기울여 핸들 — 화면(모드 고르기 · 맵 · 달리기 · 도착)마다 맞는 단추만
+        let PAD = null;
+        function mkPad() {
+            if (!(window.__touch || (window.matchMedia && matchMedia("(pointer: coarse)").matches))) return;
+            const root = document.createElement("div"); root.className = "r3dpad";
+            const B = (k, t, css, x) => `<button data-k="${k}" ${x || ""} style="${css || ""}">${t}</button>`;
+            root.innerHTML = `<style>
+.r3dpad{position:fixed;inset:0;z-index:40;pointer-events:none;touch-action:none;--m:max(12px,env(safe-area-inset-left));--mr:max(12px,env(safe-area-inset-right));--mb:max(12px,env(safe-area-inset-bottom))}
+.r3dpad button{position:absolute;pointer-events:auto;touch-action:none;border:2px solid rgba(255,255,255,.55);background:rgba(20,24,40,.45);color:#fff;font:800 15px/1.15 system-ui,sans-serif;border-radius:14px;-webkit-tap-highlight-color:transparent;padding:0;white-space:nowrap;user-select:none;-webkit-user-select:none}
+.r3dpad button.on{background:rgba(255,212,121,.7);color:#1a1d2a}.r3dpad .go{background:rgba(60,170,110,.75)}
+.r3dpad>div{position:absolute;inset:0;display:none;pointer-events:none}
+.r3dpad[data-s=race] .pR,.r3dpad[data-s=pick] .pP,.r3dpad[data-s=menu] .pM,.r3dpad[data-s=done] .pD{display:block}
+.r3dpad .col{position:absolute;display:grid;gap:6px;pointer-events:none}.r3dpad .col button{position:static;height:36px;font-size:13px;border-width:1px;border-radius:10px}
+.r3dpad [hidden]{display:none!important}</style>
+<div class="pR">${B("ArrowLeft", "◀", "left:var(--m);bottom:var(--mb);width:70px;height:70px;font-size:30px", "data-hold data-if=keys")}${B("ArrowRight", "▶", "left:calc(var(--m) + 80px);bottom:var(--mb);width:70px;height:70px;font-size:30px", "data-hold data-if=keys")}
+${B("ArrowUp", "가속", "right:var(--mr);bottom:var(--mb);width:74px;height:96px;font-size:22px", "data-hold")}${B("ArrowDown", "브레<br>이크", "right:var(--mr);bottom:calc(var(--mb) + 104px);width:74px;height:62px", "data-hold")}${B(" ", "드리프트", "right:var(--mr);bottom:calc(var(--mb) + 174px);width:74px;height:48px;font-size:13px", "data-hold")}
+<button data-more style="left:var(--m);top:27%;width:44px;height:34px;font-size:18px;border-width:1px;border-radius:10px">≡</button>
+<div class="col" data-morebox hidden style="left:calc(var(--m) + 50px);top:27%;grid-template-columns:60px 60px">${B("q", "메뉴")}${B("c", "시점")}${B("r", "복귀")}${B("b", "소리")}</div>
+<div class="col" style="left:var(--m);bottom:calc(var(--mb) + 80px);grid-template-columns:72px 72px">${B("z", "◀ 길", "", "data-if=free")}${B("x", "길 ▶", "", "data-if=free")}</div></div>
+<div class="pP">${B("ArrowUp", "▲", "left:var(--m);bottom:calc(var(--mb) + 80px);width:120px;height:70px;font-size:28px")}${B("ArrowDown", "▼", "left:var(--m);bottom:var(--mb);width:120px;height:70px;font-size:28px")}
+<button class="go" data-k="Enter" style="right:var(--mr);bottom:var(--mb);width:120px;height:96px;font-size:22px">선택</button>${B("q", "뒤로", "right:var(--mr);bottom:calc(var(--mb) + 106px);width:120px;height:54px")}</div>
+<div class="pM"><div class="col" style="left:var(--m);top:8px;grid-template-columns:62px 62px">${B("v", "차")}${B("f", "차 색")}${B("c", "시점")}${B("p", "화질")}${B("b", "소리")}${B("t", "날씨")}${B("d", "난이도", "", "data-if=diff")}${B("u", "오르내림", "", "data-if=updown")}${B("g", "고스트", "", "data-if=ghost")}${B("l", "순위", "", "data-if=rank")}<button data-tilt>기울기</button></div>
+${B("ArrowLeft", "◀", "left:var(--m);bottom:var(--mb);width:62px;height:62px;font-size:24px")}${B("ArrowRight", "▶", "left:calc(var(--m) + 68px);bottom:var(--mb);width:62px;height:62px;font-size:24px")}
+<button class="go" data-k="Enter" style="right:var(--mr);bottom:var(--mb);width:120px;height:96px;font-size:22px">출발</button>${B("q", "뒤로", "right:var(--mr);bottom:calc(var(--mb) + 106px);width:120px;height:54px")}
+<button data-full style="right:var(--mr);top:60px;width:120px;height:40px;font-size:13px;border-width:1px">전체화면</button></div>
+<div class="pD"><button class="go" data-k="Enter" style="right:var(--mr);bottom:var(--mb);width:120px;height:80px;font-size:20px">확인</button></div>`;
+            document.body.appendChild(root);
+            const ev = (k) => ({ key: k, code: "", target: null, preventDefault() {} }), ups = [], q = (s) => root.querySelector(s);
+            root.querySelectorAll("button[data-k]").forEach((b) => {
+                const k = b.dataset.k, hold = "hold" in b.dataset; let id = null;
+                const up = (e) => { if (id === null || (e && e.pointerId !== id)) return; id = null; b.classList.remove("on"); keyup(ev(k)); };
+                b.addEventListener("pointerdown", (e) => { e.preventDefault(); if (id !== null) return; id = e.pointerId; try { b.setPointerCapture(id); } catch { /* 무시 */ } b.classList.add("on"); key(ev(k)); if (!hold) setTimeout(() => up(), 120); });
+                ups.push(() => up()); for (const t of ["pointerup", "pointercancel", "lostpointercapture"]) b.addEventListener(t, up);
+                b.addEventListener("contextmenu", (e) => e.preventDefault());
+            });
+            q("[data-more]").onclick = () => { const m = q("[data-morebox]"); m.hidden = !m.hidden; };
+            q("[data-full]").onclick = () => { const d = document.documentElement; if (document.fullscreenElement) document.exitFullscreen(); else if (d.requestFullscreen) d.requestFullscreen().then(() => { try { screen.orientation.lock("landscape").catch(() => {}); } catch { /* 무시 */ } }).catch(() => {}); };
+            // 기울여 핸들: 가로로 든 휴대폰을 운전대처럼 돌림 (중력 방향으로 각도를 잼 · 3° 까지는 0, 25° 에서 끝까지)
+            const onMo = (e) => { const g = e.accelerationIncludingGravity; if (!g || g.x == null) return; const an = (screen.orientation && screen.orientation.angle) || 0, s = an === 270 ? -1 : 1; let gx = g.x * s, gy = g.y * s; if (gx < 0) { gx = -gx; gy = -gy; } const d = Math.atan2(gy, gx) * 57.3, a = Math.abs(d); st.axis = a < 3 ? 0 : Math.sign(d) * Math.min(1, (a - 3) / 22); };
+            const tiltSet = (on) => { st.tilt = on; save("tilt", on); st.axis = 0; removeEventListener("devicemotion", onMo); if (on) addEventListener("devicemotion", onMo); q("[data-tilt]").classList.toggle("on", on); last = ""; };
+            q("[data-tilt]").onclick = () => { if (st.tilt) return tiltSet(false); const D = window.DeviceMotionEvent; if (!D) { st.radioErr = 3; st.radioMsg = "이 기기는 기울기 센서를 쓸 수 없음"; return; } if (D.requestPermission) D.requestPermission().then((r) => tiltSet(r === "granted")).catch(() => tiltSet(false)); else tiltSet(true); };
+            let last = ""; const blur = () => ups.forEach((f) => f());
+            const sync = () => {
+                const m = (st.mode === "race" && race ? race.map : curMap()) || {}, s = st.mode === "race" ? (race && race.phase === "done" ? "done" : "race") : st.mode === "menu" ? (st.pk ? "pick" : "menu") : "done";
+                const F = { free: !!m.free, diff: !m.ghost && !m.free, updown: !!m.road && !m.city, ghost: !!m.ghost, rank: !m.free, keys: !st.tilt }, kk = s + JSON.stringify(F);
+                if (kk === last) return; last = kk; blur(); root.dataset.s = s; document.body.classList.toggle("r3d-side", s === "menu" || s === "pick");
+                root.querySelectorAll("[data-if]").forEach((b) => { b.hidden = !F[b.dataset.if]; });
+            };
+            if (load("tilt", false) === true && window.DeviceMotionEvent && !window.DeviceMotionEvent.requestPermission) tiltSet(true);
+            sync(); const iv = setInterval(sync, 150); addEventListener("blur", blur);
+            PAD = { off() { clearInterval(iv); removeEventListener("blur", blur); removeEventListener("devicemotion", onMo); document.body.classList.remove("r3d-side"); root.remove(); PAD = null; } };
+        }
         function peek() {
             const R = race; return { mode: st.mode, view: st.view, gm: st.gm, mapI: st.mapI[st.gm], sprites: ATL.count, msg: st.msg, err: st.err, note: st.note || "", snd: st.snd, radio: { busy: RADIO.busy, on: !!RADIO.el, msg: st.radioErr > 0 ? st.radioMsg || "" : "" },
                 race: R && { t: +R.t.toFixed(2), phase: R.phase, L: Math.round(R.C.L), map: R.map.name, me: { slip: +R.me.slip.toFixed(2), drift: R.me.drift, s: +R.me.s.toFixed(1), lat: +R.me.lat.toFixed(2), v: +R.me.v.toFixed(1), yaw: +R.me.yaw.toFixed(3) }, ai: R.ai.map((c) => ({ s: Math.round(c.s), v: +c.v.toFixed(1), lane: c.lane })), rank: R.rank },
                 draw: renderer && renderer.info.render };
         }
+        mkPad();
         return {
             key, keyup,
             ui() { const m = (st.mode === "race" && race ? race.map : curMap()) || {}; return { mode: st.mode, pick: st.mode === "menu" && !!st.pk, done: !!(st.mode === "race" && race && race.phase === "done"), free: !!m.free, city: !!m.city, ghost: !!m.ghost, road: !!m.road }; },   // 껍데기(터치 단추)가 지금 화면을 알 수 있게
@@ -1812,7 +1875,7 @@
             ],
             choice: { label: "모드", items: ["한국 고갯길 배틀", "한국 고갯길 고스트", "일본 고갯길 배틀", "일본 고갯길 고스트", "랠리 10대", "랠리 고스트", "밤 드라이브 자유", "밤 드라이브 고스트"], get: () => MODES.indexOf(st.gm), set: (i) => { if (st.mode === "menu") { st.pk = null; setMode(MODES[i]); } void (MODES[i]); } },
             choice2: { label: "맵", items: Array.from({ length: 40 }, (_, i) => `${i + 1}번`), get: () => st.mapI[st.gm], set: (i) => { if (st.mode === "menu") setMap(i % MAPS[st.gm].length); } },
-            stop() { rkHide(); alive = false; cancelAnimationFrame(raf); ro.disconnect(); document.removeEventListener("visibilitychange", onVis); el.style.background = elBg; endSound(); AUD.close(); disposeWorld(); if (renderer) { renderer.dispose(); try { renderer.forceContextLoss(); } catch { /* 무시 */ } } },
+            stop() { rkHide(); if (PAD) PAD.off(); alive = false; cancelAnimationFrame(raf); ro.disconnect(); document.removeEventListener("visibilitychange", onVis); el.style.background = elBg; endSound(); AUD.close(); disposeWorld(); if (renderer) { renderer.dispose(); try { renderer.forceContextLoss(); } catch { /* 무시 */ } } },
         };
     }
 
