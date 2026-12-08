@@ -1240,11 +1240,16 @@
                     for (let j = 0; j < n; j += 4) if (Math.hypot(C.pts[j][0] - p[0], C.pts[j][1] - p[2]) < r + 60) { ok = false; break; }
                     if (ok) { const c = new T.Color(M.snow ? 0xdfe6f0 : M.grass).multiplyScalar(0.55 + rnd() * 0.2); pushI("mount", p[0], C.y[i] - (M.touge && sd > 0 ? 150 : 25) + hh / 2, p[2], qI, r, hh, r, c.getHex()); }
                 }
-                const g = new T.BufferGeometry(); g.setAttribute("position", new T.Float32BufferAttribute(pos, 3)); g.setAttribute("uv", new T.Float32BufferAttribute(uv, 2)); g.setAttribute("normal", new T.Float32BufferAttribute(nor, 3)); g.setIndex(idx);
-                scene.add(new T.Mesh(g, new T.MeshLambertMaterial({ map: ATL.tex, alphaTest: 0.5, side: T.DoubleSide })));
+                // 그림 판(나무·풀 등): 300m 구역마다 한 덩어리 → 카메라 시야 밖 구역은 그리지 않음 (덩어리마다 경계구로 자동 판정)
+                { const CELL = 300, cells = new Map(), sm = TXC.sm || (TXC.sm = new T.MeshLambertMaterial({ map: ATL.tex, alphaTest: 0.5, side: T.DoubleSide }));
+                  for (let q = 0; q < pos.length / 12; q++) { const k = Math.floor(pos[q * 12] / CELL) + "," + Math.floor(pos[q * 12 + 2] / CELL); let c = cells.get(k); if (!c) cells.set(k, (c = { p: [], u: [], n: [], i: [] })); const b = c.p.length / 3; for (let v = 0; v < 12; v++) { c.p.push(pos[q * 12 + v]); c.n.push(nor[q * 12 + v]); } for (let v = 0; v < 8; v++) c.u.push(uv[q * 8 + v]); for (const o of [0, 1, 2, 0, 2, 3]) c.i.push(b + o); }
+                  for (const c of cells.values()) { const g = new T.BufferGeometry(); g.setAttribute("position", new T.Float32BufferAttribute(c.p, 3)); g.setAttribute("uv", new T.Float32BufferAttribute(c.u, 2)); g.setAttribute("normal", new T.Float32BufferAttribute(c.n, 3)); g.setIndex(c.i); scene.add(new T.Mesh(g, sm)); } }
                 ATL.count = pos.length / 12;
                 const G3 = { box: new T.BoxGeometry(1, 1, 1), roof: new T.ConeGeometry(0.707, 1, 4).rotateY(Math.PI / 4), glow: new T.BoxGeometry(1, 1, 1), mount: new T.ConeGeometry(1, 1, 6), trunk: new T.CylinderGeometry(1, 1.3, 1, 5), cone: new T.ConeGeometry(0.5, 1, 7), ico: new T.IcosahedronGeometry(0.5, 0), dode: new T.DodecahedronGeometry(0.5, 0), cyl: new T.CylinderGeometry(0.5, 0.5, 1, 8) };
-                for (const [k, L] of Object.entries(inst)) { if (!L.length) continue; const im = new T.InstancedMesh(G3[k], k === "glow" ? new T.MeshBasicMaterial({ toneMapped: false }) : new T.MeshStandardMaterial({ flatShading: true, roughness: 0.95 }), L.length), c = new T.Color(); L.forEach(([mx, hex], j) => { im.setMatrixAt(j, mx); im.setColorAt(j, c.setHex(hex)); }); im.castShadow = k !== "trunk" && k !== "glow" && k !== "mount"; im.receiveShadow = true; scene.add(im); ATL.count += L.length; }
+                for (const [k, L0] of Object.entries(inst)) { if (!L0.length) continue; const mat = k === "glow" ? new T.MeshBasicMaterial({ toneMapped: false }) : new T.MeshStandardMaterial({ flatShading: true, roughness: 0.95 }), CELL = k === "mount" ? 1e9 : 300, cells = new Map(), v = new T.Vector3();   // 같은 모양은 한 번에(인스턴싱) · 300m 구역으로 나눠 시야 밖은 빼기 (먼 산은 한 덩어리)
+                    for (const e of L0) { v.setFromMatrixPosition(e[0]); const key = Math.floor(v.x / CELL) + "," + Math.floor(v.z / CELL); if (!cells.has(key)) cells.set(key, []); cells.get(key).push(e); }
+                    for (const L of cells.values()) { const im = new T.InstancedMesh(G3[k], mat, L.length), c = new T.Color(); L.forEach(([mx, hex], j) => { im.setMatrixAt(j, mx); im.setColorAt(j, c.setHex(hex)); }); im.computeBoundingSphere(); im.castShadow = k !== "trunk" && k !== "glow" && k !== "mount"; im.receiveShadow = true; scene.add(im); }
+                    ATL.count += L0.length; }
             }
             // 커브 표지판 (급한 굽이 바깥쪽 갈매기 무늬) — 모든 분위기, 밤에는 빛남
             {
