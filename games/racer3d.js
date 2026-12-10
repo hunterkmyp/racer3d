@@ -346,6 +346,18 @@
             if (!b) continue; const C = NETC.E[b.e].C, i = Math.min(b.i, C.n - 1), p = C.pts[i]; LMC.push({ name, kind, x, z, e: b.e, i, d: Math.round(b.d), sd: (x - p[0]) * -Math.sin(C.th[i]) + (z - p[1]) * Math.cos(C.th[i]) >= 0 ? 1 : -1 }); }
         return LMC;
     }
+    // 가게 이름: 업종마다 지어낸 이름 몇 개를 돌려 씀 (실제 상표를 쓰지 않음 · 비슷하게 흉내 내지도 않음)
+    const SHOPN = { c: [["하루24 편의점", "#1f8a5a"], ["모퉁이 편의점", "#2a5ad0"], ["별밤 편의점", "#7a3ac0"]], k: [["달콩커피", "#6a4a2a"], ["구름다방", "#3a8aa0"], ["솔바람 카페", "#2a7a4a"]], f: [["버거마루", "#d04a1a"], ["한입분식", "#e0902a"], ["튀김공방", "#c0352a"]], n: [["새솔은행", "#1a4a9a"], ["두레은행", "#0a7a6a"]], g: [["달려 주유소", "#d03a2a"], ["한길 주유소", "#e0a01a"]], m: [["큰장마트", "#d0352a"], ["알뜰 장터", "#e07a1a"]], d: [["별빛 백화점", "#8a2a6a"]], b: [["빵굽는 집", "#a8702a"]], p: [["늘봄약국", "#1a8a4a"]], v: [["은하 영화관", "#4a2a8a"]],
+        r: [["엄마손 국밥", "#8a3a1a"], ["돌솥집", "#5a3a2a"], ["맛나 칼국수", "#2a6a8a"], ["불맛 갈비", "#b02a1a"], ["바다횟집", "#1a5aa0"], ["청기와 냉면", "#1a7a8a"], ["골목 떡볶이", "#d0402a"], ["장터 순대국", "#7a4a1a"], ["옛날 짜장", "#3a3a3a"], ["숯불 닭갈비", "#c04a1a"], ["시골 보리밥", "#5a7a2a"], ["만두 빚는 집", "#8a5a3a"]] };
+    let SHC = null;
+    function shopNear() {
+        if (SHC) return SHC; SHC = []; if (!NETC || !window.R3D_SHOP) return SHC;
+        for (const t of window.R3D_SHOP.split(";")) { const [xs, zs, cat] = t.split(","), x = +xs, z = +zs, N = SHOPN[cat]; if (!N) continue; let b = null;
+            for (const e of NETC.E) for (let i = 0; i < e.pts.length; i += 2) { const d = (e.pts[i][0] - x) ** 2 + (e.pts[i][1] - z) ** 2; if (!b || d < b.d) b = { e: e.id, i, d }; }
+            if (!b) continue; const C = NETC.E[b.e].C, i = Math.min(b.i, C.n - 1), p = C.pts[i], nm = N[Math.abs(Math.round(x * 7 + z * 13)) % N.length];
+            SHC.push({ e: b.e, i, sd: (x - p[0]) * -Math.sin(C.th[i]) + (z - p[1]) * Math.cos(C.th[i]) >= 0 ? 1 : -1, t: nm[0], col: nm[1] }); }
+        return SHC;
+    }
     const netPts = (c) => (c.d > 0 ? NETC.E[c.id].pts : NETC.E[c.id].rpts);
     const netEnd = (c) => (c.d > 0 ? NETC.E[c.id].b : NETC.E[c.id].a);
     const netHead = (c, end) => { const P = netPts(c), n = P.length, k = Math.min(n - 1, 4), a = end ? P[n - 1 - k] : P[0], b = end ? P[n - 1] : P[k]; return Math.atan2(b[1] - a[1], b[0] - a[0]); };
@@ -1355,17 +1367,20 @@
                 const p = C.pts[i]; g.position.set(p[0], C.y[i], p[1]); g.rotation.y = Math.PI / 2 - C.th[i]; scene.add(g); }
             };
             if (map.free) { NETC.E.forEach((e, k) => { ROAD_W = e.w; ROAD_LN = e.w >= 15 ? 4 : 2; addCourse(e.C, { net: true, first: k === 0, bld: e.bld }); }); ROAD_W = 15; ROAD_LN = 4;
-                if (lmNear().length) {   // 이름난 곳 안내판 (역 · 유적 · 공원 · 병원 등 · OSM): 가장 가까운 길가에 세움 — 글자는 그림 한 장에 모아 그림
-                    const L = lmNear(), rows = Math.ceil(L.length / 4), cv = cvs(1024, rows * 64, (g) => { g.textAlign = "center"; g.textBaseline = "middle"; L.forEach((m, k) => { const x = (k % 4) * 256, y = Math.floor(k / 4) * 64; g.fillStyle = { s: "#2a6ad8", l: "#a8642a", p: "#2a8a4a", h: "#22909a" }[m.kind]; g.fillRect(x, y, 256, 64); g.strokeStyle = "#fff"; g.lineWidth = 3; g.strokeRect(x + 4, y + 4, 248, 56); g.fillStyle = "#fff"; const t = m.name + (m.d > 60 ? `  ${Math.round(m.d / 10) * 10}m` : ""); let fs = 30; g.font = `bold ${fs}px sans-serif`; while (g.measureText(t).width > 236 && fs > 12) { fs -= 2; g.font = `bold ${fs}px sans-serif`; } g.fillText(t, x + 128, y + 34); }); });
-                    const P = [], U = [], I = [], PP = [], PI = [], used = {};
-                    L.forEach((m, k) => { const C2 = NETC.E[m.e].C; let i = clamp(m.i, 8, C2.n - 9); while (used[m.e + ":" + i]) i = Math.min(C2.n - 9, i + 4); used[m.e + ":" + i] = 1;
-                        const p = C2.pts[i], th = C2.th[i], nx = -Math.sin(th) * m.sd, nz = Math.cos(th) * m.sd, off = NETC.E[m.e].w / 2 + 2.6, cx = p[0] + nx * off, cz = p[1] + nz * off, u0 = (k % 4) / 4, v1 = 1 - Math.floor(k / 4) / rows, v0 = v1 - 1 / rows;
-                        for (const f of [1, -1]) { const b = P.length / 3, ax = nx * 2.2 * f, az = nz * 2.2 * f, ex = Math.cos(th) * 0.06 * f, ez = Math.sin(th) * 0.06 * f; P.push(cx - ax + ex, 3.3, cz - az + ez, cx + ax + ex, 3.3, cz + az + ez, cx + ax + ex, 4.4, cz + az + ez, cx - ax + ex, 4.4, cz - az + ez); U.push(u0 + 0.25, v0, u0, v0, u0, v1, u0 + 0.25, v1); I.push(b, b + 1, b + 2, b, b + 2, b + 3); }
-                        for (const q of [-1.8, 1.8]) { const b = PP.length / 3, x = cx + nx * q, z = cz + nz * q, w = 0.06; PP.push(x - w, 0, z - w, x + w, 0, z - w, x + w, 0, z + w, x - w, 0, z + w, x - w, 3.3, z - w, x + w, 3.3, z - w, x + w, 3.3, z + w, x - w, 3.3, z + w); PI.push(b, b + 1, b + 5, b, b + 5, b + 4, b + 1, b + 2, b + 6, b + 1, b + 6, b + 5, b + 2, b + 3, b + 7, b + 2, b + 7, b + 6, b + 3, b, b + 4, b + 3, b + 4, b + 7); } });
+                const boards = (L0, hwid, y0, y1, offAdd, legs) => {   // 길가 글자 판: 같은 글자는 그림 한 칸을 같이 씀 (그림 한 장에 모음)
+                    if (!L0.length) return; const keyOf2 = (m) => m.col + m.t, uniq = [...new Map(L0.map((m) => [keyOf2(m), m])).values()], slot = new Map(uniq.map((m, k) => [keyOf2(m), k])), L = uniq, rows = Math.ceil(L.length / 4), cv = cvs(1024, rows * 64, (g) => { g.textAlign = "center"; g.textBaseline = "middle"; L.forEach((m, k) => { const x = (k % 4) * 256, y = Math.floor(k / 4) * 64; g.fillStyle = m.col; g.fillRect(x, y, 256, 64); g.strokeStyle = "#fff"; g.lineWidth = 3; g.strokeRect(x + 4, y + 4, 248, 56); g.fillStyle = "#fff"; const t = m.t; let fs = 30; g.font = `bold ${fs}px sans-serif`; while (g.measureText(t).width > 236 && fs > 12) { fs -= 2; g.font = `bold ${fs}px sans-serif`; } g.fillText(t, x + 128, y + 34); }); });
+                    const P = [], U = [], I = [], PP = [], PI = [];
+                    L0.forEach((m) => { const k = slot.get(keyOf2(m)), C2 = NETC.E[m.e].C; let i = clamp(m.i, 8, C2.n - 9), tries = 0; while (USED[m.e + ":" + m.sd + ":" + i] && tries++ < 6) i = Math.min(C2.n - 9, i + 3); if (USED[m.e + ":" + m.sd + ":" + i]) return; USED[m.e + ":" + m.sd + ":" + i] = 1;
+                        const p = C2.pts[i], th = C2.th[i], nx = -Math.sin(th) * m.sd, nz = Math.cos(th) * m.sd, off = NETC.E[m.e].w / 2 + offAdd, cx = p[0] + nx * off, cz = p[1] + nz * off, u0 = (k % 4) / 4, v1 = 1 - Math.floor(k / 4) / rows, v0 = v1 - 1 / rows;
+                        for (const f of [1, -1]) { const b = P.length / 3, ax = nx * hwid * f, az = nz * hwid * f, ex = Math.cos(th) * 0.06 * f, ez = Math.sin(th) * 0.06 * f; P.push(cx - ax + ex, y0, cz - az + ez, cx + ax + ex, y0, cz + az + ez, cx + ax + ex, y1, cz + az + ez, cx - ax + ex, y1, cz - az + ez); U.push(u0 + 0.25, v0, u0, v0, u0, v1, u0 + 0.25, v1); I.push(b, b + 1, b + 2, b, b + 2, b + 3); }
+                        for (const q of legs) { const b = PP.length / 3, x = cx + nx * q, z = cz + nz * q, w = 0.06; PP.push(x - w, 0, z - w, x + w, 0, z - w, x + w, 0, z + w, x - w, 0, z + w, x - w, y0, z - w, x + w, y0, z - w, x + w, y0, z + w, x - w, y0, z + w); PI.push(b, b + 1, b + 5, b, b + 5, b + 4, b + 1, b + 2, b + 6, b + 1, b + 6, b + 5, b + 2, b + 3, b + 7, b + 2, b + 7, b + 6, b + 3, b, b + 4, b + 3, b + 4, b + 7); } });
                     const tx = new T.CanvasTexture(cv); tx.colorSpace = T.SRGBColorSpace; tx.anisotropy = 8;
                     const g = new T.BufferGeometry(); g.setAttribute("position", new T.Float32BufferAttribute(P, 3)); g.setAttribute("uv", new T.Float32BufferAttribute(U, 2)); g.setIndex(I); const sm = new T.Mesh(g, new T.MeshBasicMaterial({ map: tx, side: T.DoubleSide, toneMapped: false })); sm.frustumCulled = false; scene.add(sm);
                     const g2 = new T.BufferGeometry(); g2.setAttribute("position", new T.Float32BufferAttribute(PP, 3)); g2.setIndex(PI); const pm = new T.Mesh(g2, new T.MeshBasicMaterial({ color: 0x8a8f96, side: T.DoubleSide })); pm.frustumCulled = false; scene.add(pm);
-                }
+                };
+                const USED = {};
+                boards(lmNear().map((m) => ({ ...m, t: m.name + (m.d > 60 ? `  ${Math.round(m.d / 10) * 10}m` : ""), col: { s: "#2a6ad8", l: "#a8642a", p: "#2a8a4a", h: "#22909a" }[m.kind] })), 2.2, 3.3, 4.4, 2.6, [-1.8, 1.8]);   // 이름난 곳 안내판 (역 · 유적 · 공원 · 병원 등 · OSM)
+                boards(shopNear(), 1.5, 2.7, 3.5, 3.6, [0]);   // 가게 간판: 자리 · 업종만 OSM, 이름은 지어낸 것 (실제 상표 아님)
                 if (M.night && world3.lamps && world3.lamps.length) {   // 젖은 길에 비친 가로등 빛 (길 방향으로 길게 늘인 빛 판 · 한 덩어리)
                     const P = [], U = [], I = []; for (const l of world3.lamps) { const tx = Math.cos(l.th) * 9, tz = Math.sin(l.th) * 9, nx = -Math.sin(l.th) * 1.4, nz = Math.cos(l.th) * 1.4, y = l.y - 6.8 + 0.05, b = P.length / 3; P.push(l.rx - tx - nx, y, l.rz - tz - nz, l.rx + tx - nx, y, l.rz + tz - nz, l.rx + tx + nx, y, l.rz + tz + nz, l.rx - tx + nx, y, l.rz - tz + nz); U.push(0, 0, 1, 0, 1, 1, 0, 1); I.push(b, b + 1, b + 2, b, b + 2, b + 3); }
                     const g = new T.BufferGeometry(); g.setAttribute("position", new T.Float32BufferAttribute(P, 3)); g.setAttribute("uv", new T.Float32BufferAttribute(U, 2)); g.setIndex(I);
