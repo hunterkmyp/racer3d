@@ -1408,9 +1408,17 @@
                 if (me.s > F.sJ - 35) F.lock = true;
             }
             ROAD_W = NETC.E[(me.s < F.sJ ? F.cur : F.nxt).id].w;   // 지금 달리는 길의 실제 폭 (15m 또는 11m)
-            for (const c of R.ai) {   // 다른 차: 뒤로 80m 넘게 처지거나 이어진 길 끝에 닿으면 앞쪽 멀리(150~450m)에서 다시 나옴
+            const lanes = (sd, ln) => sd * (ROAD_W >= 15 ? (ln ? 5.6 : 1.9) : 2.75);
+            for (const c of R.ai) {
+                if (c.opp) {   // 마주 오는 차 (반대 차로 = 길 왼쪽 절반): 앞쪽 멀리서 나와 내 쪽으로 옴 · 지나치면 다시 앞에서
+                    if (c.s > -100) { c.s -= c.v * dt; c.lat = lanes(-1, c.ln); if (c.s < me.s - 60 || c.s < 5) c.s = -999;
+                        if (Math.abs(c.s - me.s) < 4.2 && Math.abs(c.lat - me.lat) < 1.9) { c.s = -999; me.v *= 0.25; R.shake = 0.7; if (R.hitCd <= 0) { AUD.fx.hit(1); R.hitCd = 0.9; } } }   // 정면으로 부딪힘
+                    else if (R.phase !== "count" && Math.random() < dt * 0.8) { const p = me.s + 220 + Math.random() * 300; if (p < R.C.L - 40 && !R.ai.some((o) => o !== c && o.opp && Math.abs(o.s - p) < 22)) { c.s = p; c.v = c.vmax; c.lat = lanes(-1, c.ln); } }
+                    continue;
+                }
+                // 같은 방향 차: 뒤로 80m 넘게 처지거나 이어진 길 끝에 닿으면 앞쪽 멀리(150~450m)에서 다시 나옴
                 if (c.s > -100 && (c.s < me.s - 80 || c.s > R.C.L - 15)) c.s = -999;
-                if (c.s < -100 && R.phase !== "count" && Math.random() < dt * 0.8) { const p = me.s + 150 + Math.random() * 300; if (p < R.C.L - 40 && !R.ai.some((o) => o !== c && Math.abs(o.s - p) < (c.bus || o.bus ? 40 : 22))) { c.s = p; c.v = c.vmax * 0.8; c.lat = ROAD_W >= 15 ? (c.ln ? 5.6 : 1.9) : 2.75; } }
+                if (c.s < -100 && R.phase !== "count" && Math.random() < dt * 0.8) { const p = me.s + 150 + Math.random() * 300; if (p < R.C.L - 40 && !R.ai.some((o) => o !== c && !o.opp && Math.abs(o.s - p) < (c.bus || o.bus ? 40 : 22))) { c.s = p; c.v = c.vmax * 0.8; c.lat = lanes(1, c.ln); } }
             }
             if (me.s > F.sB + 8) {   // 다음 길로 넘어감: 새 코스는 다음 길 시작점(sB)부터
                 const nd = netEnd(F.cur); me.s -= F.sB; for (const c of R.ai) if (c.s > -100) c.s -= F.sB;
@@ -1429,8 +1437,8 @@
             else if (F.msgT > 0) txt(E[F.cur.id].name, W / 2, 70, "#ffd479", 16, "center");
             if (o.length > 1) {
                 const d = Math.max(0, Math.round(F.sJ - me.s)), lab = (c) => (same(c, F.guide) ? "★ " : "") + (c.ang < -0.45 ? "◀ " : c.ang > 0.45 ? "▶ " : "▲ ") + E[c.id].name;
-                txt(`갈림길까지 ${d}m${F.lock ? " · 결정" : " · ★ 길 안내 · Z/X 다른 길"}`, W / 2, 92, "#fff", 10, "center");
-                o.forEach((c, k) => { const sel = same(c, F.nxt); txt(lab(c), W / 2 + (k - (o.length - 1) / 2) * 96, 108, sel ? "#7ee0a0" : "#8a86a0", sel ? 12 : 10, "center"); });
+                txt(`갈림길까지 ${d}m${F.lock ? " · 결정" : PAD ? " · ◀ 길 / 길 ▶ 단추로 길 바꾸기 (★ 배달 길)" : " · [Z] ◀  ▶ [X] 로 길 바꾸기 (★ 배달 길)"}`, W / 2, 92, "#fff", 10, "center");
+                o.forEach((c, k) => { const sel = same(c, F.nxt); const x = W / 2 + (k - (o.length - 1) / 2) * 104; if (sel) { hx.fillStyle = "#103a24cc"; hx.fillRect(x - 50, 97, 100, 16); hx.strokeStyle = "#7ee0a0"; hx.lineWidth = 1; hx.strokeRect(x - 50, 97, 100, 16); } txt(lab(c), x, 109, sel ? "#7ee0a0" : "#c8c4d8", sel ? 12 : 11, "center"); });
             }
         }
         function freeMap(R, tr) {   // 미니맵: 도로망 전체 + 지금 길 · 고른 다음 길 · 배달 목적지
@@ -1457,6 +1465,7 @@
             const battle = map.mode === "touge" && !map.ghost && !map.free;
             if (map.ghost || map.free) { me.lat = map.free ? 1.9 : 0; me.s = map.free ? 30 : START_S - 2; }
             if (map.free) for (let k = 0; k < 12; k++) { const bus = k % 6 === 5, id = pool[((k % 3) * 3 + 1) % pool.length]; ai.push({ s: -999, lat: 1.9, lane: 1, ln: bus ? 1 : k % 2, v: 0, vmax: bus ? 12 + rnd() * 3 : 14 + rnd() * 9, kc: 30, mesh: bus ? mkBus(k === 5 ? 0x2a62c8 : 0x2e9a58) : cloneCar(id), fin: 0, tr: true, bus }); }   // 자유 드라이브: 같은 방향으로 가는 다른 차 10대(시속 50~83km) + 버스 2대
+            if (map.free) for (let k = 0; k < 8; k++) { const id = pool[((k % 3) * 3 + 1) % pool.length]; ai.push({ s: -999, lat: -1.9, lane: 1, ln: k % 2, v: 0, vmax: 14 + rnd() * 8, kc: 30, mesh: cloneCar(id), fin: 0, tr: true, opp: true }); }   // 반대 차로: 마주 오는 차 8대
             else if (battle) { ai.push({ s: START_S - 2, lat: 3, lane: 2, v: 0, vmax: (29 + d * 3.5) * DF.v * (map.city ? 1.5 : 1), kc: (12 + d * 5) * gr * DF.k, carId: pool[map.idx % pool.length], mesh: cloneCar(pool[map.idx % pool.length]), fin: 0, rival: true }); ai[0].lat = ROAD_W / 4; me.lat = -ROAD_W / 4; me.s = START_S - 2; }   // 고개 배틀: 라이벌과 나란히
             else {
                 for (let k = 0; k < 9; k++) {   // 랠리: 9대 + 나 = 10대, 2대씩 5줄, 나는 맨 뒤
@@ -1551,7 +1560,7 @@
             if (off && me.v > 5) emitDust(me, 2); else if (world.M.dust && me.v > 12) emitDust(me, 1);
             // 상대 차
             for (const c of R.ai) {
-                if (!go || (c.tr && c.s < -100)) continue;
+                if (!go || (c.tr && c.s < -100) || c.opp) continue;
                 if (c.fin) {   // 도착한 차: 도착선 뒤 정해진 자리(c.slot)까지 가서 멈춤 (차끼리 겹치지 않게)
                     const sl = c.slot, ds = Math.max(0, sl.s - c.s), el = sl.lat - c.lat;
                     c.v = Math.min(c.v + 6 * dt, ds * 5, 40); if (ds < 0.05) { c.v = 0; c.park = true; }   // park: 제자리에 섬
@@ -1568,7 +1577,7 @@
             }
             // 부딪힘 (s·lat 공간)
             for (let i = 0; i < R.all.length; i++) for (let j = i + 1; j < R.all.length; j++) {
-                const p = R.all[i], q = R.all[j], ds = q.s - p.s, dl = q.lat - p.lat;
+                const p = R.all[i], q = R.all[j], ds = q.s - p.s, dl = q.lat - p.lat; if (p.opp || q.opp) continue;   // 마주 오는 차는 freeTick 에서 따로
                 if (p.fin && q.fin && !p.me && !q.me) continue;   // 도착한 상대 차끼리는 제자리로 가는 중이라 밀지 않음
                 if (Math.abs(ds) < 4.3 && Math.abs(dl) < 2.0) {
                     const [b, f] = ds > 0 ? [p, q] : [q, p];   // 뒤차, 앞차
@@ -1634,7 +1643,7 @@
         function place(dt) {
             const R = race, C = R.C;
             for (const c of R.all) {
-                const w = carWorld(c), yaw = c.me ? c.yaw + c.slip : Math.atan2(c.dl || 0, Math.max(0.01, c.v * dt));
+                const w = carWorld(c), yaw = c.me ? c.yaw + c.slip : c.opp ? Math.PI : Math.atan2(c.dl || 0, Math.max(0.01, c.v * dt));
                 const hd = w.th + yaw, ahead = at(C, c.s + 2), behind = at(C, c.s - 2), pitch = Math.atan2(ahead.y - behind.y, 4);
                 c.mesh.position.set(w.x, w.y, w.z); c.mesh.rotation.set(0, 0, 0); c.mesh.rotation.y = Math.PI / 2 - hd; c.mesh.rotateX(-pitch);
                 for (const wh of c.mesh.userData.wheels) wh.rotation.x += c.v * dt / 0.35;
