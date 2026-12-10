@@ -1887,6 +1887,7 @@
             if (st.keyHelp) { const L = [["↑ ↓", "가속 · 브레이크"], ["← →", "핸들"], ["Space", "드리프트"], ...(R.free ? [["Z X", "갈림길 좌 · 우"]] : []), ["C", "시점"], ["R", "길 가운데로"], ["B", R.map.city ? "라디오 켬 · 끔" : "음악 켬 · 끔"], ["N", R.map.city ? "다음 방송" : "다음 곡"], ["Q", "메뉴로"], ["H", "이 설명 숨김"]];
                 hx.fillStyle = "#0008"; hx.fillRect(W - 132, 113, 128, L.length * 12 + 4); L.forEach(([a, b], k) => { txt(a, W - 129, 124 + k * 12, "#ffd479", 11); txt(b, W - 7, 124 + k * 12, "#e8e4f0", 11, "right", 84); }); }
             else if (!PAD) txt("H 단축키", W - 7, 124, "#ffffff88", 11, "right");
+            { const now = performance.now(); FPSM.n++; if (now - FPSM.t > 500) { FPSM.v = Math.round(FPSM.n * 1000 / (now - FPSM.t)); FPSM.n = 0; FPSM.t = now; } txt(`${FPSM.v} fps`, W / 2, H - 5, "#ffffff77", 8, "center"); }   // 화면 아래 가운데: 1초에 그리는 장 수
             drawMinimap(R);
             if (C.real) txt("© OpenStreetMap contributors", 6, H - 5, "#ffffffaa", 11);   // 왼쪽 아래 (오른쪽 아래는 [☰ 메뉴] 손잡이에 가려짐)
             if (!R.free) txt(`${C.startName || "출발"} → ${C.endName || "도착"}`, W - 8, 94, "#ddd", 11, "right", 200);
@@ -2048,6 +2049,7 @@
         function endSound() { bgmStop(); AUD.loopsOff(); if (race) { race.eng && race.eng.off(); race.reng && race.reng.off(); } }
         function keyup(e) { if (e && e.target && /^(INPUT|TEXTAREA)$/.test(e.target.tagName)) return; keys[keyOf(e)] = false; }
         // ---------------------------------------------------- 터치 조작 (휴대폰 · 태블릿): 화면 단추 + 기울여 핸들 — 화면(모드 고르기 · 맵 · 달리기 · 도착)마다 맞는 단추만
+        const FPSM = { n: 0, t: 0, v: 0 };
         let PAD = null;
         function mkPad() {
             if (!(window.__touch || (window.matchMedia && matchMedia("(pointer: coarse)").matches))) return;
