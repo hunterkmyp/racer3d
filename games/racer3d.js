@@ -1250,11 +1250,11 @@
                 for (let i = o.net ? 5 : 3; i < n - (o.net ? 5 : 3); i++) for (const sd of [-1, 1]) {
                     const wallL = M.touge && sd < 0, cliffR = M.touge && sd > 0, wat = M.water === sd;
                     // 길가 가까이
-                    for (let q = 0; q < (M.touge ? 1 : 2); q++) if (rnd() < (M.touge ? 0.5 : 0.8) && !wallL) add(pick(SET.near), i + rnd(), sd * (ROAD_W / 2 + 0.8 + rnd() * (q ? 12 : 5)), 0.7 + rnd() * 0.6);
+                    for (let q = 0; q < (M.touge ? 1 : 2); q++) if (rnd() < (M.touge ? 0.5 : 0.8) && !wallL) add(pick(SET.near), i + rnd(), sd * (ROAD_W / 2 + (M.urban ? 1.8 + rnd() * 1.2 : 0.8 + rnd() * (q ? 12 : 5))), 0.7 + rnd() * 0.6);   // 도시: 가로수는 길가 한 줄(1.8~3m)에만 — 가게 · 건물은 그 뒤
                     // 먼 곳 (나무 · 바위 · 집)
                     const nf = M.touge ? 2 : 3;
                     for (let q = 0; q < nf; q++) { if (rnd() < 0.75 && !(wat)) { if (M.urban) continue; const off = wallL ? 12 + rnd() * 30 : cliffR ? 12 + rnd() * 30 : 8 + rnd() * 62; add(pick(SET.far), i, sd * off, 0.75 + rnd() * 0.6); } }
-                    if (M.urban && cliffR && i % 3 === 0) add("autumn", i, ROAD_W / 2 + 4.5 + rnd(), 0.8 + rnd() * 0.3);   // 강변 가로수
+                    if (M.urban && cliffR && i % 3 === 0) add("autumn", i, ROAD_W / 2 + 2.2 + rnd() * 0.8, 0.8 + rnd() * 0.3);   // 강변 가로수
                     if (SET.houses && rnd() < 0.02 * SET.houses && !wallL && !wat) add(rnd() < 0.5 ? "house" : "barn", i, sd * (24 + rnd() * 20), 0.9 + rnd() * 0.3, true);
                     if (SET.poles && sd > 0 && i % 6 === 0) add("pole", i, M.touge ? ROAD_W / 2 + 2.6 : ROAD_W / 2 + 6, 1, true);
                     // 랠리: 굽이 바깥 관중 · 출발 근처 천막 · 깃발 · 타이어
@@ -1390,8 +1390,8 @@
                         g.fillStyle = em ? "#ffdf9c" : "#6a7c8c"; g.fillRect(x + 14, y + 56, 160, 62); g.fillStyle = em ? "#d8b878" : "#566874"; g.fillRect(x + 190, y + 54, 50, 70);
                         if (!em) { g.fillStyle = "#2a2e36"; g.fillRect(x + 93, y + 56, 3, 62); g.fillRect(x + 214, y + 54, 2, 70); g.fillStyle = "rgba(255,255,255,.18)"; g.fillRect(x + 20, y + 60, 30, 54); } }); });
                     const P = [], U = [], I = [], BP = [], BI = [], quad = (A, a, b, c, d) => { const k = A.length / 3; A.push(...a, ...b, ...c, ...d); return k; };
-                    for (const m of L0) { const C2 = NETC.E[m.e].C, sdI = m.sd > 0 ? 1 : 0, hw2 = NETC.E[m.e].w / 2; let i = clamp(Math.round(m.i / 2) * 2, 8, C2.n - 9), tries = 0; const key = (q) => "S" + m.e + ":" + m.sd + ":" + q; while (USED[key(i)] && tries++ < 8) i = Math.min(C2.n - 9, i + 2); if (USED[key(i)] || C2.lim[sdI][i] < hw2 + 12) continue; USED[key(i)] = 1;
-                        const p = C2.pts[i], th = C2.th[i], nx = -Math.sin(th) * m.sd, nz = Math.cos(th) * m.sd, rx = -nz * 4.4, rz = nx * 4.4, f0 = hw2 + 4.2, f1 = f0 + 6.5, H = 4.4;   // r = 길에서 가게를 볼 때 오른쪽
+                    for (const m of L0) { const C2 = NETC.E[m.e].C, sdI = m.sd > 0 ? 1 : 0, hw2 = NETC.E[m.e].w / 2; let i = clamp(Math.round(m.i / 2) * 2, 8, C2.n - 9), tries = 0; const key = (q) => "S" + m.e + ":" + m.sd + ":" + q; while (USED[key(i)] && tries++ < 8) i = Math.min(C2.n - 9, i + 2); if (USED[key(i)] || C2.lim[sdI][i] < hw2 + 14) continue; USED[key(i)] = 1;
+                        const p = C2.pts[i], th = C2.th[i], nx = -Math.sin(th) * m.sd, nz = Math.cos(th) * m.sd, rx = -nz * 4.4, rz = nx * 4.4, f0 = hw2 + 6.5, f1 = f0 + 6.5, H = 4.4;   // r = 길에서 가게를 볼 때 오른쪽
                         const fx = p[0] + nx * f0, fz = p[1] + nz * f0, bx = p[0] + nx * f1, bz = p[1] + nz * f1, k = slot.get(keyOf2(m)), u0 = (k % 4) / 4, v1 = 1 - Math.floor(k / 4) / rows, v0 = v1 - 1 / rows;
                         const a = quad(P, [fx - rx, 0, fz - rz], [fx + rx, 0, fz + rz], [fx + rx, H, fz + rz], [fx - rx, H, fz - rz]); U.push(u0, v0, u0 + 0.25, v0, u0 + 0.25, v1, u0, v1); I.push(a, a + 1, a + 2, a, a + 2, a + 3);
                         for (const [q0, q1, q2, q3] of [[[fx + rx, 0, fz + rz], [bx + rx, 0, bz + rz], [bx + rx, H, bz + rz], [fx + rx, H, fz + rz]], [[bx - rx, 0, bz - rz], [fx - rx, 0, fz - rz], [fx - rx, H, fz - rz], [bx - rx, H, bz - rz]], [[bx + rx, 0, bz + rz], [bx - rx, 0, bz - rz], [bx - rx, H, bz - rz], [bx + rx, H, bz + rz]], [[fx - rx, H, fz - rz], [fx + rx, H, fz + rz], [bx + rx, H, bz + rz], [bx - rx, H, bz - rz]]]) { const b = quad(BP, q0, q1, q2, q3); BI.push(b, b + 1, b + 2, b, b + 2, b + 3); } }
