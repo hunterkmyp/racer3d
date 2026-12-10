@@ -352,10 +352,8 @@
     let SHC = null;
     function shopNear() {
         if (SHC) return SHC; SHC = []; if (!NETC || !window.R3D_SHOP) return SHC;
-        for (const t of window.R3D_SHOP.split(";")) { const [xs, zs, cat] = t.split(","), x = +xs, z = +zs, N = SHOPN[cat]; if (!N) continue; let b = null;
-            for (const e of NETC.E) for (let i = 0; i < e.pts.length; i += 2) { const d = (e.pts[i][0] - x) ** 2 + (e.pts[i][1] - z) ** 2; if (!b || d < b.d) b = { e: e.id, i, d }; }
-            if (!b) continue; const C = NETC.E[b.e].C, i = Math.min(b.i, C.n - 1), p = C.pts[i], nm = N[Math.abs(Math.round(x * 7 + z * 13)) % N.length];
-            SHC.push({ e: b.e, i, sd: (x - p[0]) * -Math.sin(C.th[i]) + (z - p[1]) * Math.cos(C.th[i]) >= 0 ? 1 : -1, t: nm[0], col: nm[1] }); }
+        for (const t of window.R3D_SHOP.split(";")) { const v = t.split(","), cat = v[8], N = SHOPN[cat]; if (!N || !NETC.E[+v[0]]) continue; const nm = N[Math.abs(Math.round(+v[0] * 31 + +v[1] * 7)) % N.length];
+            SHC.push({ e: +v[0], s: +v[1], sd: +v[2], front: +v[3], w: +v[4], dp: +v[5], h: +v[6], slab: v[7] === "1", t: nm[0], col: nm[1] }); }
         return SHC;
     }
     const netPts = (c) => (c.d > 0 ? NETC.E[c.id].pts : NETC.E[c.id].rpts);
@@ -1367,7 +1365,7 @@
                 const bar = new T.Mesh(new T.BoxGeometry(ROAD_W + 2, 0.8, 0.25), bm); bar.position.y = 5.5; g.add(bar);
                 const p = C.pts[i]; g.position.set(p[0], C.y[i], p[1]); g.rotation.y = Math.PI / 2 - C.th[i]; scene.add(g); }
             };
-            if (map.free) { NETC.E.forEach((e, k) => { ROAD_W = e.w; ROAD_LN = e.w >= 15 ? 4 : 2; addCourse(e.C, { net: true, first: k === 0, bld: e.bld }); }); ROAD_W = 15; ROAD_LN = 4;
+            if (map.free) { NETC.E.forEach((e, k) => { ROAD_W = e.w; ROAD_LN = e.w >= 15 ? 4 : 2; addCourse(e.C, { net: true, first: k === 0, bld: [e.bld, (window.R3D_B3 || {})[e.id]].filter(Boolean).join(";") }); }); ROAD_W = 15; ROAD_LN = 4;
                 const boards = (L0, hwid, y0, y1, offAdd, legs) => {   // 길가 글자 판: 같은 글자는 그림 한 칸을 같이 씀 (그림 한 장에 모음)
                     if (!L0.length) return; const keyOf2 = (m) => m.col + m.t, uniq = [...new Map(L0.map((m) => [keyOf2(m), m])).values()], slot = new Map(uniq.map((m, k) => [keyOf2(m), k])), L = uniq, rows = Math.ceil(L.length / 4), cv = cvs(1024, rows * 64, (g) => { g.textAlign = "center"; g.textBaseline = "middle"; L.forEach((m, k) => { const x = (k % 4) * 256, y = Math.floor(k / 4) * 64; g.fillStyle = m.col; g.fillRect(x, y, 256, 64); g.strokeStyle = "#fff"; g.lineWidth = 3; g.strokeRect(x + 4, y + 4, 248, 56); g.fillStyle = "#fff"; const t = m.t; let fs = 30; g.font = `bold ${fs}px sans-serif`; while (g.measureText(t).width > 236 && fs > 12) { fs -= 2; g.font = `bold ${fs}px sans-serif`; } g.fillText(t, x + 128, y + 34); }); });
                     const P = [], U = [], I = [], PP = [], PI = [];
@@ -1390,11 +1388,18 @@
                         g.fillStyle = em ? "#ffdf9c" : "#6a7c8c"; g.fillRect(x + 14, y + 56, 160, 62); g.fillStyle = em ? "#d8b878" : "#566874"; g.fillRect(x + 190, y + 54, 50, 70);
                         if (!em) { g.fillStyle = "#2a2e36"; g.fillRect(x + 93, y + 56, 3, 62); g.fillRect(x + 214, y + 54, 2, 70); g.fillStyle = "rgba(255,255,255,.18)"; g.fillRect(x + 20, y + 60, 30, 54); } }); });
                     const P = [], U = [], I = [], BP = [], BI = [], quad = (A, a, b, c, d) => { const k = A.length / 3; A.push(...a, ...b, ...c, ...d); return k; };
-                    for (const m of L0) { const C2 = NETC.E[m.e].C, sdI = m.sd > 0 ? 1 : 0, hw2 = NETC.E[m.e].w / 2; let i = clamp(Math.round(m.i / 2) * 2, 8, C2.n - 9), tries = 0; const key = (q) => "S" + m.e + ":" + m.sd + ":" + q; while (USED[key(i)] && tries++ < 8) i = Math.min(C2.n - 9, i + 2); if (USED[key(i)] || C2.lim[sdI][i] < hw2 + 14) continue; USED[key(i)] = 1;
-                        const p = C2.pts[i], th = C2.th[i], nx = -Math.sin(th) * m.sd, nz = Math.cos(th) * m.sd, rx = -nz * 4.4, rz = nx * 4.4, f0 = hw2 + 6.5, f1 = f0 + 6.5, H = 4.4;   // r = 길에서 가게를 볼 때 오른쪽
-                        const fx = p[0] + nx * f0, fz = p[1] + nz * f0, bx = p[0] + nx * f1, bz = p[1] + nz * f1, k = slot.get(keyOf2(m)), u0 = (k % 4) / 4, v1 = 1 - Math.floor(k / 4) / rows, v0 = v1 - 1 / rows;
-                        const a = quad(P, [fx - rx, 0, fz - rz], [fx + rx, 0, fz + rz], [fx + rx, H, fz + rz], [fx - rx, H, fz - rz]); U.push(u0, v0, u0 + 0.25, v0, u0 + 0.25, v1, u0, v1); I.push(a, a + 1, a + 2, a, a + 2, a + 3);
-                        for (const [q0, q1, q2, q3] of [[[fx + rx, 0, fz + rz], [bx + rx, 0, bz + rz], [bx + rx, H, bz + rz], [fx + rx, H, fz + rz]], [[bx - rx, 0, bz - rz], [fx - rx, 0, fz - rz], [fx - rx, H, fz - rz], [bx - rx, H, bz - rz]], [[bx + rx, 0, bz + rz], [bx - rx, 0, bz - rz], [bx - rx, H, bz - rz], [bx + rx, H, bz + rz]], [[fx - rx, H, fz - rz], [fx + rx, H, fz + rz], [bx + rx, H, bz + rz], [bx - rx, H, bz - rz]]]) { const b = quad(BP, q0, q1, q2, q3); BI.push(b, b + 1, b + 2, b, b + 2, b + 3); } }
+                    const BUSY = {}, free = (k, s0, s1) => !(BUSY[k] || []).some(([a0, a1]) => s0 < a1 && s1 > a0), take = (k, s0, s1) => (BUSY[k] || (BUSY[k] = [])).push([s0, s1]);
+                    for (const m of L0.slice().sort((x, y) => (x.front < 0) - (y.front < 0))) {   // 실제 건물 크기를 아는 가게 먼저, 모르는 가게(업종별 기본 크기)는 빈 자리로 밀어 넣음
+                        const C2 = NETC.E[m.e].C, sdI = m.sd > 0 ? 1 : 0, hw2 = NETC.E[m.e].w / 2, key = m.e + ":" + m.sd, W2 = m.w / 2, H = m.h; let sc = clamp(m.s, 40, C2.L - 40), tries = 0;
+                        if (m.front < 0) { while (!free(key, sc - W2 - 0.4, sc + W2 + 0.4) && tries++ < 10) sc += 4; if (!free(key, sc - W2 - 0.4, sc + W2 + 0.4) || sc > C2.L - 40) continue; }
+                        const f0 = m.front < 0 ? hw2 + 6.5 : Math.max(hw2 + 3.8, m.slab ? m.front - m.dp : m.front), f1 = f0 + m.dp, i = clamp(Math.floor(sc / STEP), 0, C2.n - 2), tt = sc / STEP - i;
+                        if (C2.lim[sdI][i] < f1 + 2) continue; take(key, sc - W2, sc + W2);
+                        const px = C2.pts[i][0] + (C2.pts[i + 1][0] - C2.pts[i][0]) * tt, pz = C2.pts[i][1] + (C2.pts[i + 1][1] - C2.pts[i][1]) * tt, th = C2.th[i], nx = -Math.sin(th) * m.sd, nz = Math.cos(th) * m.sd, rx = -nz * W2, rz = nx * W2, HS = Math.min(H, 4.4);   // r = 길에서 가게를 볼 때 오른쪽 · HS = 가게 앞면 그림 높이
+                        const fx = px + nx * f0, fz = pz + nz * f0, bx = px + nx * f1, bz = pz + nz * f1, k = slot.get(keyOf2(m)), u0 = (k % 4) / 4, v1 = 1 - Math.floor(k / 4) / rows, v0 = v1 - 1 / rows;
+                        const a = quad(P, [fx - rx, 0, fz - rz], [fx + rx, 0, fz + rz], [fx + rx, HS, fz + rz], [fx - rx, HS, fz - rz]); U.push(u0, v0, u0 + 0.25, v0, u0 + 0.25, v1, u0, v1); I.push(a, a + 1, a + 2, a, a + 2, a + 3);
+                        const Q = [[[fx + rx, 0, fz + rz], [bx + rx, 0, bz + rz], [bx + rx, H, bz + rz], [fx + rx, H, fz + rz]], [[bx - rx, 0, bz - rz], [fx - rx, 0, fz - rz], [fx - rx, H, fz - rz], [bx - rx, H, bz - rz]], [[bx + rx, 0, bz + rz], [bx - rx, 0, bz - rz], [bx - rx, H, bz - rz], [bx + rx, H, bz + rz]], [[fx - rx, H, fz - rz], [fx + rx, H, fz + rz], [bx + rx, H, bz + rz], [bx - rx, H, bz - rz]]];
+                        if (H > HS + 0.1) Q.push([[fx - rx, HS, fz - rz], [fx + rx, HS, fz + rz], [fx + rx, H, fz + rz], [fx - rx, H, fz - rz]]);   // 2층 넘는 건물: 가게 위쪽 벽
+                        for (const [q0, q1, q2, q3] of Q) { const b = quad(BP, q0, q1, q2, q3); BI.push(b, b + 1, b + 2, b, b + 2, b + 3); } }
                     if (P.length) { const t1 = new T.CanvasTexture(draw(false)), t2 = new T.CanvasTexture(draw(true)); t1.colorSpace = t2.colorSpace = T.SRGBColorSpace; t1.anisotropy = t2.anisotropy = 8;
                         const g = new T.BufferGeometry(); g.setAttribute("position", new T.Float32BufferAttribute(P, 3)); g.setAttribute("uv", new T.Float32BufferAttribute(U, 2)); g.setIndex(I); g.computeVertexNormals(); const fm = new T.Mesh(g, new T.MeshStandardMaterial({ map: t1, emissiveMap: t2, emissive: 0xffffff, emissiveIntensity: M.night ? 1 : 0.08, roughness: 0.8, side: T.DoubleSide })); fm.frustumCulled = false; scene.add(fm);
                         const g2 = new T.BufferGeometry(); g2.setAttribute("position", new T.Float32BufferAttribute(BP, 3)); g2.setIndex(BI); g2.computeVertexNormals(); const bm2 = new T.Mesh(g2, new T.MeshStandardMaterial({ color: 0xa9a59c, roughness: 0.9, side: T.DoubleSide })); bm2.frustumCulled = false; scene.add(bm2); world3.shops = P.length / 12; }
