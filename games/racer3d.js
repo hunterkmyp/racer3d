@@ -339,6 +339,13 @@
         }
         NETC = { N, E }; return NETC;
     }
+    let LMC = null;
+    function lmNear() {   // 이름난 곳마다 가장 가까운 길 자리 (길 번호 e · 점 번호 i · 어느 쪽 sd · 거리 d)
+        if (LMC) return LMC; LMC = []; if (!NETC || !window.R3D_LM) return LMC;
+        for (const [name, kind, x, z] of window.R3D_LM) { let b = null; for (const e of NETC.E) for (let i = 0; i < e.pts.length; i += 2) { const d = Math.hypot(e.pts[i][0] - x, e.pts[i][1] - z); if (!b || d < b.d) b = { e: e.id, i, d }; }
+            if (!b) continue; const C = NETC.E[b.e].C, i = Math.min(b.i, C.n - 1), p = C.pts[i]; LMC.push({ name, kind, x, z, e: b.e, i, d: Math.round(b.d), sd: (x - p[0]) * -Math.sin(C.th[i]) + (z - p[1]) * Math.cos(C.th[i]) >= 0 ? 1 : -1 }); }
+        return LMC;
+    }
     const netPts = (c) => (c.d > 0 ? NETC.E[c.id].pts : NETC.E[c.id].rpts);
     const netEnd = (c) => (c.d > 0 ? NETC.E[c.id].b : NETC.E[c.id].a);
     const netHead = (c, end) => { const P = netPts(c), n = P.length, k = Math.min(n - 1, 4), a = end ? P[n - 1 - k] : P[0], b = end ? P[n - 1] : P[k]; return Math.atan2(b[1] - a[1], b[0] - a[0]); };
@@ -1348,6 +1355,17 @@
                 const p = C.pts[i]; g.position.set(p[0], C.y[i], p[1]); g.rotation.y = Math.PI / 2 - C.th[i]; scene.add(g); }
             };
             if (map.free) { NETC.E.forEach((e, k) => { ROAD_W = e.w; ROAD_LN = e.w >= 15 ? 4 : 2; addCourse(e.C, { net: true, first: k === 0, bld: e.bld }); }); ROAD_W = 15; ROAD_LN = 4;
+                if (lmNear().length) {   // 이름난 곳 안내판 (역 · 유적 · 공원 · 병원 등 · OSM): 가장 가까운 길가에 세움 — 글자는 그림 한 장에 모아 그림
+                    const L = lmNear(), rows = Math.ceil(L.length / 4), cv = cvs(1024, rows * 64, (g) => { g.textAlign = "center"; g.textBaseline = "middle"; L.forEach((m, k) => { const x = (k % 4) * 256, y = Math.floor(k / 4) * 64; g.fillStyle = { s: "#2a6ad8", l: "#a8642a", p: "#2a8a4a", h: "#22909a" }[m.kind]; g.fillRect(x, y, 256, 64); g.strokeStyle = "#fff"; g.lineWidth = 3; g.strokeRect(x + 4, y + 4, 248, 56); g.fillStyle = "#fff"; const t = m.name + (m.d > 60 ? `  ${Math.round(m.d / 10) * 10}m` : ""); let fs = 30; g.font = `bold ${fs}px sans-serif`; while (g.measureText(t).width > 236 && fs > 12) { fs -= 2; g.font = `bold ${fs}px sans-serif`; } g.fillText(t, x + 128, y + 34); }); });
+                    const P = [], U = [], I = [], PP = [], PI = [], used = {};
+                    L.forEach((m, k) => { const C2 = NETC.E[m.e].C; let i = clamp(m.i, 8, C2.n - 9); while (used[m.e + ":" + i]) i = Math.min(C2.n - 9, i + 4); used[m.e + ":" + i] = 1;
+                        const p = C2.pts[i], th = C2.th[i], nx = -Math.sin(th) * m.sd, nz = Math.cos(th) * m.sd, off = NETC.E[m.e].w / 2 + 2.6, cx = p[0] + nx * off, cz = p[1] + nz * off, u0 = (k % 4) / 4, v1 = 1 - Math.floor(k / 4) / rows, v0 = v1 - 1 / rows;
+                        for (const f of [1, -1]) { const b = P.length / 3, ax = nx * 2.2 * f, az = nz * 2.2 * f, ex = Math.cos(th) * 0.06 * f, ez = Math.sin(th) * 0.06 * f; P.push(cx - ax + ex, 3.3, cz - az + ez, cx + ax + ex, 3.3, cz + az + ez, cx + ax + ex, 4.4, cz + az + ez, cx - ax + ex, 4.4, cz - az + ez); U.push(u0 + 0.25, v0, u0, v0, u0, v1, u0 + 0.25, v1); I.push(b, b + 1, b + 2, b, b + 2, b + 3); }
+                        for (const q of [-1.8, 1.8]) { const b = PP.length / 3, x = cx + nx * q, z = cz + nz * q, w = 0.06; PP.push(x - w, 0, z - w, x + w, 0, z - w, x + w, 0, z + w, x - w, 0, z + w, x - w, 3.3, z - w, x + w, 3.3, z - w, x + w, 3.3, z + w, x - w, 3.3, z + w); PI.push(b, b + 1, b + 5, b, b + 5, b + 4, b + 1, b + 2, b + 6, b + 1, b + 6, b + 5, b + 2, b + 3, b + 7, b + 2, b + 7, b + 6, b + 3, b, b + 4, b + 3, b + 4, b + 7); } });
+                    const tx = new T.CanvasTexture(cv); tx.colorSpace = T.SRGBColorSpace; tx.anisotropy = 8;
+                    const g = new T.BufferGeometry(); g.setAttribute("position", new T.Float32BufferAttribute(P, 3)); g.setAttribute("uv", new T.Float32BufferAttribute(U, 2)); g.setIndex(I); const sm = new T.Mesh(g, new T.MeshBasicMaterial({ map: tx, side: T.DoubleSide, toneMapped: false })); sm.frustumCulled = false; scene.add(sm);
+                    const g2 = new T.BufferGeometry(); g2.setAttribute("position", new T.Float32BufferAttribute(PP, 3)); g2.setIndex(PI); const pm = new T.Mesh(g2, new T.MeshBasicMaterial({ color: 0x8a8f96, side: T.DoubleSide })); pm.frustumCulled = false; scene.add(pm);
+                }
                 if (M.night && world3.lamps && world3.lamps.length) {   // 젖은 길에 비친 가로등 빛 (길 방향으로 길게 늘인 빛 판 · 한 덩어리)
                     const P = [], U = [], I = []; for (const l of world3.lamps) { const tx = Math.cos(l.th) * 9, tz = Math.sin(l.th) * 9, nx = -Math.sin(l.th) * 1.4, nz = Math.cos(l.th) * 1.4, y = l.y - 6.8 + 0.05, b = P.length / 3; P.push(l.rx - tx - nx, y, l.rz - tz - nz, l.rx + tx - nx, y, l.rz + tz - nz, l.rx + tx + nx, y, l.rz + tz + nz, l.rx - tx + nx, y, l.rz - tz + nz); U.push(0, 0, 1, 0, 1, 1, 0, 1); I.push(b, b + 1, b + 2, b, b + 2, b + 3); }
                     const g = new T.BufferGeometry(); g.setAttribute("position", new T.Float32BufferAttribute(P, 3)); g.setAttribute("uv", new T.Float32BufferAttribute(U, 2)); g.setIndex(I);
@@ -1392,7 +1410,8 @@
             const d0 = netDist(from), ids = d0.map((_, i) => i).filter((i) => isFinite(d0[i]) && i !== from), far = ids.filter((i) => d0[i] > 1500);
             const node = far.length ? far[Math.floor(Math.random() * far.length)] : ids.sort((a, b) => d0[b] - d0[a])[0];
             const near = NETC.E.filter((e) => e.a === node || e.b === node).map((e) => e.name), nm = [...new Set(near)];
-            F.job = { node, d: netDist(node), item: JOBS[Math.floor(Math.random() * JOBS.length)], name: nm.length > 1 ? `${nm[0]} · ${nm[1]} 만나는 곳` : `${nm[0]} 끝` };
+            const nd0 = NETC.N.nodes[node], lm = lmNear().map((m) => [Math.hypot(m.x - nd0[0], m.z - nd0[1]), m.name]).sort((a, b) => a[0] - b[0])[0];
+            F.job = { node, d: netDist(node), item: JOBS[Math.floor(Math.random() * JOBS.length)], name: lm && lm[0] < 350 ? `${lm[1]} 근처` : nm.length > 1 ? `${nm[0]} · ${nm[1]} 만나는 곳` : `${nm[0]} 끝` };
         }
         function freePick(F) {   // 다음 길: 길 안내(목적지까지 가장 가까운 길)에서 Z/X 로 왼쪽·오른쪽 옮긴 것
             const o = netOpts(F.cur), cost = (c) => NETC.E[c.id].C.L + F.job.d[netEnd(c)]; let g = 0; o.forEach((c, k) => { if (cost(c) < cost(o[g])) g = k; });
@@ -1433,6 +1452,7 @@
             txt(E[F.cur.id].name, 10, 30, "#ffd479", 18); txt(`${clock} · 달린 거리 ${(F.dist / 1000).toFixed(2)}km`, 10, 60, "#cfe", 11);
             const left = J.d[netEnd(F.cur)] + Math.max(0, F.sJ - me.s);
             txt(`배달 ${F.done + 1} · ${J.item} · ${(left / 1000).toFixed(1)}km`, 10, 76, "#ff9ad0", 11, "left", 165); txt(J.name.length > 15 ? `→ ${J.name.slice(0, 14)}…` : `→ ${J.name}`, 10, 90, "#ff9ad0", 10);
+            { const w = carWorld(me); let b = null; for (const m of lmNear()) { const d = Math.hypot(m.x - w.x, m.z - w.z); if (d < 300 && (!b || d < b[0])) b = [d, m]; } if (b) txt(`근처: ${b[1].name} ${Math.round(b[0] / 10) * 10}m`, 10, 104, "#9fd8ff", 10); }
             if (F.jobT > 0) txt(`배달 완료! (${F.last}) · 지금까지 ${F.done}건`, W / 2, 70, "#7ee0a0", 16, "center");
             else if (F.msgT > 0) txt(E[F.cur.id].name, W / 2, 70, "#ffd479", 16, "center");
             if (o.length > 1) {
@@ -1444,6 +1464,7 @@
         function freeMap(R, tr) {   // 미니맵: 도로망 전체 + 지금 길 · 고른 다음 길 · 배달 목적지
             const F = R.free;
             for (const e of NETC.E) { hx.strokeStyle = e.id === F.cur.id ? "#ffd479" : e.id === F.nxt.id ? "#7ee0a0" : "#ddd8"; hx.lineWidth = e.id === F.cur.id || e.id === F.nxt.id ? 2.5 : 1.5; hx.beginPath(); for (let i = 0; i < e.pts.length; i += 3) { const [x, y] = tr(e.pts[i][0], e.pts[i][1]); i ? hx.lineTo(x, y) : hx.moveTo(x, y); } hx.stroke(); }
+            for (const m of lmNear()) { const [mx, my] = tr(m.x, m.z); hx.fillStyle = { s: "#6aa8ff", l: "#e0a060", p: "#70d090", h: "#70d0d8" }[m.kind]; hx.fillRect(mx - 1, my - 1, 2.5, 2.5); }
             const nd = NETC.N.nodes[F.job.node], [x, y] = tr(nd[0], nd[1]); hx.fillStyle = "#ff5ab0"; hx.fillRect(x - 3, y - 3, 6, 6); hx.strokeStyle = "#fff"; hx.lineWidth = 1; hx.strokeRect(x - 3, y - 3, 6, 6);
         }
         function mkBus(col) {   // 시내버스 (상자 모형): 길이 10m · 창문 띠는 밤에 빛남
