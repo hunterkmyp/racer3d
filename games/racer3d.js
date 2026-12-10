@@ -403,6 +403,7 @@
         });
     }
     // ------------------------------------------------------------ 실사풍 그래픽 (G 로 켜고 끔) — 반사 재질 · 하늘 반사 · 그림자 · 균열 아스팔트 · 콘크리트 옹벽
+    let CITY_RD = false;   // 도시 길: 중앙선을 굵은 노란 두 줄로
     function asphaltTex(kind, touge) {
         return cvs(256, 1024, (g, w, h) => {
             const B = { dirt: [150, 108, 70], gravel: [128, 118, 104], sand: [196, 146, 96], snow: [222, 228, 238] }[kind] || [88, 90, 96];
@@ -426,7 +427,7 @@
                 g.globalAlpha = 0.85; if (!ROAD_OW) { line(119, 5, "#e8b830"); line(132, 5, "#e8b830"); } g.globalAlpha = 1;
                 for (let k = 0; k < 60; k++) { const y = R() * h | 0, x = 116 + R() * 24 | 0, v = 220 + R() * 25; g.fillStyle = `rgb(${v},${v + 4},${v + 12})`; g.fillRect(x, y, 2 + R() * 4 | 0, 1 + R() * 3 | 0); }   // 선 위에 눈 몇 점
                 return; }
-            if (touge && ROAD_OW) { for (let y = 0; y < h; y += 256) { g.fillStyle = "#ecece6"; g.fillRect(125, y, 6, 128); } } else if (touge) { line(119, 5, "#e8b830"); line(132, 5, "#e8b830"); } else for (let y = 0; y < h; y += 256) { g.fillStyle = "#e8e8e4"; g.fillRect(125, y, 6, 128); }
+            if (CITY_RD) { g.fillStyle = "#ffc61a"; g.fillRect(117, 0, 8, h); g.fillRect(131, 0, 8, h); } else if (touge && ROAD_OW) { for (let y = 0; y < h; y += 256) { g.fillStyle = "#ecece6"; g.fillRect(125, y, 6, 128); } } else if (touge) { line(119, 5, "#e8b830"); line(132, 5, "#e8b830"); } else for (let y = 0; y < h; y += 256) { g.fillStyle = "#e8e8e4"; g.fillRect(125, y, 6, 128); }
         });
     }
     function skyTex(M) {   // 하늘 그림: 위 하늘색 → 지평선 안개색, 낮에는 구름 · 밤에는 별
@@ -1106,7 +1107,7 @@
         function buildWorld(C, map) {
             disposeWorld();
             const M = map.free ? { ...envOf(map), water: 0 } : envOf(map), rnd = rngOf(map.seed * 7 + 3), TXC = {};
-            NEON = !!(map.free && M.night); if (NEON) { M.sky = 0x150a30; M.fog = 0x2e1a4a; }   // 보랏빛 밤하늘
+            CITY_RD = !!map.city; NEON = !!(map.free && M.night); if (NEON) { M.sky = 0x150a30; M.fog = 0x2e1a4a; }   // 보랏빛 밤하늘
             const world3 = {}; const REAL = !!st.gfx, Mat = (o) => (REAL ? new T.MeshStandardMaterial({ roughness: 0.95, ...o }) : new T.MeshLambertMaterial(o));
             scene = new T.Scene(); scene.background = new T.Color(M.sky); scene.fog = new T.Fog(M.fog, M.fogN, M.fogF);
             renderer.toneMapping = st.gfx ? T.ACESFilmicToneMapping : T.NoToneMapping; renderer.shadowMap.enabled = !!st.gfx;
@@ -1380,7 +1381,24 @@
                 };
                 const USED = {};
                 boards(lmNear().map((m) => ({ ...m, t: m.name + (m.d > 60 ? `  ${Math.round(m.d / 10) * 10}m` : ""), col: { s: "#2a6ad8", l: "#a8642a", p: "#2a8a4a", h: "#22909a" }[m.kind] })), 2.2, 3.3, 4.4, 2.6, [-1.8, 1.8]);   // 이름난 곳 안내판 (역 · 유적 · 공원 · 병원 등 · OSM)
-                boards(shopNear(), 1.5, 2.7, 3.5, 3.6, [0]);   // 가게 간판: 자리 · 업종만 OSM, 이름은 지어낸 것 (실제 상표 아님)
+                {   // 가게 건물: 실제 가게 자리(OSM)에 1층짜리 가게를 세움 — 앞면에 간판 · 진열창 · 문 (이름은 지어낸 것, 실제 상표 아님)
+                    const L0 = shopNear(), keyOf2 = (m) => m.col + m.t, uniq = [...new Map(L0.map((m) => [keyOf2(m), m])).values()], slot = new Map(uniq.map((m, k) => [keyOf2(m), k])), rows = Math.ceil(uniq.length / 4);
+                    const draw = (em) => cvs(1024, rows * 128, (g) => { g.textAlign = "center"; g.textBaseline = "middle"; uniq.forEach((m, k) => { const x = (k % 4) * 256, y = Math.floor(k / 4) * 128;
+                        g.fillStyle = em ? "#000" : "#d6d1c6"; g.fillRect(x, y, 256, 128); g.fillStyle = m.col; g.fillRect(x + 4, y + 6, 248, 36);
+                        g.fillStyle = "#fff"; const t = m.t; let fs = 28; g.font = `bold ${fs}px sans-serif`; while (g.measureText(t).width > 232 && fs > 12) { fs -= 2; g.font = `bold ${fs}px sans-serif`; } g.fillText(t, x + 128, y + 25);
+                        if (!em) { g.fillStyle = "rgba(0,0,0,.25)"; g.fillRect(x + 4, y + 42, 248, 5); g.fillStyle = "#2a2e36"; g.fillRect(x + 10, y + 52, 168, 70); g.fillRect(x + 186, y + 50, 58, 76); g.fillStyle = "#8a8478"; g.fillRect(x, y + 122, 256, 6); }
+                        g.fillStyle = em ? "#ffdf9c" : "#6a7c8c"; g.fillRect(x + 14, y + 56, 160, 62); g.fillStyle = em ? "#d8b878" : "#566874"; g.fillRect(x + 190, y + 54, 50, 70);
+                        if (!em) { g.fillStyle = "#2a2e36"; g.fillRect(x + 93, y + 56, 3, 62); g.fillRect(x + 214, y + 54, 2, 70); g.fillStyle = "rgba(255,255,255,.18)"; g.fillRect(x + 20, y + 60, 30, 54); } }); });
+                    const P = [], U = [], I = [], BP = [], BI = [], quad = (A, a, b, c, d) => { const k = A.length / 3; A.push(...a, ...b, ...c, ...d); return k; };
+                    for (const m of L0) { const C2 = NETC.E[m.e].C, sdI = m.sd > 0 ? 1 : 0, hw2 = NETC.E[m.e].w / 2; let i = clamp(Math.round(m.i / 2) * 2, 8, C2.n - 9), tries = 0; const key = (q) => "S" + m.e + ":" + m.sd + ":" + q; while (USED[key(i)] && tries++ < 8) i = Math.min(C2.n - 9, i + 2); if (USED[key(i)] || C2.lim[sdI][i] < hw2 + 12) continue; USED[key(i)] = 1;
+                        const p = C2.pts[i], th = C2.th[i], nx = -Math.sin(th) * m.sd, nz = Math.cos(th) * m.sd, rx = -nz * 4.4, rz = nx * 4.4, f0 = hw2 + 4.2, f1 = f0 + 6.5, H = 4.4;   // r = 길에서 가게를 볼 때 오른쪽
+                        const fx = p[0] + nx * f0, fz = p[1] + nz * f0, bx = p[0] + nx * f1, bz = p[1] + nz * f1, k = slot.get(keyOf2(m)), u0 = (k % 4) / 4, v1 = 1 - Math.floor(k / 4) / rows, v0 = v1 - 1 / rows;
+                        const a = quad(P, [fx - rx, 0, fz - rz], [fx + rx, 0, fz + rz], [fx + rx, H, fz + rz], [fx - rx, H, fz - rz]); U.push(u0, v0, u0 + 0.25, v0, u0 + 0.25, v1, u0, v1); I.push(a, a + 1, a + 2, a, a + 2, a + 3);
+                        for (const [q0, q1, q2, q3] of [[[fx + rx, 0, fz + rz], [bx + rx, 0, bz + rz], [bx + rx, H, bz + rz], [fx + rx, H, fz + rz]], [[bx - rx, 0, bz - rz], [fx - rx, 0, fz - rz], [fx - rx, H, fz - rz], [bx - rx, H, bz - rz]], [[bx + rx, 0, bz + rz], [bx - rx, 0, bz - rz], [bx - rx, H, bz - rz], [bx + rx, H, bz + rz]], [[fx - rx, H, fz - rz], [fx + rx, H, fz + rz], [bx + rx, H, bz + rz], [bx - rx, H, bz - rz]]]) { const b = quad(BP, q0, q1, q2, q3); BI.push(b, b + 1, b + 2, b, b + 2, b + 3); } }
+                    if (P.length) { const t1 = new T.CanvasTexture(draw(false)), t2 = new T.CanvasTexture(draw(true)); t1.colorSpace = t2.colorSpace = T.SRGBColorSpace; t1.anisotropy = t2.anisotropy = 8;
+                        const g = new T.BufferGeometry(); g.setAttribute("position", new T.Float32BufferAttribute(P, 3)); g.setAttribute("uv", new T.Float32BufferAttribute(U, 2)); g.setIndex(I); g.computeVertexNormals(); const fm = new T.Mesh(g, new T.MeshStandardMaterial({ map: t1, emissiveMap: t2, emissive: 0xffffff, emissiveIntensity: M.night ? 1 : 0.08, roughness: 0.8, side: T.DoubleSide })); fm.frustumCulled = false; scene.add(fm);
+                        const g2 = new T.BufferGeometry(); g2.setAttribute("position", new T.Float32BufferAttribute(BP, 3)); g2.setIndex(BI); g2.computeVertexNormals(); const bm2 = new T.Mesh(g2, new T.MeshStandardMaterial({ color: 0xa9a59c, roughness: 0.9, side: T.DoubleSide })); bm2.frustumCulled = false; scene.add(bm2); world3.shops = P.length / 12; }
+                }
                 if (M.night && world3.lamps && world3.lamps.length) {   // 젖은 길에 비친 가로등 빛 (길 방향으로 길게 늘인 빛 판 · 한 덩어리)
                     const P = [], U = [], I = []; for (const l of world3.lamps) { const tx = Math.cos(l.th) * 9, tz = Math.sin(l.th) * 9, nx = -Math.sin(l.th) * 1.4, nz = Math.cos(l.th) * 1.4, y = l.y - 6.8 + 0.05, b = P.length / 3; P.push(l.rx - tx - nx, y, l.rz - tz - nz, l.rx + tx - nx, y, l.rz + tz - nz, l.rx + tx + nx, y, l.rz + tz + nz, l.rx - tx + nx, y, l.rz - tz + nz); U.push(0, 0, 1, 0, 1, 1, 0, 1); I.push(b, b + 1, b + 2, b, b + 2, b + 3); }
                     const g = new T.BufferGeometry(); g.setAttribute("position", new T.Float32BufferAttribute(P, 3)); g.setAttribute("uv", new T.Float32BufferAttribute(U, 2)); g.setIndex(I);
