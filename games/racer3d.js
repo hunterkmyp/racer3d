@@ -943,16 +943,16 @@
             })().catch(() => { CITY = null; });
             return cityP;
         }
-        function facMat(k, night, neon) {   // 건물 겉면: 건물 크기에 맞춰 그림을 반복 (8m × 6m 한 장 · 1층은 가게 그림) · 창문 불은 칸마다 따로 켜짐
+        function facMat(k, night, neon, noShop) {   // noShop: 산비탈 집 (1층 가게 없이 위층 그림만) · 건물 겉면: 건물 크기에 맞춰 그림을 반복 (8m × 6m 한 장 · 1층은 가게 그림) · 창문 불은 칸마다 따로 켜짐
             const F = CITY.fac[k], m = new T.MeshStandardMaterial({ map: F.u, emissiveMap: F.ue, emissive: 0xffffff, emissiveIntensity: night ? 1 : 0.12, roughness: 0.85 });
             m.onBeforeCompile = (sh) => {
-                sh.uniforms.gMap = { value: F.g }; sh.uniforms.gEm = { value: F.ge }; sh.uniforms.uNeon = { value: neon ? 1 : 0 }; sh.uniforms.uLit = { value: neon ? 0.45 : 0.3 };
+                sh.uniforms.gMap = { value: F.g }; sh.uniforms.gEm = { value: F.ge }; sh.uniforms.uNeon = { value: neon ? 1 : 0 }; sh.uniforms.uLit = { value: neon ? 0.45 : 0.3 }; sh.uniforms.uOff = { value: noShop ? 12 : 0 };
                 sh.vertexShader = "varying vec3 vFac; varying vec2 vSeed;\n" + sh.vertexShader.replace("#include <uv_vertex>", `#include <uv_vertex>
                     vec3 fsc = vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz));
                     float along = abs(normal.x) > 0.5 ? fsc.z : fsc.x;
                     vFac = vec3(uv.x * max(1.0, floor(along / 8.0 + 0.5)), uv.y * fsc.y - 1.0, normal.y > 0.5 ? 1.0 : 0.0); vSeed = floor(instanceMatrix[3].xz);`);
-                sh.fragmentShader = "varying vec3 vFac; varying vec2 vSeed; uniform sampler2D gMap; uniform sampler2D gEm; uniform float uNeon; uniform float uLit;\n" + sh.fragmentShader
-                    .replace("#include <map_fragment>", `float mh = vFac.y; vec2 tu = vec2(vFac.x, mh < 3.0 ? mh / 3.0 : (mh - 3.0) / 6.0);
+                sh.fragmentShader = "varying vec3 vFac; varying vec2 vSeed; uniform sampler2D gMap; uniform sampler2D gEm; uniform float uNeon; uniform float uLit; uniform float uOff;\n" + sh.fragmentShader
+                    .replace("#include <map_fragment>", `float mh = vFac.y + uOff; vec2 tu = vec2(vFac.x, mh < 3.0 ? mh / 3.0 : (mh - 3.0) / 6.0);
                     vec4 sampledDiffuseColor = mh < 3.0 ? texture2D(gMap, tu) : texture2D(map, tu);
                     if (vFac.z > 0.5) sampledDiffuseColor = vec4(0.30, 0.31, 0.33, 1.0);
                     diffuseColor *= sampledDiffuseColor;`)
@@ -964,7 +964,7 @@
                     if (vFac.z > 0.5) emc.rgb = vec3(0.0);
                     totalEmissiveRadiance *= emc.rgb;`);
             };
-            m.customProgramCacheKey = () => "r3dfac" + k + (neon ? "n" : ""); return m;
+            m.customProgramCacheKey = () => "r3dfac" + k + (neon ? "n" : "") + (noShop ? "s" : ""); return m;
         }
         function ensureCars(ids) {
             return Promise.all(ids.map((id) => {
@@ -1074,7 +1074,7 @@
             if (!alive) return;
             const map = curMap(), C = map.free ? freeInit(map) : makeCourse(map);
             // 고스트 기록의 차가 지금 차 목록(MYCARS)에 없으면 그 기록은 무시 (setupRace 도 같은 확인을 함)
-            { const pool = carPool(map.region || "rally").map((c) => c.id).filter((id) => id !== curCar().id); const gd = map.ghost ? ghostOk(load(ghostKey(map), null)) : null; if (map.ghost) await ensureCars([curCar().id, ...(gd && MYCARS.some((c) => c.id === gd.car) ? [gd.car] : [])]); else await ensureCars([curCar().id, ...(map.free ? [1, 4, 7].map((i) => pool[i % pool.length]) : map.mode === "touge" ? [pool[map.idx % pool.length]] : Array.from({ length: 9 }, (_, k) => pool[(k * 2 + 1) % pool.length]))]); if (map.city) await ensureCity(); if (!alive || glLost || st.mode !== "gen") return; }
+            { const pool = carPool(map.region || "rally").map((c) => c.id).filter((id) => id !== curCar().id); const gd = map.ghost ? ghostOk(load(ghostKey(map), null)) : null; if (map.ghost) await ensureCars([curCar().id, ...(gd && MYCARS.some((c) => c.id === gd.car) ? [gd.car] : [])]); else await ensureCars([curCar().id, ...(map.free ? [1, 4, 7].map((i) => pool[i % pool.length]) : map.mode === "touge" ? [pool[map.idx % pool.length]] : Array.from({ length: 9 }, (_, k) => pool[(k * 2 + 1) % pool.length]))]); await ensureCity(); if (!alive || glLost || st.mode !== "gen") return; }
             buildWorld(C, map); setupRace(C, map);
         }
         function disposeWorld() {
@@ -1260,14 +1260,14 @@
                       const pm = new T.Mesh(pg, new T.MeshBasicMaterial({ map: ptx, transparent: true, depthWrite: false, blending: T.AdditiveBlending, side: T.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2 })); pm.renderOrder = 2; scene.add(pm); }
                     world3.lamps = (world3.lamps || []).concat(lamps); if (!world3.lampL) world3.lampL = [0, 1, 2].map(() => { const pl = new T.PointLight(0xffc880, 0, 32, 1.6); scene.add(pl); return pl; }); }
                 {
-                    const AG = new T.BoxGeometry(1, 1, 1), FACN = CITY && M.urban ? 4 : 2, list = Array.from({ length: FACN }, () => []);
+                    const AG = new T.BoxGeometry(1, 1, 1), FACN = CITY ? 4 : 2, list = Array.from({ length: FACN }, () => []);
                     const RB = o.net ? o.bld : M.urban && window.R3D_ROADS[map.road] && window.R3D_ROADS[map.road].b, has = [new Uint8Array(n), new Uint8Array(n)];
                     if (RB) for (const t of RB.split(";")) { const [bs, bo, bw, bd, bh] = t.split(",").map(Number), i = clamp(Math.round(bs / STEP), 1, n - 2), sd = bo > 0 ? 1 : 0; if (Math.abs(bo) + bd / 2 > C.lim[sd][i] + 30) continue; const p = pt(i, bo, 0); list[Math.abs(Math.round(bs * 0.37 + bo)) % FACN].push(new T.Matrix4().compose(new T.Vector3(p[0], p[1] + bh / 2 - 1, p[2]), yawQ(i), new T.Vector3(bw, bh, bd))); for (let j = Math.max(0, i - 6); j < Math.min(n, i + 7); j++) has[sd][j] = 1; }   // 실제 건물 (OSM 윤곽 · 높이)
                     if (M.urban && !o.net) for (let i = 6; i < n - 4; i += 5) for (const sd of [-1, 1]) for (let row = 0; row < 2; row++) { if (sd === M.water || has[sd > 0 ? 1 : 0][i] || rnd() < 0.3) continue; const w = 26 + rnd() * 26, dp = 11 + rnd() * 4, hh = (10 + Math.floor(rnd() * 14)) * 2.9, off = sd * (ROAD_W / 2 + 26 + row * 46 + rnd() * 14); if (Math.abs(off) > C.lim[sd > 0 ? 1 : 0][i] - dp) continue; const p = pt(i, off, 0); list[Math.floor(rnd() * FACN)].push(new T.Matrix4().compose(new T.Vector3(p[0], p[1] + hh / 2 - 1, p[2]), new T.Quaternion().setFromAxisAngle(yAx, -C.th[i] + (rnd() < 0.3 ? Math.PI / 2 : 0)), new T.Vector3(dp, hh, w))); }
                     else if (M.touge && M.night) for (let i = 12; i < n - 6; i += 7) {   // 고갯길 밤: 낭떠러지 쪽 산비탈 마을 (창문 불빛)
                         if (rnd() > 0.3) continue; const w = 12 + rnd() * 14, dp = 9 + rnd() * 3, off = 30 + rnd() * 45; if (off + w > C.lim[1][i] - 4) continue; const g0 = gy(i, off), up = 3 + Math.floor(rnd() * 5) * 2.9, hh = -g0 + up + 6, p = pt(i, off, 0);
                         list[Math.floor(rnd() * 2)].push(new T.Matrix4().compose(new T.Vector3(p[0], p[1] + g0 - 6 + hh / 2, p[2]), new T.Quaternion().setFromAxisAngle(yAx, -C.th[i] + (rnd() < 0.4 ? Math.PI / 2 : 0)), new T.Vector3(dp, hh, w))); }
-                    list.forEach((L, k) => { if (!L.length) return; let bm; if (FACN === 4) bm = TXC["f" + k] || (TXC["f" + k] = facMat(k, M.night, NEON)); else { const t1 = new T.CanvasTexture(aptTex(31 + k * 17, false)), t2 = new T.CanvasTexture(aptTex(31 + k * 17, true)); t1.colorSpace = t2.colorSpace = T.SRGBColorSpace; bm = new T.MeshStandardMaterial({ map: t1, emissiveMap: t2, emissive: 0xffffff, emissiveIntensity: 0.9, roughness: 0.9 }); } const im = new T.InstancedMesh(AG, bm, L.length); L.forEach((mx, j) => im.setMatrixAt(j, mx)); scene.add(im); ATL.count = (ATL.count || 0) + L.length; });
+                    list.forEach((L, k) => { if (!L.length) return; let bm; if (FACN === 4) bm = TXC["f" + k] || (TXC["f" + k] = facMat(k, M.night, NEON, !M.urban)); else { const t1 = new T.CanvasTexture(aptTex(31 + k * 17, false)), t2 = new T.CanvasTexture(aptTex(31 + k * 17, true)); t1.colorSpace = t2.colorSpace = T.SRGBColorSpace; bm = new T.MeshStandardMaterial({ map: t1, emissiveMap: t2, emissive: 0xffffff, emissiveIntensity: 0.9, roughness: 0.9 }); } const im = new T.InstancedMesh(AG, bm, L.length); L.forEach((mx, j) => im.setMatrixAt(j, mx)); scene.add(im); ATL.count = (ATL.count || 0) + L.length; });
                     if (M.touge) {   // 속도 제한 표지판 · (도시) 초록 안내판
                     const stx = new T.CanvasTexture(signTex(M.urban ? 80 : ROAD_W >= 8 ? 60 : 40)); stx.colorSpace = T.SRGBColorSpace; const sm = new T.MeshBasicMaterial({ map: stx, toneMapped: false, color: M.night ? 0xb0b0b0 : 0xffffff });
                     const quad = (u0, u1, w, h) => { const g2 = new T.PlaneGeometry(w, h), uvA = g2.attributes.uv; for (let k = 0; k < 4; k++) uvA.setX(k, u0 + uvA.getX(k) * (u1 - u0)); return g2; }, gS = quad(0, 1 / 3, 1.1, 1.1), gG = quad(1 / 3, 1, 7, 3.5);
@@ -1285,16 +1285,32 @@
                   for (let q = 0; q < pos.length / 12; q++) { const k = Math.floor(pos[q * 12] / CELL) + "," + Math.floor(pos[q * 12 + 2] / CELL); let c = cells.get(k); if (!c) cells.set(k, (c = { p: [], u: [], n: [], i: [] })); const b = c.p.length / 3; for (let v = 0; v < 12; v++) { c.p.push(pos[q * 12 + v]); c.n.push(nor[q * 12 + v]); } for (let v = 0; v < 8; v++) c.u.push(uv[q * 8 + v]); for (const o of [0, 1, 2, 0, 2, 3]) c.i.push(b + o); }
                   for (const c of cells.values()) { const g = new T.BufferGeometry(); g.setAttribute("position", new T.Float32BufferAttribute(c.p, 3)); g.setAttribute("uv", new T.Float32BufferAttribute(c.u, 2)); g.setAttribute("normal", new T.Float32BufferAttribute(c.n, 3)); g.setIndex(c.i); scene.add(new T.Mesh(g, sm)); } }
                 ATL.count = pos.length / 12;
-                if (CITY && M.urban) {   // 길가 소품 (Blender 모형): 난간 · 전봇대 · 입간판 · 자판기 · 버스 정류장 · 신호등
+                if (CITY) {   // 길가 소품 (Blender 모형) — 도시: 난간 · 전봇대 · 입간판 · 자판기 · 버스 정류장 · 신호등 / 고갯길: 시선유도봉 · 반사경 · 전봇대 / 랠리: 짚단 · 막이 띠 · 나무 울타리 · 전봇대
                     const pr = rngOf(n * 31 + 7), qPi = new T.Quaternion().setFromAxisAngle(yAx, Math.PI), one = new T.Vector3(1, 1, 1);
-                    const put = (k, i, sd, off) => { if (C.lim[sd > 0 ? 1 : 0][i] < off + 3) return; const p = pt(i, sd * off, 0), q = yawQ(i); if (sd > 0) q.multiply(qPi); const mx = new T.Matrix4().compose(new T.Vector3(p[0], p[1], p[2]), q, one); for (const kk of ["p_" + k, "p_" + k + "_lit"]) if (CITY.G[kk]) (inst[kk] || (inst[kk] = [])).push([mx, 0xffffff]); };
+                    const put = (k, i, sd, off) => { if (C.lim[sd > 0 ? 1 : 0][i] < off + 3) return; const p = pt(i, sd * off, 0), q = yawQ(i); if (sd > 0) q.multiply(qPi); const mx = new T.Matrix4().compose(new T.Vector3(p[0], p[1] + (M.urban ? 0 : gy(i, sd * off)), p[2]), q, one); for (const kk of ["p_" + k, "p_" + k + "_lit"]) if (CITY.G[kk]) (inst[kk] || (inst[kk] = [])).push([mx, 0xffffff]); };
                     const e0 = o.net ? 7 : 14, hw = ROAD_W / 2;
-                    for (let i = e0; i < n - e0; i++) {
-                        for (const sd of [-1, 1]) { if (i % 12 !== (sd > 0 ? 5 : 11)) put("fence", i, sd, hw + 0.7); if (pr() < 0.07) put("sign" + Math.floor(pr() * 3), i, sd, hw + 2.8); else if (pr() < 0.03) put("vend", i, sd, hw + 3.4); }
-                        if (i % 9 === 4) put("pole", i, i % 18 === 4 ? 1 : -1, hw + 1.7);
-                        if (i % 70 === 35) put("stop", i, 1, hw + 2.4);
+                    if (M.urban) {
+                        for (let i = e0; i < n - e0; i++) {
+                            for (const sd of [-1, 1]) { if (i % 12 !== (sd > 0 ? 5 : 11)) put("fence", i, sd, hw + 0.7); if (pr() < 0.07) put("sign" + Math.floor(pr() * 3), i, sd, hw + 2.8); else if (pr() < 0.03) put("vend", i, sd, hw + 3.4); }
+                            if (i % 9 === 4) put("pole", i, i % 18 === 4 ? 1 : -1, hw + 1.7);
+                            if (i % 70 === 35) put("stop", i, 1, hw + 2.4);
+                        }
+                        if (o.net && n > 30) { put("signal", n - 8, 1, hw + 1.1); put("signal", 7, -1, hw + 1.1); }
+                    } else if (M.touge) {
+                        let lastM = -99;
+                        for (let i = e0; i < n - e0; i++) {
+                            if (i % 4 === 0) for (const sd of [-1, 1]) put("delin", i, sd, hw + 0.35);
+                            const k = C.k[i]; if (Math.abs(k) > 0.022 && Math.abs(k) >= Math.abs(C.k[i - 1]) && Math.abs(k) >= Math.abs(C.k[i + 1]) && i - lastM > 14) { put("mirror", i, k > 0 ? -1 : 1, hw + 1.0); lastM = i; }   // 굽이 꼭대기 바깥쪽
+                            if (i % 11 === 5) put("pole", i, -1, hw + 2.2);
+                        }
+                    } else {
+                        for (let i = e0; i < n - e0; i++) {
+                            const k = C.k[i], out = k > 0 ? -1 : 1;
+                            if (Math.abs(k) > 0.012) { put("tape", i, out, hw + 2.2); if (i % 2 === 0) put("bale", i, out, hw + 1.0); }
+                            else if (Math.floor(i / 14) % 3 === 0) put("wfence", i, Math.floor(i / 14) % 2 ? 1 : -1, hw + 4.5);
+                            if (i % 15 === 7) put("pole", i, 1, hw + 6);
+                        }
                     }
-                    if (o.net && n > 30) { put("signal", n - 8, 1, hw + 1.1); put("signal", 7, -1, hw + 1.1); }
                 }
                 const G3 = { box: new T.BoxGeometry(1, 1, 1), roof: new T.ConeGeometry(0.707, 1, 4).rotateY(Math.PI / 4), glow: new T.BoxGeometry(1, 1, 1), mount: new T.ConeGeometry(1, 1, 6), trunk: new T.CylinderGeometry(1, 1.3, 1, 5), cone: new T.ConeGeometry(0.5, 1, 7), ico: new T.IcosahedronGeometry(0.5, 0), dode: new T.DodecahedronGeometry(0.5, 0), cyl: new T.CylinderGeometry(0.5, 0.5, 1, 8) };
                 if (CITY) Object.assign(G3, CITY.G);
