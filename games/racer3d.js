@@ -1005,10 +1005,28 @@
         function cloneCar(id, paint) {   // paint: 차체 색 (Blender 차의 "paint" 재질만 바꿈)
             const c = cloneCar0(id); if (paint != null) c.traverse((o) => { if (o.isMesh && o.material && o.material.name === "paint") { o.material = o.material.clone(); o.material.userData.cl = true; o.material.color.setHex(paint); } }); return c;
         }
-        function cloneCar0(id) {
-            const c = carProto[id].clone(true), wheels = [];
+        const carLo = {};   // 자유 드라이브의 다른 차: 가벼운 모형 (Blender 고급 모형은 내 차만) — 차 20대가 화면 삼각형의 대부분이던 것을 줄임
+        function mergeParts(root, skip) {   // 같은 재질의 조각을 하나로 합침 (차 한 대가 수십 번 그려지던 것을 몇 번으로)
+            root.updateMatrixWorld(true); const inv = new T.Matrix4().copy(root.matrixWorld).invert(), by = new Map(), dead = [];
+            root.traverse((o) => { if (!o.isMesh || o === root || Array.isArray(o.material)) return; for (let q = o; q && q !== root; q = q.parent) if (skip(q)) return;
+                const mx = new T.Matrix4().multiplyMatrices(inv, o.matrixWorld), g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone(); g.applyMatrix4(mx); g.userData.flip = mx.determinant() < 0;
+                if (!by.has(o.material)) by.set(o.material, []); by.get(o.material).push(g); dead.push(o); });
+            for (const o of dead) o.parent.remove(o);
+            for (const [mat, gs] of by) { let n = 0; for (const g of gs) n += g.attributes.position.count; const P = new Float32Array(n * 3), N = new Float32Array(n * 3), U = new Float32Array(n * 2); let k = 0;
+                for (const g of gs) { const c = g.attributes.position.count, a = g.attributes;
+                    for (let v = 0; v < c; v++) { const w = g.userData.flip ? v - v % 3 + [0, 2, 1][v % 3] : v, d = k + v; P[d * 3] = a.position.getX(w); P[d * 3 + 1] = a.position.getY(w); P[d * 3 + 2] = a.position.getZ(w); if (a.normal) { N[d * 3] = a.normal.getX(w); N[d * 3 + 1] = a.normal.getY(w); N[d * 3 + 2] = a.normal.getZ(w); } if (a.uv) { U[d * 2] = a.uv.getX(w); U[d * 2 + 1] = a.uv.getY(w); } }
+                    k += c; g.dispose(); }
+                const G = new T.BufferGeometry(); G.setAttribute("position", new T.BufferAttribute(P, 3)); G.setAttribute("normal", new T.BufferAttribute(N, 3)); G.setAttribute("uv", new T.BufferAttribute(U, 2)); const m = new T.Mesh(G, mat); m.castShadow = true; root.add(m); }
+            return root;
+        }
+        function trafficCar(id) {
+            if (!carLo[id]) { const h = realify(T, buildMyCar(T, MYCARS.find((c) => c.id === id))), wh = []; h.traverse((o) => { if (/^wheel/.test(o.name)) wh.push(o); }); mergeParts(h, (q) => /^wheel/.test(q.name) || q.name === "tail"); for (const w of wh) mergeParts(w, () => false); carLo[id] = h; }
+            return cloneCar0(id, carLo[id]);
+        }
+        function cloneCar0(id, proto) {
+            const PR = proto || carProto[id], c = PR.clone(true), wheels = [];
             c.traverse((o) => { if (/^wheel/.test(o.name)) wheels.push(o); });
-            if (carProto[id].userData.own) { let tl = null; c.traverse((o) => { if (o.name === "tail") tl = o; }); const tm = new T.MeshBasicMaterial({ color: 0xc01020 }); tm.userData.cl = true; tl.children.forEach((b) => (b.material = tm)); tl.material = tm; c.userData = { wheels, tail: tl, own: true, hq: !!carProto[id].userData.hq }; return c; }
+            if (PR.userData.own) { let tl = null; c.traverse((o) => { if (o.name === "tail") tl = o; }); const tm = new T.MeshBasicMaterial({ color: 0xc01020 }); tm.userData.cl = true; tl.children.forEach((b) => (b.material = tm)); tl.material = tm; c.userData = { wheels, tail: tl, own: true, hq: !!PR.userData.hq }; return c; }
             // 미등 (밤에 빨갛게)
             const tl = new T.Group(), tm = new T.MeshBasicMaterial({ color: 0xff2030 }); tm.userData.cl = true; for (const sd of [-1, 1]) { const b = new T.Mesh(new T.BoxGeometry(0.34, 0.14, 0.04), tm); b.position.set(sd * 0.62, 0.72, -2.16); tl.add(b); } tl.material = tm; c.add(tl); c.add(tl);
             c.userData = { wheels, tail: tl }; return c;
@@ -1092,7 +1110,7 @@
             if (!alive) return;
             const map = curMap(), C = map.free ? freeInit(map) : makeCourse(map);
             // 고스트 기록의 차가 지금 차 목록(MYCARS)에 없으면 그 기록은 무시 (setupRace 도 같은 확인을 함)
-            { const pool = carPool(map.region || "rally").map((c) => c.id).filter((id) => id !== curCar().id); const gd = map.ghost ? ghostOk(load(ghostKey(map), null)) : null; if (map.ghost) await ensureCars([curCar().id, ...(gd && MYCARS.some((c) => c.id === gd.car) ? [gd.car] : [])]); else await ensureCars([curCar().id, ...(map.free ? [1, 4, 7].map((i) => pool[i % pool.length]) : map.mode === "touge" ? [pool[map.idx % pool.length]] : Array.from({ length: 9 }, (_, k) => pool[(k * 2 + 1) % pool.length]))]); await ensureCity(); if (!alive || glLost || st.mode !== "gen") return; }
+            { const pool = carPool(map.region || "rally").map((c) => c.id).filter((id) => id !== curCar().id); const gd = map.ghost ? ghostOk(load(ghostKey(map), null)) : null; if (map.ghost) await ensureCars([curCar().id, ...(gd && MYCARS.some((c) => c.id === gd.car) ? [gd.car] : [])]); else await ensureCars([curCar().id, ...(map.free ? [] : map.mode === "touge" ? [pool[map.idx % pool.length]] : Array.from({ length: 9 }, (_, k) => pool[(k * 2 + 1) % pool.length]))]); await ensureCity(); if (!alive || glLost || st.mode !== "gen") return; }
             buildWorld(C, map); setupRace(C, map);
         }
         function disposeWorld() {
@@ -1158,7 +1176,7 @@
                 const g = new T.BufferGeometry(); g.setAttribute("position", new T.Float32BufferAttribute(pos, 3)); g.setAttribute("color", new T.Float32BufferAttribute(cols, 3)); g.setIndex(idx); g.computeVertexNormals();
                 { const gm2 = new T.Mesh(g, Mat({ vertexColors: true, side: T.DoubleSide })); gm2.receiveShadow = true; scene.add(gm2); }
                 let my = Infinity; for (let i = 0; i < n; i++) my = Math.min(my, C.y[i]);
-                if (o.first) { const base = new T.Mesh(new T.PlaneGeometry(8000, 8000), Mat({ color: M.water ? wc : gc.clone().offsetHSL(0, 0, -0.05) })); base.rotation.x = -Math.PI / 2; base.position.y = my - (M.urban ? 3.3 : M.touge ? 160 : M.water ? 2.6 : 4); scene.add(base); }
+                if (o.first) { const base = new T.Mesh(new T.PlaneGeometry(8000, 8000), o.net ? new T.MeshBasicMaterial({ color: gc.clone().multiplyScalar(M.night ? 0.45 : 0.8) }) : Mat({ color: M.water ? wc : gc.clone().offsetHSL(0, 0, -0.05) })); base.rotation.x = -Math.PI / 2; base.position.y = my - (o.net ? 0.1 : M.urban ? 3.3 : M.touge ? 160 : M.water ? 2.6 : 4); scene.add(base); }
             }
             if (M.touge && !o.net) {
                 // 왼쪽 바위벽 (울퉁불퉁)
@@ -1202,7 +1220,8 @@
                     palm: { g: "ico", th: 0.86, cy: 0.9, cs: [0.6, 0.16], cols: [0x2a7020, 0x3a8a2a], tcol: 0x8a6a3a }, cactus: { g: "cyl", th: 0, cy: 0.5, cs: [0.28, 1], cols: [0x2a6a2a, 0x3a8a3a] },
                     rock: { g: "dode", th: 0, cy: 0.35, cs: [1.2, 0.8], cols: [0x6a6a74, 0x55555e, 0x7c7c86] }, pebble: { g: "dode", th: 0, cy: 0.3, cs: [1.2, 0.8], cols: [0x6a6a74, 0x8a8a96] }, bush: { g: "ico", th: 0, cy: 0.42, cs: [1.3, 0.95], cols: [0x1e4a22, 0x2c6a2e, 0x44883c] }, hay: { g: "cyl", th: 0, cy: 0.5, cs: [1, 1], cols: [0xd8b040, 0xb0882a] },
                     grass: { g: "cone", th: 0, cy: 0.45, cs: [0.9, 0.9], cols: [0x3a7a2a, 0x4a8a34, 0x5a9a3a] }, reeds: { g: "cone", th: 0, cy: 0.5, cs: [0.3, 1], cols: [0x6a7a3a, 0x8a8a4a] }, flowers: { g: "ico", th: 0, cy: 0.7, cs: [0.55, 0.55], cols: [0xff6080, 0xffe040, 0xffffff, 0xc080ff, 0xff9a40] }, tent: { g: "roof", th: 0, cy: 0.5, cs: [1.7, 1], cols: [0xe03030, 0xf4f4f4, 0x3060d0, 0xf0c030] } };
-                const inst = { trunk: [], cone: [], ico: [], dode: [], cyl: [], box: [], roof: [], glow: [], mount: [] }, m4 = new T.Matrix4(), q4 = new T.Quaternion(), yAx = new T.Vector3(0, 1, 0);
+                const inst = o.net && world3.NI ? world3.NI : { trunk: [], cone: [], ico: [], dode: [], cyl: [], box: [], roof: [], glow: [], mount: [] }, m4 = new T.Matrix4(), q4 = new T.Quaternion(), yAx = new T.Vector3(0, 1, 0);
+                if (o.net) world3.NI = inst;   // 자유 드라이브: 길 35구간의 물체를 한데 모아 마지막에 한 번만 묶음 (그리기 요청 줄이기)
                 const put3 = (k, p, h) => {
                     const sn = M.snow && !/Snow|rock|pebble/.test(k.name || "") && rnd() < 0.5;
                     if (k.th) { const r = h * 0.035 * (k.tr || 1); inst.trunk.push([m4.compose(new T.Vector3(p[0], p[1] + h * k.th / 2, p[2]), q4.identity(), new T.Vector3(r, h * k.th, r)).clone(), k.tcol || 0x5a4028]); }
@@ -1332,9 +1351,9 @@
                 }
                 const G3 = { box: new T.BoxGeometry(1, 1, 1), roof: new T.ConeGeometry(0.707, 1, 4).rotateY(Math.PI / 4), glow: new T.BoxGeometry(1, 1, 1), mount: new T.ConeGeometry(1, 1, 6), trunk: new T.CylinderGeometry(1, 1.3, 1, 5), cone: new T.ConeGeometry(0.5, 1, 7), ico: new T.IcosahedronGeometry(0.5, 0), dode: new T.DodecahedronGeometry(0.5, 0), cyl: new T.CylinderGeometry(0.5, 0.5, 1, 8) };
                 if (CITY) Object.assign(G3, CITY.G);
-                for (const [k, L0] of Object.entries(inst)) { if (!L0.length) continue; const lit = k.endsWith("_lit"), mat = k === "glow" || lit ? new T.MeshBasicMaterial({ toneMapped: false, vertexColors: lit }) : new T.MeshStandardMaterial({ flatShading: true, roughness: k.startsWith("p_") ? 0.7 : 0.95, vertexColors: k.startsWith("p_") }), CELL = k === "mount" ? 1e9 : 300, cells = new Map(), v = new T.Vector3();   // 같은 모양은 한 번에(인스턴싱) · 300m 구역으로 나눠 시야 밖은 빼기 (먼 산은 한 덩어리)
+                if (!o.net || o.last) for (const [k, L0] of Object.entries(inst)) { if (!L0.length) continue; const lit = k.endsWith("_lit"), mat = k === "glow" || lit ? new T.MeshBasicMaterial({ toneMapped: false, vertexColors: lit }) : new T.MeshStandardMaterial({ flatShading: true, roughness: k.startsWith("p_") ? 0.7 : 0.95, vertexColors: k.startsWith("p_") }), CELL = k === "mount" ? 1e9 : 300, cells = new Map(), v = new T.Vector3();   // 같은 모양은 한 번에(인스턴싱) · 300m 구역으로 나눠 시야 밖은 빼기 (먼 산은 한 덩어리)
                     for (const e of L0) { v.setFromMatrixPosition(e[0]); const key = Math.floor(v.x / CELL) + "," + Math.floor(v.z / CELL); if (!cells.has(key)) cells.set(key, []); cells.get(key).push(e); }
-                    for (const L of cells.values()) { const im = new T.InstancedMesh(G3[k], mat, L.length), c = new T.Color(); L.forEach(([mx, hex], j) => { im.setMatrixAt(j, mx); im.setColorAt(j, c.setHex(hex)); }); im.computeBoundingSphere(); im.castShadow = k !== "trunk" && k !== "glow" && k !== "mount" && !k.startsWith("p_"); im.receiveShadow = true; scene.add(im); }
+                    for (const L of cells.values()) { const im = new T.InstancedMesh(G3[k], mat, L.length), c = new T.Color(); L.forEach(([mx, hex], j) => { im.setMatrixAt(j, mx); im.setColorAt(j, c.setHex(hex)); }); im.computeBoundingSphere(); im.castShadow = k !== "trunk" && k !== "glow" && k !== "mount" && !k.startsWith("p_"); im.receiveShadow = true; scene.add(im); if (o.net) (world3.cull || (world3.cull = [])).push([im, k === "p_fence" ? 240 : k.startsWith("p_") ? 330 : 0]); }
                     ATL.count += L0.length; }
             }
             // 커브 표지판 (급한 굽이 바깥쪽 갈매기 무늬) — 모든 분위기, 밤에는 빛남
@@ -1365,7 +1384,23 @@
                 const bar = new T.Mesh(new T.BoxGeometry(ROAD_W + 2, 0.8, 0.25), bm); bar.position.y = 5.5; g.add(bar);
                 const p = C.pts[i]; g.position.set(p[0], C.y[i], p[1]); g.rotation.y = Math.PI / 2 - C.th[i]; scene.add(g); }
             };
-            if (map.free) { NETC.E.forEach((e, k) => { ROAD_W = e.w; ROAD_LN = e.w >= 15 ? 4 : 2; addCourse(e.C, { net: true, first: k === 0, bld: [e.bld, (window.R3D_B3 || {})[e.id]].filter(Boolean).join(";") }); }); ROAD_W = 15; ROAD_LN = 4;
+            if (map.free) { NETC.E.forEach((e, k) => { ROAD_W = e.w; ROAD_LN = e.w >= 15 ? 4 : 2; addCourse(e.C, { net: true, first: k === 0, last: k === NETC.E.length - 1, bld: [e.bld, (window.R3D_B3 || {})[e.id]].filter(Boolean).join(";") }); }); ROAD_W = 15; ROAD_LN = 4;
+                {   // 보도 (길 양쪽 3.3m 띠 · 보도블록 무늬) + 교차로 (아스팔트 덮개 · 횡단보도 · 정지선)
+                    const flat = (P, U, I, tex, color, y, order) => { if (!P.length) return; for (let t = 0; t < I.length; t += 3) { const a = I[t] * 3, b = I[t + 1] * 3, c = I[t + 2] * 3; if ((P[b + 2] - P[a + 2]) * (P[c] - P[a]) - (P[b] - P[a]) * (P[c + 2] - P[a + 2]) < 0) { const q = I[t + 1]; I[t + 1] = I[t + 2]; I[t + 2] = q; } }   // 세모가 모두 위를 보게
+                        const g = new T.BufferGeometry(); g.setAttribute("position", new T.Float32BufferAttribute(P, 3)); if (U) g.setAttribute("uv", new T.Float32BufferAttribute(U, 2)); g.setIndex(I); g.setAttribute("normal", new T.Float32BufferAttribute(new Float32Array(P.length).map((_, k) => (k % 3 === 1 ? 1 : 0)), 3)); const m = new T.Mesh(g, new T.MeshStandardMaterial({ map: tex || null, color, roughness: 0.95, transparent: !!(tex && tex.userData.alpha), polygonOffset: true, polygonOffsetFactor: -order, polygonOffsetUnits: -order })); m.receiveShadow = true; m.renderOrder = order; m.frustumCulled = false; scene.add(m); };
+                    const walkT = new T.CanvasTexture(cvs(64, 64, (g) => { g.fillStyle = "#9c988e"; g.fillRect(0, 0, 64, 64); const R2 = rngOf(909); for (let y = 0; y < 64; y += 8) for (let x = 0; x < 64; x += 8) { const v = 140 + R2() * 34 | 0; g.fillStyle = `rgb(${v},${v - 3},${v - 10})`; g.fillRect(x + ((y / 8) % 2 ? 4 : 0) % 64, y, 7, 7); } g.fillStyle = "#c8c6c0"; g.fillRect(0, 0, 5, 64); })); walkT.wrapS = walkT.wrapT = T.RepeatWrapping; walkT.colorSpace = T.SRGBColorSpace; walkT.anisotropy = 4; walkT.userData = {};
+                    const zebT = new T.CanvasTexture(cvs(64, 16, (g) => { g.clearRect(0, 0, 64, 16); g.fillStyle = "#f4f4f0"; for (let x = 1; x < 64; x += 8) g.fillRect(x, 0, 5, 16); })); zebT.wrapS = T.RepeatWrapping; zebT.colorSpace = T.SRGBColorSpace; zebT.userData = { alpha: 1 };
+                    const SP = [], SU = [], SI = [], ZP = [], ZU = [], ZI = [], LP = [], LI = [], AP = [], AI = [], deg = NETC.N.nodes.map(() => 0); for (const e of NETC.E) { deg[e.a]++; deg[e.b]++; }
+                    const q4 = (P, a, b, c, d) => { const k = P.length / 3; P.push(...a, ...b, ...c, ...d); return k; };
+                    for (const e of NETC.E) { const C2 = e.C, hw2 = e.w / 2, n2 = C2.n, pos = (i, off, y) => [C2.pts[i][0] - Math.sin(C2.th[i]) * off, y, C2.pts[i][1] + Math.cos(C2.th[i]) * off];
+                        for (let i = 4; i < n2 - 5; i++) for (const sd of [-1, 1]) { const li = sd > 0 ? 1 : 0; if (C2.lim[li][i] < hw2 + 4.5 || C2.lim[li][i + 1] < hw2 + 4.5) continue; const k = q4(SP, pos(i, sd * (hw2 + 0.15), 0.09), pos(i + 1, sd * (hw2 + 0.15), 0.09), pos(i + 1, sd * (hw2 + 3.5), 0.09), pos(i, sd * (hw2 + 3.5), 0.09)); SU.push(0, i * 2, 0, i * 2 + 2, 1.1, i * 2 + 2, 1.1, i * 2); if (sd > 0) SI.push(k, k + 2, k + 1, k, k + 3, k + 2); else SI.push(k, k + 1, k + 2, k, k + 2, k + 3); }
+                        for (const [node, i0, dir] of [[e.a, 0, 1], [e.b, n2 - 1, -1]]) { if (deg[node] < 3 || n2 < 12) continue;   // 교차로 쪽 끝: 횡단보도(끝에서 13~17.5m) · 정지선(19m)
+                            const at2 = (d, off, y) => { const f = d / STEP, j = Math.floor(f), t = f - j, a = i0 + dir * j, b = a + dir, pa = pos(a, off, y), pb = pos(b, off, y); return [pa[0] + (pb[0] - pa[0]) * t, y, pa[2] + (pb[2] - pa[2]) * t]; }, w = hw2 - 0.5;
+                            const k = q4(ZP, at2(13, -w, 0.075), at2(13, w, 0.075), at2(17.5, w, 0.075), at2(17.5, -w, 0.075)); ZU.push(0, 0, w / 2, 0, w / 2, 1, 0, 1); ZI.push(k, k + 1, k + 2, k, k + 2, k + 3);
+                            const o0 = dir > 0 ? -w : 0.3, o1 = dir > 0 ? -0.3 : w, k2 = q4(LP, at2(19, o0, 0.075), at2(19, o1, 0.075), at2(19.9, o1, 0.075), at2(19.9, o0, 0.075)); LI.push(k2, k2 + 1, k2 + 2, k2, k2 + 2, k2 + 3); } }
+                    NETC.N.nodes.forEach((nd, id) => { if (deg[id] < 3) return; const k = AP.length / 3, R2 = 11.5; AP.push(nd[0], 0.06, nd[1]); for (let a = 0; a < 20; a++) AP.push(nd[0] + Math.cos(a / 20 * 6.2832) * R2, 0.06, nd[1] + Math.sin(a / 20 * 6.2832) * R2); for (let a = 0; a < 20; a++) AI.push(k, k + 1 + (a + 1) % 20, k + 1 + a); });   // 교차로 가운데: 겹친 차선 · 중앙선을 아스팔트로 덮음
+                    flat(SP, SU, SI, walkT, 0xffffff, 0, 1); flat(AP, null, AI, null, 0x54565c, 0, 2); flat(ZP, ZU, ZI, zebT, 0xffffff, 0, 3); flat(LP, null, LI, null, 0xe8e8e4, 0, 3);
+                }
                 const boards = (L0, hwid, y0, y1, offAdd, legs) => {   // 길가 글자 판: 같은 글자는 그림 한 칸을 같이 씀 (그림 한 장에 모음)
                     if (!L0.length) return; const keyOf2 = (m) => m.col + m.t, uniq = [...new Map(L0.map((m) => [keyOf2(m), m])).values()], slot = new Map(uniq.map((m, k) => [keyOf2(m), k])), L = uniq, rows = Math.ceil(L.length / 4), cv = cvs(1024, rows * 64, (g) => { g.textAlign = "center"; g.textBaseline = "middle"; L.forEach((m, k) => { const x = (k % 4) * 256, y = Math.floor(k / 4) * 64; g.fillStyle = m.col; g.fillRect(x, y, 256, 64); g.strokeStyle = "#fff"; g.lineWidth = 3; g.strokeRect(x + 4, y + 4, 248, 56); g.fillStyle = "#fff"; const t = m.t; let fs = 30; g.font = `bold ${fs}px sans-serif`; while (g.measureText(t).width > 236 && fs > 12) { fs -= 2; g.font = `bold ${fs}px sans-serif`; } g.fillText(t, x + 128, y + 34); }); });
                     const P = [], U = [], I = [], PP = [], PI = [];
@@ -1489,14 +1524,14 @@
             const mins = 30 + Math.floor(R.t / 2), clock = `오전 ${Math.floor(mins / 60) % 12 || 12}:${String(mins % 60).padStart(2, "0")}`;
             txt(E[F.cur.id].name, 10, 30, "#ffd479", 18); txt(`${clock} · 달린 거리 ${(F.dist / 1000).toFixed(2)}km`, 10, 60, "#cfe", 11);
             const left = J.d[netEnd(F.cur)] + Math.max(0, F.sJ - me.s);
-            txt(`배달 ${F.done + 1} · ${J.item} · ${(left / 1000).toFixed(1)}km`, 10, 76, "#ff9ad0", 11, "left", 165); txt(J.name.length > 15 ? `→ ${J.name.slice(0, 14)}…` : `→ ${J.name}`, 10, 90, "#ff9ad0", 10);
+            txt(`배달 ${F.done + 1} · ${J.item} · ${(left / 1000).toFixed(1)}km`, 10, 76, "#ff9ad0", 11, "left", 165); txt(J.name.length > 13 ? `→ ${J.name.slice(0, 12)}…` : `→ ${J.name}`, 10, 90, "#ff9ad0", 10);
             { const w = carWorld(me); let b = null; for (const m of lmNear()) { const d = Math.hypot(m.x - w.x, m.z - w.z); if (d < 300 && (!b || d < b[0])) b = [d, m]; } if (b) txt(`근처: ${b[1].name} ${Math.round(b[0] / 10) * 10}m`, 10, 104, "#9fd8ff", 10); }
             if (F.jobT > 0) txt(`배달 완료! (${F.last}) · 지금까지 ${F.done}건`, W / 2, 70, "#7ee0a0", 16, "center");
             else if (F.msgT > 0) txt(E[F.cur.id].name, W / 2, 70, "#ffd479", 16, "center");
             if (o.length > 1) {
                 const d = Math.max(0, Math.round(F.sJ - me.s)), lab = (c) => (same(c, F.guide) ? "★ " : "") + (c.ang < -0.45 ? "◀ " : c.ang > 0.45 ? "▶ " : "▲ ") + E[c.id].name;
-                txt(`갈림길까지 ${d}m${F.lock ? " · 결정" : PAD ? " · ◀ 길 / 길 ▶ 단추로 길 바꾸기 (★ 배달 길)" : " · [Z] ◀  ▶ [X] 로 길 바꾸기 (★ 배달 길)"}`, W / 2, 92, "#fff", 10, "center");
-                o.forEach((c, k) => { const sel = same(c, F.nxt); const x = W / 2 + (k - (o.length - 1) / 2) * 104; if (sel) { hx.fillStyle = "#103a24cc"; hx.fillRect(x - 50, 97, 100, 16); hx.strokeStyle = "#7ee0a0"; hx.lineWidth = 1; hx.strokeRect(x - 50, 97, 100, 16); } txt(lab(c), x, 109, sel ? "#7ee0a0" : "#c8c4d8", sel ? 12 : 11, "center"); });
+                txt(`갈림길 ${d}m${F.lock ? " · 결정" : PAD ? " · ◀길 / 길▶ 단추" : " · [Z]◀ ▶[X] 길 바꾸기"}`, 296, 92, "#fff", 10, "center");
+                o.forEach((c, k) => { const sel = same(c, F.nxt); const x = 296 + (k - (o.length - 1) / 2) * 90; if (sel) { hx.fillStyle = "#103a24cc"; hx.fillRect(x - 43, 97, 86, 16); hx.strokeStyle = "#7ee0a0"; hx.lineWidth = 1; hx.strokeRect(x - 43, 97, 86, 16); } txt(lab(c), x, 109, sel ? "#7ee0a0" : "#c8c4d8", sel ? 12 : 11, "center"); });
             }
         }
         function freeMap(R, tr) {   // 미니맵: 도로망 전체 + 지금 길 · 고른 다음 길 · 배달 목적지
@@ -1523,8 +1558,8 @@
             const pool = carPool(map.region || "rally").map((c) => c.id).filter((id) => id !== curCar().id), rnd = rngOf(map.seed + 1);
             const battle = map.mode === "touge" && !map.ghost && !map.free;
             if (map.ghost || map.free) { me.lat = map.free ? 1.9 : 0; me.s = map.free ? 30 : START_S - 2; }
-            if (map.free) for (let k = 0; k < 12; k++) { const bus = k % 6 === 5, id = pool[((k % 3) * 3 + 1) % pool.length]; ai.push({ s: -999, lat: 1.9, lane: 1, ln: bus ? 1 : k % 2, v: 0, vmax: bus ? 12 + rnd() * 3 : 14 + rnd() * 9, kc: 30, mesh: bus ? mkBus(k === 5 ? 0x2a62c8 : 0x2e9a58) : cloneCar(id), fin: 0, tr: true, bus }); }   // 자유 드라이브: 같은 방향으로 가는 다른 차 10대(시속 50~83km) + 버스 2대
-            if (map.free) for (let k = 0; k < 8; k++) { const id = pool[((k % 3) * 3 + 1) % pool.length]; ai.push({ s: -999, lat: -1.9, lane: 1, ln: k % 2, v: 0, vmax: 14 + rnd() * 8, kc: 30, mesh: cloneCar(id), fin: 0, tr: true, opp: true }); }   // 반대 차로: 마주 오는 차 8대
+            if (map.free) for (let k = 0; k < 12; k++) { const bus = k % 6 === 5, id = pool[((k % 3) * 3 + 1) % pool.length]; ai.push({ s: -999, lat: 1.9, lane: 1, ln: bus ? 1 : k % 2, v: 0, vmax: bus ? 12 + rnd() * 3 : 14 + rnd() * 9, kc: 30, mesh: bus ? mkBus(k === 5 ? 0x2a62c8 : 0x2e9a58) : trafficCar(id), fin: 0, tr: true, bus }); }   // 자유 드라이브: 같은 방향으로 가는 다른 차 10대(시속 50~83km) + 버스 2대
+            if (map.free) for (let k = 0; k < 8; k++) { const id = pool[((k % 3) * 3 + 1) % pool.length]; ai.push({ s: -999, lat: -1.9, lane: 1, ln: k % 2, v: 0, vmax: 14 + rnd() * 8, kc: 30, mesh: trafficCar(id), fin: 0, tr: true, opp: true }); }   // 반대 차로: 마주 오는 차 8대
             else if (battle) { ai.push({ s: START_S - 2, lat: 3, lane: 2, v: 0, vmax: (29 + d * 3.5) * DF.v * (map.city ? 1.5 : 1), kc: (12 + d * 5) * gr * DF.k, carId: pool[map.idx % pool.length], mesh: cloneCar(pool[map.idx % pool.length]), fin: 0, rival: true }); ai[0].lat = ROAD_W / 4; me.lat = -ROAD_W / 4; me.s = START_S - 2; }   // 고개 배틀: 라이벌과 나란히
             else {
                 for (let k = 0; k < 9; k++) {   // 랠리: 9대 + 나 = 10대, 2대씩 5줄, 나는 맨 뒤
@@ -1729,7 +1764,8 @@
                 if (R.free) cam.rotateZ(-me.steer * 0.08 * Math.min(1, me.v / 25));   // 핸들을 꺾으면 화면이 기울어짐
             }
             cam.updateProjectionMatrix(); if (world.sky) world.sky.position.copy(cam.position);
-            for (const c of R.ai) { if (c.tr && c.s < -100) { c.mesh.visible = false; continue; } const p = c.mesh.position; c.mesh.visible = st.view === 2 || Math.hypot(p.x - cam.position.x, p.y + 0.7 - cam.position.y, p.z - cam.position.z) > 3.4; }   // 카메라에 겹친 차는 잠깐 숨김
+            if (world.cull) { const far = world.M.fogF + 60; for (const [m, d] of world.cull) { const b = m.boundingSphere; m.visible = Math.hypot(b.center.x - cam.position.x, b.center.z - cam.position.z) < (d || far) + b.radius; } }   // 멀리 있는 구역은 그리지 않음 (난간 240m · 다른 소품 330m · 나머지는 안개 끝)
+            for (const c of R.ai) { if (c.tr && c.s < -100) { c.mesh.visible = false; continue; } const p = c.mesh.position; if (c.tr) { const dd = Math.hypot(p.x - cam.position.x, p.z - cam.position.z); if (dd > 280) { c.mesh.visible = false; continue; } const nearW = dd < 90; for (const wh of c.mesh.userData.wheels) wh.visible = nearW; } c.mesh.visible = st.view === 2 || Math.hypot(p.x - cam.position.x, p.y + 0.7 - cam.position.y, p.z - cam.position.z) > 3.4; }   // 카메라에 겹친 차는 잠깐 숨김
             if (world.sun && st.gfx) { world.sun.position.set(w.x + world.sunOff.x, w.y + world.sunOff.y, w.z + world.sunOff.z); world.sun.target.position.set(w.x, w.y, w.z); }
             if (world.carLight) world.carLight.position.set(w.x, w.y + 4, w.z);
             if (world.head2 && R.ai[0]) { const c = R.ai[0], cx = Math.cos(c.hd), cz = Math.sin(c.hd), py = c.mesh.position.y; world.head2.position.set(c.wx + cx * 1.8, py + 1, c.wz + cz * 1.8); world.head2.target.position.set(c.wx + cx * 30, py, c.wz + cz * 30); }
