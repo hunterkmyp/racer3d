@@ -215,7 +215,7 @@
     let libP = null;
     function lib() {
         if (window.R3D_THREE && window.R3D_ROADS && window.R3D_CARS_HQ) return Promise.resolve();
-        if (!libP) libP = (window.R3D_THREE ? Promise.resolve() : loadScript(BASE + "racer3d/three3d.js")).then(() => (window.R3D_ROADS ? 0 : loadScript(BASE + "racer3d/roads3d.js"))).then(() => (window.R3D_CARS_HQ ? 0 : loadScript(BASE + "racer3d/cars_hq.js").catch(() => 0)));   // 고급 차 모델은 없어도 됨
+        if (!libP) libP = (window.R3D_THREE ? Promise.resolve() : loadScript(BASE + "racer3d/three3d.js")).then(() => (window.R3D_ROADS ? 0 : loadScript(BASE + "racer3d/roads3d.js"))).then(() => (window.R3D_CARS_HQ ? 0 : loadScript(BASE + "racer3d/cars_hq.js").catch(() => 0))).then(() => (window.R3D_CITY ? 0 : loadScript(BASE + "racer3d/city3d.js").catch(() => 0)));   // 고급 차 모델은 없어도 됨
         return libP;
     }
     const WX = [null, "t_day", "t_dawn", "t_dusk", "t_night", "t_rain", "t_fog", "t_snow"];   // 고갯길 시간·날씨 고르기 (0 = 코스 기본)
@@ -930,6 +930,42 @@
         function applyPix() { if (!renderer) return; const k = QK[st.q] || 1; renderer.setSize(Math.round(W * k), Math.round(H * k), false); glc.style.imageRendering = k >= 2 ? "auto" : "pixelated"; }   // 화질: 그리는 해상도 (P 로 바꿈)
         // 차 원본: 필요한 차만 그때 풀어 냄 (gzip 으로 줄인 glb → Blender 모델). 모델 파일이 없으면 코드로 만든 차로 대신함
         const carWait = {};
+        // 도시 꾸밈 자료 (city3d.js · 없어도 됨): Blender 로 구운 건물 겉면 그림 4종 + 길가 소품 모형
+        let CITY = null, cityP = null;
+        function ensureCity() {
+            const D = window.R3D_CITY; if (!D) return Promise.resolve();
+            if (!cityP) cityP = (async () => {
+                const bin = Uint8Array.from(atob(D.props), (c) => c.charCodeAt(0)), g = await new Promise((ok, bad) => new window.R3D_THREE.GLTFLoader().parse(bin.buffer, "", ok, bad)), G = {};
+                g.scene.updateMatrixWorld(true); g.scene.traverse((o) => { if (o.isMesh) { const ge = o.geometry.clone(); ge.applyMatrix4(o.matrixWorld); G["p_" + o.name] = ge; } });
+                const tex = async (src) => { const im = new Image(); im.src = src; await im.decode(); const t = new T.Texture(im); t.wrapS = t.wrapT = T.RepeatWrapping; t.colorSpace = T.SRGBColorSpace; t.anisotropy = 4; t.needsUpdate = true; return t; };
+                const fac = []; for (const f of D.fac) fac.push({ u: await tex(f.u), g: await tex(f.g), ue: await tex(f.ue), ge: await tex(f.ge) });
+                CITY = { G, fac };
+            })().catch(() => { CITY = null; });
+            return cityP;
+        }
+        function facMat(k, night, neon) {   // 건물 겉면: 건물 크기에 맞춰 그림을 반복 (8m × 6m 한 장 · 1층은 가게 그림) · 창문 불은 칸마다 따로 켜짐
+            const F = CITY.fac[k], m = new T.MeshStandardMaterial({ map: F.u, emissiveMap: F.ue, emissive: 0xffffff, emissiveIntensity: night ? 1 : 0.12, roughness: 0.85 });
+            m.onBeforeCompile = (sh) => {
+                sh.uniforms.gMap = { value: F.g }; sh.uniforms.gEm = { value: F.ge }; sh.uniforms.uNeon = { value: neon ? 1 : 0 }; sh.uniforms.uLit = { value: neon ? 0.45 : 0.3 };
+                sh.vertexShader = "varying vec3 vFac; varying vec2 vSeed;\n" + sh.vertexShader.replace("#include <uv_vertex>", `#include <uv_vertex>
+                    vec3 fsc = vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz));
+                    float along = abs(normal.x) > 0.5 ? fsc.z : fsc.x;
+                    vFac = vec3(uv.x * max(1.0, floor(along / 8.0 + 0.5)), uv.y * fsc.y - 1.0, normal.y > 0.5 ? 1.0 : 0.0); vSeed = floor(instanceMatrix[3].xz);`);
+                sh.fragmentShader = "varying vec3 vFac; varying vec2 vSeed; uniform sampler2D gMap; uniform sampler2D gEm; uniform float uNeon; uniform float uLit;\n" + sh.fragmentShader
+                    .replace("#include <map_fragment>", `float mh = vFac.y; vec2 tu = vec2(vFac.x, mh < 3.0 ? mh / 3.0 : (mh - 3.0) / 6.0);
+                    vec4 sampledDiffuseColor = mh < 3.0 ? texture2D(gMap, tu) : texture2D(map, tu);
+                    if (vFac.z > 0.5) sampledDiffuseColor = vec4(0.30, 0.31, 0.33, 1.0);
+                    diffuseColor *= sampledDiffuseColor;`)
+                    .replace("#include <emissivemap_fragment>", `vec4 emc = mh < 3.0 ? texture2D(gEm, tu) : texture2D(emissiveMap, tu);
+                    float h1 = fract(sin(dot(floor(vec2(vFac.x * 2.0, (mh - 3.0) / 3.0)) + vSeed, vec2(12.9898, 78.233))) * 43758.5453);
+                    float isWin = step(0.85, min(emc.r, min(emc.g, emc.b))) * step(3.0, mh);
+                    vec3 tint = mix(vec3(1.0, 0.86, 0.62), 0.55 + 0.45 * cos(6.2832 * (h1 * 7.0 + vec3(0.0, 0.33, 0.67))), uNeon);
+                    emc.rgb *= mix(vec3(1.0), tint * step(h1, uLit), isWin);
+                    if (vFac.z > 0.5) emc.rgb = vec3(0.0);
+                    totalEmissiveRadiance *= emc.rgb;`);
+            };
+            m.customProgramCacheKey = () => "r3dfac" + k + (neon ? "n" : ""); return m;
+        }
         function ensureCars(ids) {
             return Promise.all(ids.map((id) => {
                 if (carProto[id]) return 0;
@@ -1038,7 +1074,7 @@
             if (!alive) return;
             const map = curMap(), C = map.free ? freeInit(map) : makeCourse(map);
             // 고스트 기록의 차가 지금 차 목록(MYCARS)에 없으면 그 기록은 무시 (setupRace 도 같은 확인을 함)
-            { const pool = carPool(map.region || "rally").map((c) => c.id).filter((id) => id !== curCar().id); const gd = map.ghost ? ghostOk(load(ghostKey(map), null)) : null; if (map.ghost) await ensureCars([curCar().id, ...(gd && MYCARS.some((c) => c.id === gd.car) ? [gd.car] : [])]); else await ensureCars([curCar().id, ...(map.free ? [1, 4, 7].map((i) => pool[i % pool.length]) : map.mode === "touge" ? [pool[map.idx % pool.length]] : Array.from({ length: 9 }, (_, k) => pool[(k * 2 + 1) % pool.length]))]); if (!alive || glLost || st.mode !== "gen") return; }
+            { const pool = carPool(map.region || "rally").map((c) => c.id).filter((id) => id !== curCar().id); const gd = map.ghost ? ghostOk(load(ghostKey(map), null)) : null; if (map.ghost) await ensureCars([curCar().id, ...(gd && MYCARS.some((c) => c.id === gd.car) ? [gd.car] : [])]); else await ensureCars([curCar().id, ...(map.free ? [1, 4, 7].map((i) => pool[i % pool.length]) : map.mode === "touge" ? [pool[map.idx % pool.length]] : Array.from({ length: 9 }, (_, k) => pool[(k * 2 + 1) % pool.length]))]); if (map.city) await ensureCity(); if (!alive || glLost || st.mode !== "gen") return; }
             buildWorld(C, map); setupRace(C, map);
         }
         function disposeWorld() {
@@ -1224,14 +1260,14 @@
                       const pm = new T.Mesh(pg, new T.MeshBasicMaterial({ map: ptx, transparent: true, depthWrite: false, blending: T.AdditiveBlending, side: T.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2 })); pm.renderOrder = 2; scene.add(pm); }
                     world3.lamps = (world3.lamps || []).concat(lamps); if (!world3.lampL) world3.lampL = [0, 1, 2].map(() => { const pl = new T.PointLight(0xffc880, 0, 32, 1.6); scene.add(pl); return pl; }); }
                 {
-                    const AG = new T.BoxGeometry(1, 1, 1), list = [[], []];
+                    const AG = new T.BoxGeometry(1, 1, 1), FACN = CITY && M.urban ? 4 : 2, list = Array.from({ length: FACN }, () => []);
                     const RB = o.net ? o.bld : M.urban && window.R3D_ROADS[map.road] && window.R3D_ROADS[map.road].b, has = [new Uint8Array(n), new Uint8Array(n)];
-                    if (RB) for (const t of RB.split(";")) { const [bs, bo, bw, bd, bh] = t.split(",").map(Number), i = clamp(Math.round(bs / STEP), 1, n - 2), sd = bo > 0 ? 1 : 0; if (Math.abs(bo) + bd / 2 > C.lim[sd][i] + 30) continue; const p = pt(i, bo, 0); list[(bs + bo) & 1].push(new T.Matrix4().compose(new T.Vector3(p[0], p[1] + bh / 2 - 1, p[2]), yawQ(i), new T.Vector3(bw, bh, bd))); for (let j = Math.max(0, i - 6); j < Math.min(n, i + 7); j++) has[sd][j] = 1; }   // 실제 건물 (OSM 윤곽 · 높이)
-                    if (M.urban && !o.net) for (let i = 6; i < n - 4; i += 5) for (const sd of [-1, 1]) for (let row = 0; row < 2; row++) { if (sd === M.water || has[sd > 0 ? 1 : 0][i] || rnd() < 0.3) continue; const w = 26 + rnd() * 26, dp = 11 + rnd() * 4, hh = (10 + Math.floor(rnd() * 14)) * 2.9, off = sd * (ROAD_W / 2 + 26 + row * 46 + rnd() * 14); if (Math.abs(off) > C.lim[sd > 0 ? 1 : 0][i] - dp) continue; const p = pt(i, off, 0); list[Math.floor(rnd() * 2)].push(new T.Matrix4().compose(new T.Vector3(p[0], p[1] + hh / 2 - 1, p[2]), new T.Quaternion().setFromAxisAngle(yAx, -C.th[i] + (rnd() < 0.3 ? Math.PI / 2 : 0)), new T.Vector3(dp, hh, w))); }
+                    if (RB) for (const t of RB.split(";")) { const [bs, bo, bw, bd, bh] = t.split(",").map(Number), i = clamp(Math.round(bs / STEP), 1, n - 2), sd = bo > 0 ? 1 : 0; if (Math.abs(bo) + bd / 2 > C.lim[sd][i] + 30) continue; const p = pt(i, bo, 0); list[Math.abs(Math.round(bs * 0.37 + bo)) % FACN].push(new T.Matrix4().compose(new T.Vector3(p[0], p[1] + bh / 2 - 1, p[2]), yawQ(i), new T.Vector3(bw, bh, bd))); for (let j = Math.max(0, i - 6); j < Math.min(n, i + 7); j++) has[sd][j] = 1; }   // 실제 건물 (OSM 윤곽 · 높이)
+                    if (M.urban && !o.net) for (let i = 6; i < n - 4; i += 5) for (const sd of [-1, 1]) for (let row = 0; row < 2; row++) { if (sd === M.water || has[sd > 0 ? 1 : 0][i] || rnd() < 0.3) continue; const w = 26 + rnd() * 26, dp = 11 + rnd() * 4, hh = (10 + Math.floor(rnd() * 14)) * 2.9, off = sd * (ROAD_W / 2 + 26 + row * 46 + rnd() * 14); if (Math.abs(off) > C.lim[sd > 0 ? 1 : 0][i] - dp) continue; const p = pt(i, off, 0); list[Math.floor(rnd() * FACN)].push(new T.Matrix4().compose(new T.Vector3(p[0], p[1] + hh / 2 - 1, p[2]), new T.Quaternion().setFromAxisAngle(yAx, -C.th[i] + (rnd() < 0.3 ? Math.PI / 2 : 0)), new T.Vector3(dp, hh, w))); }
                     else if (M.touge && M.night) for (let i = 12; i < n - 6; i += 7) {   // 고갯길 밤: 낭떠러지 쪽 산비탈 마을 (창문 불빛)
                         if (rnd() > 0.3) continue; const w = 12 + rnd() * 14, dp = 9 + rnd() * 3, off = 30 + rnd() * 45; if (off + w > C.lim[1][i] - 4) continue; const g0 = gy(i, off), up = 3 + Math.floor(rnd() * 5) * 2.9, hh = -g0 + up + 6, p = pt(i, off, 0);
                         list[Math.floor(rnd() * 2)].push(new T.Matrix4().compose(new T.Vector3(p[0], p[1] + g0 - 6 + hh / 2, p[2]), new T.Quaternion().setFromAxisAngle(yAx, -C.th[i] + (rnd() < 0.4 ? Math.PI / 2 : 0)), new T.Vector3(dp, hh, w))); }
-                    list.forEach((L, k) => { if (!L.length) return; const t1 = new T.CanvasTexture(aptTex(31 + k * 17, false)), t2 = new T.CanvasTexture(aptTex(31 + k * 17, true)); t1.colorSpace = t2.colorSpace = T.SRGBColorSpace; const im = new T.InstancedMesh(AG, new T.MeshStandardMaterial({ map: t1, emissiveMap: t2, emissive: 0xffffff, emissiveIntensity: 0.9, roughness: 0.9 }), L.length); L.forEach((mx, j) => im.setMatrixAt(j, mx)); scene.add(im); ATL.count = (ATL.count || 0) + L.length; });
+                    list.forEach((L, k) => { if (!L.length) return; let bm; if (FACN === 4) bm = TXC["f" + k] || (TXC["f" + k] = facMat(k, M.night, NEON)); else { const t1 = new T.CanvasTexture(aptTex(31 + k * 17, false)), t2 = new T.CanvasTexture(aptTex(31 + k * 17, true)); t1.colorSpace = t2.colorSpace = T.SRGBColorSpace; bm = new T.MeshStandardMaterial({ map: t1, emissiveMap: t2, emissive: 0xffffff, emissiveIntensity: 0.9, roughness: 0.9 }); } const im = new T.InstancedMesh(AG, bm, L.length); L.forEach((mx, j) => im.setMatrixAt(j, mx)); scene.add(im); ATL.count = (ATL.count || 0) + L.length; });
                     if (M.touge) {   // 속도 제한 표지판 · (도시) 초록 안내판
                     const stx = new T.CanvasTexture(signTex(M.urban ? 80 : ROAD_W >= 8 ? 60 : 40)); stx.colorSpace = T.SRGBColorSpace; const sm = new T.MeshBasicMaterial({ map: stx, toneMapped: false, color: M.night ? 0xb0b0b0 : 0xffffff });
                     const quad = (u0, u1, w, h) => { const g2 = new T.PlaneGeometry(w, h), uvA = g2.attributes.uv; for (let k = 0; k < 4; k++) uvA.setX(k, u0 + uvA.getX(k) * (u1 - u0)); return g2; }, gS = quad(0, 1 / 3, 1.1, 1.1), gG = quad(1 / 3, 1, 7, 3.5);
@@ -1249,10 +1285,22 @@
                   for (let q = 0; q < pos.length / 12; q++) { const k = Math.floor(pos[q * 12] / CELL) + "," + Math.floor(pos[q * 12 + 2] / CELL); let c = cells.get(k); if (!c) cells.set(k, (c = { p: [], u: [], n: [], i: [] })); const b = c.p.length / 3; for (let v = 0; v < 12; v++) { c.p.push(pos[q * 12 + v]); c.n.push(nor[q * 12 + v]); } for (let v = 0; v < 8; v++) c.u.push(uv[q * 8 + v]); for (const o of [0, 1, 2, 0, 2, 3]) c.i.push(b + o); }
                   for (const c of cells.values()) { const g = new T.BufferGeometry(); g.setAttribute("position", new T.Float32BufferAttribute(c.p, 3)); g.setAttribute("uv", new T.Float32BufferAttribute(c.u, 2)); g.setAttribute("normal", new T.Float32BufferAttribute(c.n, 3)); g.setIndex(c.i); scene.add(new T.Mesh(g, sm)); } }
                 ATL.count = pos.length / 12;
+                if (CITY && M.urban) {   // 길가 소품 (Blender 모형): 난간 · 전봇대 · 입간판 · 자판기 · 버스 정류장 · 신호등
+                    const pr = rngOf(n * 31 + 7), qPi = new T.Quaternion().setFromAxisAngle(yAx, Math.PI), one = new T.Vector3(1, 1, 1);
+                    const put = (k, i, sd, off) => { if (C.lim[sd > 0 ? 1 : 0][i] < off + 3) return; const p = pt(i, sd * off, 0), q = yawQ(i); if (sd > 0) q.multiply(qPi); const mx = new T.Matrix4().compose(new T.Vector3(p[0], p[1], p[2]), q, one); for (const kk of ["p_" + k, "p_" + k + "_lit"]) if (CITY.G[kk]) (inst[kk] || (inst[kk] = [])).push([mx, 0xffffff]); };
+                    const e0 = o.net ? 7 : 14, hw = ROAD_W / 2;
+                    for (let i = e0; i < n - e0; i++) {
+                        for (const sd of [-1, 1]) { if (i % 12 !== (sd > 0 ? 5 : 11)) put("fence", i, sd, hw + 0.7); if (pr() < 0.07) put("sign" + Math.floor(pr() * 3), i, sd, hw + 2.8); else if (pr() < 0.03) put("vend", i, sd, hw + 3.4); }
+                        if (i % 9 === 4) put("pole", i, i % 18 === 4 ? 1 : -1, hw + 1.7);
+                        if (i % 70 === 35) put("stop", i, 1, hw + 2.4);
+                    }
+                    if (o.net && n > 30) { put("signal", n - 8, 1, hw + 1.1); put("signal", 7, -1, hw + 1.1); }
+                }
                 const G3 = { box: new T.BoxGeometry(1, 1, 1), roof: new T.ConeGeometry(0.707, 1, 4).rotateY(Math.PI / 4), glow: new T.BoxGeometry(1, 1, 1), mount: new T.ConeGeometry(1, 1, 6), trunk: new T.CylinderGeometry(1, 1.3, 1, 5), cone: new T.ConeGeometry(0.5, 1, 7), ico: new T.IcosahedronGeometry(0.5, 0), dode: new T.DodecahedronGeometry(0.5, 0), cyl: new T.CylinderGeometry(0.5, 0.5, 1, 8) };
-                for (const [k, L0] of Object.entries(inst)) { if (!L0.length) continue; const mat = k === "glow" ? new T.MeshBasicMaterial({ toneMapped: false }) : new T.MeshStandardMaterial({ flatShading: true, roughness: 0.95 }), CELL = k === "mount" ? 1e9 : 300, cells = new Map(), v = new T.Vector3();   // 같은 모양은 한 번에(인스턴싱) · 300m 구역으로 나눠 시야 밖은 빼기 (먼 산은 한 덩어리)
+                if (CITY) Object.assign(G3, CITY.G);
+                for (const [k, L0] of Object.entries(inst)) { if (!L0.length) continue; const lit = k.endsWith("_lit"), mat = k === "glow" || lit ? new T.MeshBasicMaterial({ toneMapped: false, vertexColors: lit }) : new T.MeshStandardMaterial({ flatShading: true, roughness: k.startsWith("p_") ? 0.7 : 0.95, vertexColors: k.startsWith("p_") }), CELL = k === "mount" ? 1e9 : 300, cells = new Map(), v = new T.Vector3();   // 같은 모양은 한 번에(인스턴싱) · 300m 구역으로 나눠 시야 밖은 빼기 (먼 산은 한 덩어리)
                     for (const e of L0) { v.setFromMatrixPosition(e[0]); const key = Math.floor(v.x / CELL) + "," + Math.floor(v.z / CELL); if (!cells.has(key)) cells.set(key, []); cells.get(key).push(e); }
-                    for (const L of cells.values()) { const im = new T.InstancedMesh(G3[k], mat, L.length), c = new T.Color(); L.forEach(([mx, hex], j) => { im.setMatrixAt(j, mx); im.setColorAt(j, c.setHex(hex)); }); im.computeBoundingSphere(); im.castShadow = k !== "trunk" && k !== "glow" && k !== "mount"; im.receiveShadow = true; scene.add(im); }
+                    for (const L of cells.values()) { const im = new T.InstancedMesh(G3[k], mat, L.length), c = new T.Color(); L.forEach(([mx, hex], j) => { im.setMatrixAt(j, mx); im.setColorAt(j, c.setHex(hex)); }); im.computeBoundingSphere(); im.castShadow = k !== "trunk" && k !== "glow" && k !== "mount" && !k.startsWith("p_"); im.receiveShadow = true; scene.add(im); }
                     ATL.count += L0.length; }
             }
             // 커브 표지판 (급한 굽이 바깥쪽 갈매기 무늬) — 모든 분위기, 밤에는 빛남
