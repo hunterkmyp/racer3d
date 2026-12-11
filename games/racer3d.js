@@ -1138,6 +1138,21 @@
             if (REAL) { sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); const sc2 = sun.shadow.camera; sc2.left = -28; sc2.right = 28; sc2.top = 28; sc2.bottom = -28; sc2.near = 1; sc2.far = 260; sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.03; }
             const sunOff = sun.position.clone().normalize().multiplyScalar(90);
             cam = new T.PerspectiveCamera(70, W / H, 0.3, 900);
+            const waterAt = (() => {   // 물 자리 판 (20m 칸 · 한 번만 그림)
+                let G = null, X0 = 0, Z0 = 0, NX = 0, NZ = 0; const S = 20;
+                return (x, z) => {
+                    if (!window.R3D_WATER) return false;
+                    if (!G) {
+                        const R = window.R3D_WATER.map((p) => p.map((r) => r.split(";").map((t) => t.split(",").map(Number)))); let a = 1e9, b = -1e9, c = 1e9, d = -1e9;
+                        for (const p of R) for (const [px, pz] of p[0]) { a = Math.min(a, px); b = Math.max(b, px); c = Math.min(c, pz); d = Math.max(d, pz); }
+                        X0 = a; Z0 = c; NX = Math.ceil((b - a) / S) + 1; NZ = Math.ceil((d - c) / S) + 1; G = new Uint8Array(NX * NZ);
+                        for (let iz = 0; iz < NZ; iz++) { const zz = Z0 + (iz + 0.5) * S, xs = [];
+                            for (const p of R) for (const r of p) for (let i = 0, j = r.length - 1; i < r.length; j = i++) { const [x1, z1] = r[i], [x2, z2] = r[j]; if ((z1 > zz) !== (z2 > zz)) xs.push(x1 + (zz - z1) * (x2 - x1) / (z2 - z1)); }
+                            xs.sort((u, v) => u - v); for (let k = 0; k + 1 < xs.length; k += 2) for (let ix = Math.max(0, Math.ceil((xs[k] - X0) / S - 0.5)); ix < NX && X0 + (ix + 0.5) * S <= xs[k + 1]; ix++) G[iz * NX + ix] ^= 1; }
+                    }
+                    const ix = Math.floor((x - X0) / S), iz = Math.floor((z - Z0) / S); return ix >= 0 && iz >= 0 && ix < NX && iz < NZ && G[iz * NX + ix] === 1;
+                };
+            })();
             const addCourse = (C, o) => {   // 코스 하나의 길·땅·벽·그림 (자유 드라이브는 길 35개마다 부름)
             const n = C.n, pt = (i, off, dy) => { const p = C.pts[i], th = C.th[i]; return [p[0] - Math.sin(th) * off, C.y[i] + (dy || 0), p[1] + Math.cos(th) * off]; };   // off>0 오른쪽 (n = (-sin, cos))
             // 도로 띠
@@ -1165,12 +1180,15 @@
             const gy = (i, o) => { const sd = o < 0 ? -1 : 1, ks = sd < 0 ? [3, 2, 1, 0] : [4, 5, 6, 7], a = Math.abs(o); for (let q = 0; q < 3; q++) { const o0 = Math.abs(OFF[ks[q]]), o1 = Math.abs(OFF[ks[q + 1]]); if (a <= o1) { const t = clamp((a - o0) / (o1 - o0), 0, 1); return kv(i, OFF[ks[q]]) * (1 - t) + kv(i, OFF[ks[q + 1]]) * t; } } return kv(i, OFF[ks[3]]); };
             {
                 const cols = [], pos = [], idx = [], NC = OFF.length;
+                const oN = !!o.net;
                 const gc = new T.Color(M.grass), wc = new T.Color(M.urban ? (M.night ? 0x0a1626 : 0x3a5878) : 0x2a68b0), sc = new T.Color({ dirt: 0x8a6a42, sand: 0xc08050, gravel: 0x8a8070, snow: 0xd8e0ea, tougeSnow: 0xd8e0ea }[M.surf] || 0x77746c);
                 for (let i = 0; i < n; i++) {
                     for (let j = 0; j < NC; j++) {
                         const o = offAt(i, OFF[j]), side = o > 0 ? 1 : -1, a = Math.abs(OFF[j]);
-                        pos.push(...pt(i, o, Math.abs(o) < a - 0.5 ? gy(i, o) : kv(i, OFF[j])));   // 굽이 안쪽 등으로 당겨진 땅은 그 자리 높이로 (세로 벽이 생기지 않게)
-                        const edge = a < ROAD_W / 2 + 1, wat = M.water === side && a > 20;
+                        const P3 = pt(i, o, Math.abs(o) < a - 0.5 ? gy(i, o) : kv(i, OFF[j]));   // 굽이 안쪽 등으로 당겨진 땅은 그 자리 높이로 (세로 벽이 생기지 않게)
+                        const wet = !!(oN && a > ROAD_W / 2 + 1 && waterAt(P3[0], P3[2])); if (wet) P3[1] = -2.5;   // 강·호수 위 땅은 물 아래로 (다리 옆이 풀밭으로 보이지 않게)
+                        pos.push(...P3);
+                        const edge = a < ROAD_W / 2 + 1, wat = wet || (M.water === side && a > 20);
                         const col = (edge ? sc : wat ? wc : gc).clone(); col.offsetHSL(0, 0, (rnd() - 0.5) * 0.05 + (a > 100 && M.mount ? -0.06 : 0) + (M.touge && side > 0 && a > 20 ? -0.08 : 0)); cols.push(col.r, col.g, col.b);
                         if (i && j) { const p0 = (i - 1) * NC + j - 1, p1 = p0 + 1, p2 = i * NC + j - 1, p3 = p2 + 1; if (j !== NC / 2) idx.push(p0, p2, p1, p1, p2, p3); }   // 가운데(도로 자리)는 비움
                     }
@@ -1419,7 +1437,7 @@
                     const wg = new T.ShapeGeometry(shapes); wg.rotateX(-Math.PI / 2); const wm = new T.Mesh(wg, new T.MeshStandardMaterial({ color: M.night ? 0x0c1a2c : 0x2f5a7c, roughness: M.night ? 0.12 : 0.3, metalness: 0.15 })); wm.position.y = -0.05; wm.receiveShadow = true; scene.add(wm);
                 }
                 {   // 이름난 건물 모형 (실제 생김새를 흉내 낸 것 · 이름은 지어낸 것): 초고층 타워 · 평화의 문 · 호수 섬 성
-                    const at = (nm) => (window.R3D_LM || []).find((v) => v[0] === nm), std = (c, o) => new T.MeshStandardMaterial({ color: c, roughness: 0.5, ...(o || {}) }), add = (m, x, y, z) => { m.position.set(x, y, z); m.castShadow = true; scene.add(m); return m; };
+                    const at = (nm) => (window.R3D_LM || []).find((v) => v[0] === nm), std = (c, o) => new T.MeshStandardMaterial({ color: c, roughness: 0.5, ...(o || {}) }), add = (m, x, y, z) => { m.position.set(x, y, z); scene.add(m); return m; };
                     const tw = at("잠실 초고층 타워"); if (tw) {   // 실제 555m · 위로 갈수록 가늘어지는 네모 몸통 · 밤에 창 줄무늬
                         const wt = new T.CanvasTexture(cvs(64, 256, (g) => { const R2 = rngOf(77); g.fillStyle = "#000"; g.fillRect(0, 0, 64, 256); for (let y = 0; y < 256; y += 4) { g.fillStyle = R2() < 0.6 ? "#cfe0ff" : "#203048"; g.fillRect(0, y, 64, 2); } })); wt.wrapS = wt.wrapT = T.RepeatWrapping; wt.repeat.set(4, 8);
                         const H = 520, body = new T.CylinderGeometry(1, 1, H, 4, 40, true); body.rotateY(Math.PI / 4); const pa = body.attributes.position;
