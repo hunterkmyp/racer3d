@@ -1,5 +1,5 @@
 // games/racer3d.js — 3D 레이서: three.js 로 그리는 3D 레이싱 (차 뒤 시점 · 운전석 시점)
-//   모드: 고갯길(한국 20 · 일본 20) · 랠리 20맵 · 밤 드라이브(서울 강동 · 송파 · 광진 실제 도로) × 겨루기 / 고스트 타임어택
+//   모드: 고갯길(한국 20 · 일본 20) · 랠리 20맵 · 밤 드라이브(서울 강동 · 송파 · 광진 · 잠실 · 삼성 실제 도로) × 겨루기 / 고스트 타임어택
 //   코스: 고갯길·밤 드라이브는 games/racer3d/roads3d.js 의 실제 도로 자료 (도로·건물 © OpenStreetMap contributors · 표고 Open-Meteo), 랠리는 씨앗으로 만든 코스. 달리는 데 인터넷이 필요 없다.
 //   그래픽 라이브러리: games/racer3d/three3d.js (three.js 0.170.0, MIT) · 차 모델: games/racer3d/cars_hq.js (Blender 로 만든 새 디자인 20대) — 처음 열 때 불러옴
 //   인터넷: 사용자가 [B] 로 라디오를 고를 때만 Radio Browser 공개 목록과 방송 주소에 접속 (그 밖에는 없음)
@@ -51,13 +51,13 @@
     const MODE_N = { jp: "고갯길 · 일본 · 라이벌 배틀 (1:1)", kr: "고갯길 · 한국 · 라이벌 배틀 (1:1)", gjp: "고갯길 · 일본 · 고스트 타임어택", gkr: "고갯길 · 한국 · 고스트 타임어택", rally: "랠리 · 10대 레이스", grally: "랠리 · 고스트 타임어택", city: "밤 드라이브 · 자유 드라이브 (강동구)", gcity: "밤 드라이브 · 고스트 타임어택" }, MODES = ["kr", "gkr", "jp", "gjp", "rally", "grally", "city", "gcity"];
     // 시작 메뉴: 모드 → (고갯길) 지역 → 방식
     const PICK = [
-        { t: "모드 고르기", o: [["고갯길", "실제 고갯길 · 한국 20개 · 일본 20개"], ["랠리", "흙길 · 눈길 20맵"], ["밤 드라이브", "서울 강동 · 송파 · 광진 실제 도로 · 자유 드라이브"]] },
+        { t: "모드 고르기", o: [["고갯길", "실제 고갯길 · 한국 20개 · 일본 20개"], ["랠리", "흙길 · 눈길 20맵"], ["밤 드라이브", "서울 강동 · 송파 · 광진 · 잠실 · 삼성 실제 도로 · 자유 드라이브"]] },
         { t: "고갯길 · 지역 고르기", o: [["한국 고갯길", "미시령 · 한계령 · 대관령 등 20개"], ["일본 고갯길", "하루나 · 아카기 · 이로하자카 등 20개"]] },
     ];
     const PTYPE = [   // 방식 고르기 (모드마다): [이름, 설명, 겨루는 방식인가]
         { t: "고갯길 · 방식 고르기", o: [["라이벌 배틀", "상대 차 1대와 1:1 · 난이도를 고름", 1], ["고스트 타임어택", "혼자 달리기 · 내 기록이나 메달 고스트와 겨룸"]] },
         { t: "랠리 · 방식 고르기", o: [["10대 레이스", "9대와 함께 출발 · 난이도를 고름", 1], ["고스트 타임어택", "혼자 달리기 · 내 기록이나 메달 고스트와 겨룸"]] },
-        { t: "밤 드라이브 · 방식 고르기", o: [["자유 드라이브", "강동 · 송파 · 광진 도로 25개를 이어 자유롭게 · 갈림길에서 길을 고름"], ["고스트 타임어택", "혼자 달리기 · 내 기록이나 메달 고스트와 겨룸"]] },
+        { t: "밤 드라이브 · 방식 고르기", o: [["자유 드라이브", "강동 · 송파 · 광진 · 잠실 · 삼성 도로 30개를 이어 자유롭게 · 갈림길에서 길을 고름"], ["고스트 타임어택", "혼자 달리기 · 내 기록이나 메달 고스트와 겨룸"]] },
     ];
     const GRIP = { touge: 12, tougeSnow: 9, tarmac: 12, dirt: 10.5, gravel: 10, sand: 9.5, snow: 8.5 };
     const SURF_N = { touge: "포장길", tougeSnow: "눈 덮인 포장길", tarmac: "포장길", dirt: "흙길", gravel: "자갈길", sand: "모래길", snow: "눈길" };
@@ -1199,7 +1199,7 @@
                 const g = new T.BufferGeometry(); g.setAttribute("position", new T.Float32BufferAttribute(pos, 3)); g.setAttribute("color", new T.Float32BufferAttribute(cols, 3)); g.setIndex(idx); g.computeVertexNormals();
                 { const gm2 = new T.Mesh(g, Mat({ vertexColors: true, side: T.DoubleSide })); gm2.receiveShadow = true; scene.add(gm2); }
                 let my = Infinity; for (let i = 0; i < n; i++) my = Math.min(my, C.y[i]);
-                if (o.first) { const base = new T.Mesh(new T.PlaneGeometry(8000, 8000), o.net ? Mat({ color: gc }) : Mat({ color: M.water ? wc : gc.clone().offsetHSL(0, 0, -0.05) })); base.rotation.x = -Math.PI / 2; base.position.y = my - (o.net ? 0.1 : M.urban ? 3.3 : M.touge ? 160 : M.water ? 2.6 : 4); scene.add(base); }
+                if (o.first) { const base = new T.Mesh(new T.PlaneGeometry(o.net ? 30000 : 8000, o.net ? 30000 : 8000), o.net ? Mat({ color: gc }) : Mat({ color: M.water ? wc : gc.clone().offsetHSL(0, 0, -0.05) })); base.rotation.x = -Math.PI / 2; base.position.y = my - (o.net ? 0.1 : M.urban ? 3.3 : M.touge ? 160 : M.water ? 2.6 : 4); scene.add(base); }
             }
             if (M.touge && !o.net) {
                 // 왼쪽 바위벽 (울퉁불퉁)
@@ -1437,7 +1437,14 @@
                 };
                 if (window.R3D_WATER) {   // 한강 · 호수 (OSM 물 테두리 → 평평한 물 면)
                     waterAt(0, 0); const { G, X0, Z0, NX, NZ, S } = waterAt(null, null), wp = [];   // 물 칸 판에서 줄마다 이어진 칸을 네모 하나로 (모양 쪼개기가 실패해 구멍 나던 것)
-                    for (let iz = 0; iz < NZ; iz++) for (let ix = 0; ix < NX; ix++) { if (!G[iz * NX + ix]) continue; let e = ix; while (e + 1 < NX && G[iz * NX + e + 1]) e++; const x0 = X0 + ix * S - 1, x1 = X0 + (e + 1) * S + 1, z0 = Z0 + iz * S - 1, z1 = Z0 + (iz + 1) * S + 1; wp.push(x0, 0, z0, x0, 0, z1, x1, 0, z0, x1, 0, z0, x0, 0, z1, x1, 0, z1); ix = e; }
+                    const g = (ix, iz) => (ix >= 0 && iz >= 0 && ix < NX && iz < NZ ? G[iz * NX + ix] : 0), cx = (ix) => X0 + (ix + 0.5) * S, cz = (iz) => Z0 + (iz + 0.5) * S;
+                    for (let iz = -1; iz < NZ; iz++) for (let ix = -1; ix < NX; ix++) {   // 칸 가운데 점 4개 사이 네모마다 물가를 비스듬히 자름 (계단 모양 대신)
+                        const v = [g(ix, iz), g(ix + 1, iz), g(ix + 1, iz + 1), g(ix, iz + 1)], k = v[0] + v[1] + v[2] + v[3]; if (!k) continue;
+                        if (k === 4) { let e = ix + 1; while (e + 1 < NX && g(e, iz) && g(e + 1, iz) && g(e + 1, iz + 1) && g(e, iz + 1)) e++; const x0 = cx(ix), x1 = cx(e), z0 = cz(iz), z1 = cz(iz + 1); wp.push(x0, 0, z0, x0, 0, z1, x1, 0, z1, x0, 0, z0, x1, 0, z1, x1, 0, z0); ix = e - 1; continue; }
+                        const C = [[cx(ix), cz(iz)], [cx(ix + 1), cz(iz)], [cx(ix + 1), cz(iz + 1)], [cx(ix), cz(iz + 1)]], P = [];
+                        for (let q = 0; q < 4; q++) { const r = (q + 1) % 4; if (v[q]) P.push(C[q]); if (v[q] !== v[r]) P.push([(C[q][0] + C[r][0]) / 2, (C[q][1] + C[r][1]) / 2]); }
+                        for (let t = 1; t + 1 < P.length; t++) wp.push(P[0][0], 0, P[0][1], P[t + 1][0], 0, P[t + 1][1], P[t][0], 0, P[t][1]);
+                    }
                     const wg = new T.BufferGeometry(); wg.setAttribute("position", new T.Float32BufferAttribute(wp, 3)); wg.computeVertexNormals(); const wm = new T.Mesh(wg, new T.MeshStandardMaterial({ color: M.night ? 0x0c1a2c : 0x2f5a7c, roughness: M.night ? 0.12 : 0.3, metalness: 0.15 })); wm.position.y = -0.05; wm.receiveShadow = true; scene.add(wm);
                 }
                 {   // 이름난 건물 모형 (실제 생김새를 흉내 낸 것 · 이름은 지어낸 것): 초고층 타워 · 평화의 문 · 호수 섬 성
@@ -1452,6 +1459,11 @@
                         add(new T.Mesh(new T.BoxGeometry(90, 40, 70), std(0x8d97a2, { metalness: 0.3, roughness: 0.4 })), tw[2] - 75, 20, tw[3] + 25); }   // 옆 쇼핑몰 덩어리
                     const gt = at("올림픽공원 세계평화의문"); if (gt) {   // 기둥 위에 비스듬한 큰 날개 지붕 두 장
                         const wing = std(0xe8e4d8, { roughness: 0.6 }), pil = std(0x8a8478); for (const sd of [-1, 1]) { const w = add(new T.Mesh(new T.BoxGeometry(34, 1.6, 40), wing), gt[2] + sd * 17, 21, gt[3]); w.rotation.z = sd * 0.22; for (const z of [-14, 14]) add(new T.Mesh(new T.BoxGeometry(1.6, 18, 1.6), pil), gt[2] + sd * 6, 9, gt[3] + z); } }
+                    const st = at("올림픽 주경기장"); if (st) {   // 타원 관중석 그릇 + 흰 지붕 띠 + 잔디 · 붉은 트랙
+                        const bowl = new T.CylinderGeometry(1, 1.25, 36, 56, 1, true); bowl.scale(118, 1, 96); add(new T.Mesh(bowl, std(0xb8b4aa, { side: T.DoubleSide })), st[2], 18, st[3]);
+                        const roof = new T.CylinderGeometry(1.3, 1.25, 4, 56, 1, true); roof.scale(118, 1, 96); add(new T.Mesh(roof, std(0xf2f2ee, { side: T.DoubleSide })), st[2], 37, st[3]);
+                        const trk = new T.CircleGeometry(1, 48); trk.rotateX(-Math.PI / 2); trk.scale(112, 1, 90); add(new T.Mesh(trk, std(0xa84a3a)), st[2], 0.15, st[3]);
+                        const fld = new T.CircleGeometry(1, 48); fld.rotateX(-Math.PI / 2); fld.scale(84, 1, 62); add(new T.Mesh(fld, std(0x3f7a34)), st[2], 0.25, st[3]); }
                     const cs = at("호수 섬 놀이공원"); if (cs) {   // 하얀 성: 탑 여러 개 + 파란 원뿔 지붕
                         const wl = std(0xf2f0ea), rf = std(0x2f68c8, { roughness: 0.4 }); [[0, 0, 7, 48], [-14, 6, 4, 30], [13, 5, 4, 32], [-6, -12, 3.5, 26], [8, -11, 3.5, 24], [0, 14, 5, 22]].forEach(([dx, dz, r, h]) => { add(new T.Mesh(new T.CylinderGeometry(r, r * 1.1, h, 12), wl), cs[2] + dx, h / 2, cs[3] + dz); add(new T.Mesh(new T.ConeGeometry(r * 1.35, r * 3, 12), rf), cs[2] + dx, h + r * 1.5, cs[3] + dz); });
                         add(new T.Mesh(new T.BoxGeometry(30, 14, 22), wl), cs[2], 7, cs[3]); }
@@ -2172,7 +2184,7 @@ ${B("ArrowLeft", "◀", "left:var(--m);bottom:var(--mb);width:62px;height:62px;f
     }
     if (window.GameHub) GameHub.register({
         id: "racer3d", name: "3D 레이서", group: "액션", icon, start,
-        desc: "3D 레이싱 — 고갯길(한국 20 · 일본 20) · 랠리 20맵 · 밤 드라이브(서울 강동 · 송파 · 광진 실제 도로) × 겨루기 / 고스트 타임어택 · 드리프트 · 차 뒤 시점 · 운전석 시점",
-        help: "모드 3개 × 방식 2개: 고갯길(한국 20 · 일본 20, 실제 고갯길) · 랠리(흙길·눈길 20맵) · 밤 드라이브(서울 강동 · 송파 · 광진 실제 도로) × 겨루기(고갯길은 1:1 라이벌 배틀, 랠리는 10대 레이스, 밤 드라이브는 자유 드라이브) / 고스트 타임어택(혼자 달리기 · 내 최고 기록이나 메달 고스트와 겨룸)\n메뉴: 시작하면 모드 → 고갯길은 지역(한국 / 일본) → 방식을 [↑ ↓] · [Enter] 로 고름 · [Q] 모드 메뉴로 · [← →] 맵 · [V] 차 · [F] 차 색 · [C] 시점 · [P] 화질 (굵은 픽셀 · 보통 · 선명 · 아주 선명) · [B] 배경 소리 (고갯길·랠리: 게임 음악 / 끔 · 밤 드라이브: 라디오(온라인) / 끔) · [U] 고갯길 오르막/내리막 · [T] 시간·날씨 · [D] 난이도 · [G] 고스트 종류 · Enter 출발\n달리기: ↑/W 가속 · ↓/S 브레이크 · ←→/A D 핸들 · C 시점 바꾸기 · R 길 가운데로 · Q 메뉴 · B 배경 소리 켬/끔 · N 다음 곡 / 다음 방송 · H 오른쪽 단축키 설명 보이기/숨기기 · Z X 자유 드라이브 갈림길 방향\n드리프트: 핸들을 꺾은 채 ↓ 또는 Space 를 톡 → 뒤가 미끄러짐, 핸들을 풀면 끝 (눈길·모래길은 더 미끄러움)\n위쪽 가운데 숫자는 앞 굽이의 급한 정도 (1 헤어핀 ~ 6 완만)\n라디오는 인터넷에 연결되어 있고 [B] 로 고를 때만 나감 (방송 목록: Radio Browser) · 그 밖에는 인터넷을 쓰지 않음\n그래픽: three.js (MIT) · 차: Blender로 만든 새 디자인 20대 · 도로·건물 © OpenStreetMap contributors · 표고 Open-Meteo · 배경 그림은 코드로 그린 것 · 온라인 순위: 맵 화면에서 [L], 코스를 끝까지 달리면 닉네임을 적어 기록을 올릴 수 있음 (인터넷이 될 때만, Firebase)",
+        desc: "3D 레이싱 — 고갯길(한국 20 · 일본 20) · 랠리 20맵 · 밤 드라이브(서울 강동 · 송파 · 광진 · 잠실 · 삼성 실제 도로) × 겨루기 / 고스트 타임어택 · 드리프트 · 차 뒤 시점 · 운전석 시점",
+        help: "모드 3개 × 방식 2개: 고갯길(한국 20 · 일본 20, 실제 고갯길) · 랠리(흙길·눈길 20맵) · 밤 드라이브(서울 강동 · 송파 · 광진 · 잠실 · 삼성 실제 도로) × 겨루기(고갯길은 1:1 라이벌 배틀, 랠리는 10대 레이스, 밤 드라이브는 자유 드라이브) / 고스트 타임어택(혼자 달리기 · 내 최고 기록이나 메달 고스트와 겨룸)\n메뉴: 시작하면 모드 → 고갯길은 지역(한국 / 일본) → 방식을 [↑ ↓] · [Enter] 로 고름 · [Q] 모드 메뉴로 · [← →] 맵 · [V] 차 · [F] 차 색 · [C] 시점 · [P] 화질 (굵은 픽셀 · 보통 · 선명 · 아주 선명) · [B] 배경 소리 (고갯길·랠리: 게임 음악 / 끔 · 밤 드라이브: 라디오(온라인) / 끔) · [U] 고갯길 오르막/내리막 · [T] 시간·날씨 · [D] 난이도 · [G] 고스트 종류 · Enter 출발\n달리기: ↑/W 가속 · ↓/S 브레이크 · ←→/A D 핸들 · C 시점 바꾸기 · R 길 가운데로 · Q 메뉴 · B 배경 소리 켬/끔 · N 다음 곡 / 다음 방송 · H 오른쪽 단축키 설명 보이기/숨기기 · Z X 자유 드라이브 갈림길 방향\n드리프트: 핸들을 꺾은 채 ↓ 또는 Space 를 톡 → 뒤가 미끄러짐, 핸들을 풀면 끝 (눈길·모래길은 더 미끄러움)\n위쪽 가운데 숫자는 앞 굽이의 급한 정도 (1 헤어핀 ~ 6 완만)\n라디오는 인터넷에 연결되어 있고 [B] 로 고를 때만 나감 (방송 목록: Radio Browser) · 그 밖에는 인터넷을 쓰지 않음\n그래픽: three.js (MIT) · 차: Blender로 만든 새 디자인 20대 · 도로·건물 © OpenStreetMap contributors · 표고 Open-Meteo · 배경 그림은 코드로 그린 것 · 온라인 순위: 맵 화면에서 [L], 코스를 끝까지 달리면 닉네임을 적어 기록을 올릴 수 있음 (인터넷이 될 때만, Firebase)",
     });
 })();
