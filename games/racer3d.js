@@ -1150,10 +1150,12 @@
                             for (const p of R) for (const r of p) for (let i = 0, j = r.length - 1; i < r.length; j = i++) { const [x1, z1] = r[i], [x2, z2] = r[j]; if ((z1 > zz) !== (z2 > zz)) xs.push(x1 + (zz - z1) * (x2 - x1) / (z2 - z1)); }
                             xs.sort((u, v) => u - v); for (let k = 0; k + 1 < xs.length; k += 2) for (let ix = Math.max(0, Math.ceil((xs[k] - X0) / S - 0.5)); ix < NX && X0 + (ix + 0.5) * S <= xs[k + 1]; ix++) G[iz * NX + ix] ^= 1; }
                     }
+                    if (x === null) return { G, X0, Z0, NX, NZ, S };   // 물 면 만들 때 칸 판 그대로 씀
                     const ix = Math.floor((x - X0) / S), iz = Math.floor((z - Z0) / S); return ix >= 0 && iz >= 0 && ix < NX && iz < NZ && G[iz * NX + ix] === 1;
                 };
             })();
             const addCourse = (C, o) => {   // 코스 하나의 길·땅·벽·그림 (자유 드라이브는 길 35개마다 부름)
+                const NETW = !!o.net;   // 도로망: 강은 실제 물 자리로만 (한쪽을 통째로 강으로 칠하지 않음)
             const n = C.n, pt = (i, off, dy) => { const p = C.pts[i], th = C.th[i]; return [p[0] - Math.sin(th) * off, C.y[i] + (dy || 0), p[1] + Math.cos(th) * off]; };   // off>0 오른쪽 (n = (-sin, cos))
             // 도로 띠
             {
@@ -1169,7 +1171,7 @@
             const kv = (i, o) => {
                 const a = Math.abs(o), s = i * STEP, ph = (o < 0 ? 1.7 : 0) + (a > 100 ? 3 : a > 30 ? 1 : 0), far = a > 100, mid = a > 30 && !far;
                 if (a <= ROAD_W / 2 + 0.5) return -0.02;
-                if (M.urban) return M.water && Math.sign(o) === M.water ? (mid || far ? -3 : -0.5) : (far ? 1.2 : mid ? 0.5 : 0.1);   // 도시: 왼쪽 평지(아파트) · 오른쪽 강
+                if (M.urban) return M.water && !NETW && Math.sign(o) === M.water ? (mid || far ? -3 : -0.5) : (far ? 1.2 : mid ? 0.5 : 0.1);   // 도시: 왼쪽 평지(아파트) · 오른쪽 강
                 if (M.touge) return o < 0 ? (mid ? 14 + 4 * Math.sin(s / 31 + ph) : far ? 55 + 20 * Math.sin(s / 120 + ph) : 8) : (mid ? -22 + 4 * Math.sin(s / 37 + ph) : far ? -90 : -6);
                 if (M.water && Math.sign(o) === M.water) return mid || far ? -2.5 : -0.8;
                 if (far) return M.mount ? 40 + 25 * Math.sin(s / 140 + ph) : -1.5 + 3 * Math.sin(s / 90 + ph);
@@ -1188,15 +1190,16 @@
                         const P3 = pt(i, o, Math.abs(o) < a - 0.5 ? gy(i, o) : kv(i, OFF[j]));   // 굽이 안쪽 등으로 당겨진 땅은 그 자리 높이로 (세로 벽이 생기지 않게)
                         const wet = !!(oN && a > ROAD_W / 2 + 1 && waterAt(P3[0], P3[2])); if (wet) P3[1] = -2.5;   // 강·호수 위 땅은 물 아래로 (다리 옆이 풀밭으로 보이지 않게)
                         pos.push(...P3);
-                        const edge = a < ROAD_W / 2 + 1, wat = wet || (M.water === side && a > 20);
+                        const edge = a < ROAD_W / 2 + 1, wat = wet || (!NETW && M.water === side && a > 20);
                         const col = (edge ? sc : wat ? wc : gc).clone(); col.offsetHSL(0, 0, (rnd() - 0.5) * 0.05 + (a > 100 && M.mount ? -0.06 : 0) + (M.touge && side > 0 && a > 20 ? -0.08 : 0)); cols.push(col.r, col.g, col.b);
                         if (i && j) { const p0 = (i - 1) * NC + j - 1, p1 = p0 + 1, p2 = i * NC + j - 1, p3 = p2 + 1; if (j !== NC / 2) idx.push(p0, p2, p1, p1, p2, p3); }   // 가운데(도로 자리)는 비움
                     }
                 }
+                for (let t = 0; t < idx.length; t += 3) { const a = idx[t] * 3, b = idx[t + 1] * 3, c = idx[t + 2] * 3, ny = (pos[b + 2] - pos[a + 2]) * (pos[c] - pos[a]) - (pos[b] - pos[a]) * (pos[c + 2] - pos[a + 2]); if (ny < 0) { const q = idx[t + 1]; idx[t + 1] = idx[t + 2]; idx[t + 2] = q; } }   // 접힌 세모(옆 여유로 당겨진 곳)도 위를 보게 — 밤에 새까만 땅 조각이 생기던 것
                 const g = new T.BufferGeometry(); g.setAttribute("position", new T.Float32BufferAttribute(pos, 3)); g.setAttribute("color", new T.Float32BufferAttribute(cols, 3)); g.setIndex(idx); g.computeVertexNormals();
                 { const gm2 = new T.Mesh(g, Mat({ vertexColors: true, side: T.DoubleSide })); gm2.receiveShadow = true; scene.add(gm2); }
                 let my = Infinity; for (let i = 0; i < n; i++) my = Math.min(my, C.y[i]);
-                if (o.first) { const base = new T.Mesh(new T.PlaneGeometry(8000, 8000), o.net ? new T.MeshBasicMaterial({ color: gc.clone().multiplyScalar(M.night ? 0.45 : 0.8) }) : Mat({ color: M.water ? wc : gc.clone().offsetHSL(0, 0, -0.05) })); base.rotation.x = -Math.PI / 2; base.position.y = my - (o.net ? 0.1 : M.urban ? 3.3 : M.touge ? 160 : M.water ? 2.6 : 4); scene.add(base); }
+                if (o.first) { const base = new T.Mesh(new T.PlaneGeometry(8000, 8000), o.net ? Mat({ color: gc }) : Mat({ color: M.water ? wc : gc.clone().offsetHSL(0, 0, -0.05) })); base.rotation.x = -Math.PI / 2; base.position.y = my - (o.net ? 0.1 : M.urban ? 3.3 : M.touge ? 160 : M.water ? 2.6 : 4); scene.add(base); }
             }
             if (M.touge && !o.net) {
                 // 왼쪽 바위벽 (울퉁불퉁)
@@ -1215,7 +1218,7 @@
                 for (let k = 0; k < cnt; k++) { const i = k * 2, p = pt(i, ROAD_W / 2 + 0.95, 0.45), r = pt(i, ROAD_W / 2 + 0.95, 1.0), l = pt(i, -ROAD_W / 2 - 0.9, 0.7); m4.compose(new T.Vector3(...p), q, one); posts.setMatrixAt(k, m4); m4.compose(new T.Vector3(...r), q, one); refl.setMatrixAt(k, m4); m4.compose(new T.Vector3(...l), q, k % 3 ? new T.Vector3(0, 0, 0) : one); reflL.setMatrixAt(k, m4); }
                 scene.add(posts); scene.add(refl); scene.add(reflL);
                 // 낭떠러지 아래 먼 도시 불빛 (밤)
-                if (M.urban && M.water) {   // 강 건너편 불빛
+                if (M.urban && M.water && !NETW) {   // 강 건너편 불빛
                     const N = 700, a = new Float32Array(N * 3), cl = new Float32Array(N * 3);
                     for (let k = 0; k < N; k++) { const i = Math.floor(rnd() * n), p = pt(i, (M.water || 1) * (260 + rnd() * 500), 0); a[k * 3] = p[0]; a[k * 3 + 1] = C.y[i] + 1 + rnd() * rnd() * 70; a[k * 3 + 2] = p[2]; const c = new T.Color().setHSL(0.08 + rnd() * 0.1, 0.8, 0.5 + rnd() * 0.3); if (rnd() < 0.2) c.setHSL(0.58, 0.6, 0.75); cl.set([c.r, c.g, c.b], k * 3); }
                     const cg = new T.BufferGeometry(); cg.setAttribute("position", new T.BufferAttribute(a, 3)); cg.setAttribute("color", new T.BufferAttribute(cl, 3));
@@ -1285,7 +1288,7 @@
                     }
                 };
                 for (let i = o.net ? 5 : 3; i < n - (o.net ? 5 : 3); i++) for (const sd of [-1, 1]) {
-                    const wallL = M.touge && sd < 0, cliffR = M.touge && sd > 0, wat = M.water === sd;
+                    const wallL = M.touge && sd < 0, cliffR = M.touge && sd > 0, wat = !NETW && M.water === sd;
                     // 길가 가까이
                     for (let q = 0; q < (M.touge ? 1 : 2); q++) if (rnd() < (M.touge ? 0.5 : 0.8) && !wallL) add(pick(SET.near), i + rnd(), sd * (ROAD_W / 2 + (M.urban ? 1.8 + rnd() * 1.2 : 0.8 + rnd() * (q ? 12 : 5))), 0.7 + rnd() * 0.6);   // 도시: 가로수는 길가 한 줄(1.8~3m)에만 — 가게 · 건물은 그 뒤
                     // 먼 곳 (나무 · 바위 · 집)
@@ -1433,8 +1436,9 @@
                     const g2 = new T.BufferGeometry(); g2.setAttribute("position", new T.Float32BufferAttribute(PP, 3)); g2.setIndex(PI); const pm = new T.Mesh(g2, new T.MeshBasicMaterial({ color: 0x8a8f96, side: T.DoubleSide })); pm.frustumCulled = false; scene.add(pm);
                 };
                 if (window.R3D_WATER) {   // 한강 · 호수 (OSM 물 테두리 → 평평한 물 면)
-                    const shapes = window.R3D_WATER.map((rings) => { const pts = (r) => r.split(";").map((t) => { const [x, z] = t.split(",").map(Number); return new T.Vector2(x, -z); }); const sh = new T.Shape(pts(rings[0])); for (const h of rings.slice(1)) sh.holes.push(new T.Path(pts(h))); return sh; });
-                    const wg = new T.ShapeGeometry(shapes); wg.rotateX(-Math.PI / 2); const wm = new T.Mesh(wg, new T.MeshStandardMaterial({ color: M.night ? 0x0c1a2c : 0x2f5a7c, roughness: M.night ? 0.12 : 0.3, metalness: 0.15 })); wm.position.y = -0.05; wm.receiveShadow = true; scene.add(wm);
+                    waterAt(0, 0); const { G, X0, Z0, NX, NZ, S } = waterAt(null, null), wp = [];   // 물 칸 판에서 줄마다 이어진 칸을 네모 하나로 (모양 쪼개기가 실패해 구멍 나던 것)
+                    for (let iz = 0; iz < NZ; iz++) for (let ix = 0; ix < NX; ix++) { if (!G[iz * NX + ix]) continue; let e = ix; while (e + 1 < NX && G[iz * NX + e + 1]) e++; const x0 = X0 + ix * S - 1, x1 = X0 + (e + 1) * S + 1, z0 = Z0 + iz * S - 1, z1 = Z0 + (iz + 1) * S + 1; wp.push(x0, 0, z0, x0, 0, z1, x1, 0, z0, x1, 0, z0, x0, 0, z1, x1, 0, z1); ix = e; }
+                    const wg = new T.BufferGeometry(); wg.setAttribute("position", new T.Float32BufferAttribute(wp, 3)); wg.computeVertexNormals(); const wm = new T.Mesh(wg, new T.MeshStandardMaterial({ color: M.night ? 0x0c1a2c : 0x2f5a7c, roughness: M.night ? 0.12 : 0.3, metalness: 0.15 })); wm.position.y = -0.05; wm.receiveShadow = true; scene.add(wm);
                 }
                 {   // 이름난 건물 모형 (실제 생김새를 흉내 낸 것 · 이름은 지어낸 것): 초고층 타워 · 평화의 문 · 호수 섬 성
                     const at = (nm) => (window.R3D_LM || []).find((v) => v[0] === nm), std = (c, o) => new T.MeshStandardMaterial({ color: c, roughness: 0.5, ...(o || {}) }), add = (m, x, y, z) => { m.position.set(x, y, z); scene.add(m); return m; };
