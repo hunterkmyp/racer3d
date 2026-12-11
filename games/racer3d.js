@@ -1,5 +1,5 @@
 // games/racer3d.js — 3D 레이서: three.js 로 그리는 3D 레이싱 (차 뒤 시점 · 운전석 시점)
-//   모드: 고갯길(한국 20 · 일본 20) · 랠리 20맵 · 밤 드라이브(서울 강동 · 송파 · 광진 · 강남 · 서초 · 성동 · 중랑 · 동대문 실제 도로) × 겨루기 / 고스트 타임어택
+//   모드: 고갯길(한국 20 · 일본 20) · 랠리 20맵 · 밤 드라이브(서울 강동 · 송파 · 광진 · 강남 · 서초 · 성동 · 중랑 · 동대문 · 용산 · 중구 · 동작 실제 도로) × 겨루기 / 고스트 타임어택
 //   코스: 고갯길·밤 드라이브는 games/racer3d/roads3d.js 의 실제 도로 자료 (도로·건물 © OpenStreetMap contributors · 표고 Open-Meteo), 랠리는 씨앗으로 만든 코스. 달리는 데 인터넷이 필요 없다.
 //   그래픽 라이브러리: games/racer3d/three3d.js (three.js 0.170.0, MIT) · 차 모델: games/racer3d/cars_hq.js (Blender 로 만든 새 디자인 20대) — 처음 열 때 불러옴
 //   인터넷: 사용자가 [B] 로 라디오를 고를 때만 Radio Browser 공개 목록과 방송 주소에 접속 (그 밖에는 없음)
@@ -46,18 +46,18 @@
             ["화산 들판", "volcano", 4.0], ["깊은 밀림", "jungle", 4.2], ["설산 능선", "snow", 4.4], ["황금 들판", "golden", 4.4], ["바위 사막", "canyon", 4.6], ["강변 숲길", "jungle", 4.6], ["노을 해안", "coast", 4.8], ["북쪽 자작숲", "birch", 5.0], ["단풍 고원", "autumn", 5.2], ["챔피언 스테이지", "forest", 6.0]], "rally"),
     };
     MAPS.city = [["올림픽대로 (서울 강동)", "gd_olympic", -1], ["천호대로 (서울 강동)", "gd_cheonho", 0], ["양재대로 (서울 강동)", "gd_yangjae", 0]].map(([name, road, river], i) => ({ name, road, river, env: "t_city", len: 6000, seed: 7700 + i * 211, d: i / 2, mode: "touge", idx: i, region: "city", city: true, gi: i }));   // 밤 드라이브: 강동 · 송파 · 광진 실제 도로 (OSM) · river = 강이 있는 쪽 (-1 왼쪽)
-    MAPS.gcity = MAPS.city.map((m) => ({ ...m, ghost: true })); MAPS.city = MAPS.city.map((m, i) => ({ ...m, free: true, fe: ["올림픽대로", "천호대로", "양재대로"][i], name: m.name.replace(" (서울 강동)", "에서 출발") })); MAPS.city.push(...["테헤란로", "송파대로", "강남대로", "반포대로"].map((fe, k) => ({ ...MAPS.city[0], fe, name: fe + "에서 출발", idx: 3 + k, gi: 3 + k, seed: 7700 + (3 + k) * 211 })));   // 자유 드라이브 출발 길 추가 (고스트 맵은 3개 그대로)   // 자유 드라이브: 출발 길만 다름 (올림픽대로 · 천호대로 · 양재대로) MAPS.grally = MAPS.rally.map((m, i) => ({ ...m, ghost: true, gi: i }));
+    MAPS.gcity = MAPS.city.map((m) => ({ ...m, ghost: true })); MAPS.city = MAPS.city.map((m, i) => ({ ...m, free: true, fe: ["올림픽대로", "천호대로", "양재대로"][i], name: m.name.replace(" (서울 강동)", "에서 출발") })); MAPS.city.push(...["테헤란로", "송파대로", "강남대로", "반포대로", "한강대로", "퇴계로"].map((fe, k) => ({ ...MAPS.city[0], fe, name: fe + "에서 출발", idx: 3 + k, gi: 3 + k, seed: 7700 + (3 + k) * 211 })));   // 자유 드라이브 출발 길 추가 (고스트 맵은 3개 그대로)   // 자유 드라이브: 출발 길만 다름 (올림픽대로 · 천호대로 · 양재대로) MAPS.grally = MAPS.rally.map((m, i) => ({ ...m, ghost: true, gi: i }));
     MAPS.gjp = MAPS.jp.map((m, i) => ({ ...m, ghost: true, gi: i })); MAPS.gkr = MAPS.kr.map((m, i) => ({ ...m, ghost: true, gi: i }));   // 고스트 타임어택: 고갯길 40개 혼자 달리기 + 내 최고 기록 고스트
-    const MODE_N = { jp: "고갯길 · 일본 · 라이벌 배틀 (1:1)", kr: "고갯길 · 한국 · 라이벌 배틀 (1:1)", gjp: "고갯길 · 일본 · 고스트 타임어택", gkr: "고갯길 · 한국 · 고스트 타임어택", rally: "랠리 · 10대 레이스", grally: "랠리 · 고스트 타임어택", city: "밤 드라이브 · 자유 드라이브 (서울 동남부)", gcity: "밤 드라이브 · 고스트 타임어택" }, MODES = ["kr", "gkr", "jp", "gjp", "rally", "grally", "city", "gcity"];
+    const MODE_N = { jp: "고갯길 · 일본 · 라이벌 배틀 (1:1)", kr: "고갯길 · 한국 · 라이벌 배틀 (1:1)", gjp: "고갯길 · 일본 · 고스트 타임어택", gkr: "고갯길 · 한국 · 고스트 타임어택", rally: "랠리 · 10대 레이스", grally: "랠리 · 고스트 타임어택", city: "밤 드라이브 · 자유 드라이브 (서울 동남부 · 도심)", gcity: "밤 드라이브 · 고스트 타임어택" }, MODES = ["kr", "gkr", "jp", "gjp", "rally", "grally", "city", "gcity"];
     // 시작 메뉴: 모드 → (고갯길) 지역 → 방식
     const PICK = [
-        { t: "모드 고르기", o: [["고갯길", "실제 고갯길 · 한국 20개 · 일본 20개"], ["랠리", "흙길 · 눈길 20맵"], ["밤 드라이브", "서울 강동 · 송파 · 광진 · 강남 · 서초 · 성동 · 중랑 · 동대문 실제 도로 · 자유 드라이브"]] },
+        { t: "모드 고르기", o: [["고갯길", "실제 고갯길 · 한국 20개 · 일본 20개"], ["랠리", "흙길 · 눈길 20맵"], ["밤 드라이브", "서울 강동 · 송파 · 광진 · 강남 · 서초 · 성동 · 중랑 · 동대문 · 용산 · 중구 · 동작 실제 도로 · 자유 드라이브"]] },
         { t: "고갯길 · 지역 고르기", o: [["한국 고갯길", "미시령 · 한계령 · 대관령 등 20개"], ["일본 고갯길", "하루나 · 아카기 · 이로하자카 등 20개"]] },
     ];
     const PTYPE = [   // 방식 고르기 (모드마다): [이름, 설명, 겨루는 방식인가]
         { t: "고갯길 · 방식 고르기", o: [["라이벌 배틀", "상대 차 1대와 1:1 · 난이도를 고름", 1], ["고스트 타임어택", "혼자 달리기 · 내 기록이나 메달 고스트와 겨룸"]] },
         { t: "랠리 · 방식 고르기", o: [["10대 레이스", "9대와 함께 출발 · 난이도를 고름", 1], ["고스트 타임어택", "혼자 달리기 · 내 기록이나 메달 고스트와 겨룸"]] },
-        { t: "밤 드라이브 · 방식 고르기", o: [["자유 드라이브", "강동 · 송파 · 광진 · 강남 · 서초 · 성동 · 중랑 · 동대문 도로 50개를 이어 자유롭게 · 갈림길에서 길을 고름"], ["고스트 타임어택", "혼자 달리기 · 내 기록이나 메달 고스트와 겨룸"]] },
+        { t: "밤 드라이브 · 방식 고르기", o: [["자유 드라이브", "서울 동남부 · 도심 (강동 · 송파 · 광진 · 강남 · 서초 · 성동 · 중랑 · 동대문 · 용산 · 중구 · 동작 · 용산 · 중구 · 동작) 도로 62개를 이어 자유롭게 · 갈림길에서 길을 고름"], ["고스트 타임어택", "혼자 달리기 · 내 기록이나 메달 고스트와 겨룸"]] },
     ];
     const GRIP = { touge: 12, tougeSnow: 9, tarmac: 12, dirt: 10.5, gravel: 10, sand: 9.5, snow: 8.5 };
     const SURF_N = { touge: "포장길", tougeSnow: "눈 덮인 포장길", tarmac: "포장길", dirt: "흙길", gravel: "자갈길", sand: "모래길", snow: "눈길" };
@@ -1199,7 +1199,7 @@
                 const g = new T.BufferGeometry(); g.setAttribute("position", new T.Float32BufferAttribute(pos, 3)); g.setAttribute("color", new T.Float32BufferAttribute(cols, 3)); g.setIndex(idx); g.computeVertexNormals();
                 { const gm2 = new T.Mesh(g, Mat({ vertexColors: true, side: T.DoubleSide })); gm2.receiveShadow = true; scene.add(gm2); }
                 let my = Infinity; for (let i = 0; i < n; i++) my = Math.min(my, C.y[i]);
-                if (o.first) { const base = new T.Mesh(new T.PlaneGeometry(o.net ? 30000 : 8000, o.net ? 30000 : 8000), o.net ? Mat({ color: gc }) : Mat({ color: M.water ? wc : gc.clone().offsetHSL(0, 0, -0.05) })); base.rotation.x = -Math.PI / 2; base.position.y = my - (o.net ? 0.1 : M.urban ? 3.3 : M.touge ? 160 : M.water ? 2.6 : 4); scene.add(base); }
+                if (o.first) { const base = new T.Mesh(new T.PlaneGeometry(o.net ? 30000 : 8000, o.net ? 30000 : 8000), o.net ? Mat({ color: gc }) : Mat({ color: M.water ? wc : gc.clone().offsetHSL(0, 0, -0.05) })); base.rotation.x = -Math.PI / 2; base.position.y = my - (o.net ? 0.1 : M.urban ? 3.3 : M.touge ? 160 : M.water ? 2.6 : 4); (o.root || scene).add(base); }
             }
             if (M.touge && !o.net) {
                 // 왼쪽 바위벽 (울퉁불퉁)
@@ -1318,7 +1318,7 @@
                     { const pg = new T.BufferGeometry(); pg.setAttribute("position", new T.Float32BufferAttribute(pool.pos, 3)); pg.setAttribute("uv", new T.Float32BufferAttribute(pool.uv, 2)); pg.setIndex(pool.idx);
                       const ptx = new T.CanvasTexture(cvs(64, 64, (g2) => { const gr = g2.createRadialGradient(46, 32, 0, 40, 32, 34); gr.addColorStop(0, "rgba(255,190,110,.55)"); gr.addColorStop(0.5, "rgba(255,170,90,.2)"); gr.addColorStop(1, "rgba(255,160,80,0)"); g2.fillStyle = gr; g2.fillRect(0, 0, 64, 64); }));
                       const pm = new T.Mesh(pg, new T.MeshBasicMaterial({ map: ptx, transparent: true, depthWrite: false, blending: T.AdditiveBlending, side: T.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2 })); pm.renderOrder = 2; scene.add(pm); }
-                    world3.lamps = (world3.lamps || []).concat(lamps); if (!world3.lampL) world3.lampL = [0, 1, 2].map(() => { const pl = new T.PointLight(0xffc880, 0, 32, 1.6); scene.add(pl); return pl; }); }
+                    world3.lamps = (world3.lamps || []).concat(lamps); if (!world3.lampL) world3.lampL = [0, 1, 2].map(() => { const pl = new T.PointLight(0xffc880, 0, 32, 1.6); (world3.root || scene).add(pl); return pl; }); }
                 {
                     const AG = new T.BoxGeometry(1, 1, 1), FACN = CITY ? 4 : 2, list = Array.from({ length: FACN }, () => []);
                     const RB = o.net ? o.bld : M.urban && window.R3D_ROADS[map.road] && window.R3D_ROADS[map.road].b, has = [new Uint8Array(n), new Uint8Array(n)];
@@ -1407,7 +1407,23 @@
                 const bar = new T.Mesh(new T.BoxGeometry(ROAD_W + 2, 0.8, 0.25), bm); bar.position.y = 5.5; g.add(bar);
                 const p = C.pts[i]; g.position.set(p[0], C.y[i], p[1]); g.rotation.y = Math.PI / 2 - C.th[i]; scene.add(g); }
             };
-            if (map.free) { NETC.E.forEach((e, k) => { ROAD_W = e.w; ROAD_LN = e.w >= 15 ? 4 : 2; addCourse(e.C, { net: true, first: k === 0, last: k === NETC.E.length - 1, bld: [e.bld, (window.R3D_B3 || {})[e.id]].filter(Boolean).join(";") }); }); ROAD_W = 15; ROAD_LN = 4;
+            if (map.free) {   // 길 구간마다 따로 묶어, 차 가까운 구간만 만들고 먼 구간은 지움 (구역 불러오기 · 넓은 지도용)
+                const ROOT = scene; world3.root = ROOT; const EB = NETC.E.map((e) => { let a = 1e9, b = -1e9, c = 1e9, d = -1e9; for (const p of e.C.pts) { a = Math.min(a, p[0]); b = Math.max(b, p[0]); c = Math.min(c, p[1]); d = Math.max(d, p[1]); } return [a, b, c, d]; }), built = new Map(), SH = new Set(CITY ? Object.values(CITY.G) : []);
+                const dist = (k, x, z) => { const [a, b, c, d] = EB[k]; return Math.hypot(Math.max(a - x, 0, x - b), Math.max(c - z, 0, z - d)); };
+                let baseDone = false;
+                const buildEdge = (k) => { const e = NETC.E[k], g = new T.Group(), c0 = (world3.cull || (world3.cull = [])).length; scene = g; world3.NI = null; ROAD_W = e.w; ROAD_LN = e.w >= 15 ? 4 : 2;
+                    try { addCourse(e.C, { net: true, first: !baseDone, last: true, root: ROOT, bld: [e.bld, (window.R3D_B3 || {})[e.id]].filter(Boolean).join(";") }); } finally { scene = ROOT; ROAD_W = 15; ROAD_LN = 4; }
+                    baseDone = true; g.userData.cull = world3.cull.slice(c0); ROOT.add(g); built.set(k, g); };
+                const dropEdge = (k) => { const g = built.get(k); built.delete(k); ROOT.remove(g); const cs = new Set(g.userData.cull.map((c) => c[0])); for (let i = world3.cull.length - 1; i >= 0; i--) if (cs.has(world3.cull[i][0])) world3.cull.splice(i, 1);
+                    g.traverse((o) => { if (o.geometry && !SH.has(o.geometry)) o.geometry.dispose(); if (o.isInstancedMesh) o.dispose(); }); };
+                const NEAR = 2600, FAR = 3400, s0 = NETC.E[netFe(map)].C.pts[0]; world3.cull = world3.cull || [];
+                NETC.E.forEach((e, k) => { if (dist(k, s0[0], s0[1]) < NEAR) buildEdge(k); });
+                let tAcc = 0; world3.stream = (x, z, dt) => { tAcc += dt; if (tAcc < 0.25) return; tAcc = 0;   // 0.25초마다 한 구간씩만 만들기 (끊김 줄이기)
+                    let best = -1, bd = NEAR; for (let k = 0; k < NETC.E.length; k++) if (!built.has(k)) { const d = dist(k, x, z); if (d < bd) { bd = d; best = k; } }
+                    if (best >= 0) buildEdge(best);
+                    for (const k of [...built.keys()]) if (dist(k, x, z) > FAR) dropEdge(k); };
+                world3.streamN = () => built.size;
+                ROAD_W = 15; ROAD_LN = 4;
                 {   // 보도 (길 양쪽 3.3m 띠 · 보도블록 무늬) + 교차로 (아스팔트 덮개 · 횡단보도 · 정지선)
                     const flat = (P, U, I, tex, color, y, order) => { if (!P.length) return; for (let t = 0; t < I.length; t += 3) { const a = I[t] * 3, b = I[t + 1] * 3, c = I[t + 2] * 3; if ((P[b + 2] - P[a + 2]) * (P[c] - P[a]) - (P[b] - P[a]) * (P[c + 2] - P[a + 2]) < 0) { const q = I[t + 1]; I[t + 1] = I[t + 2]; I[t + 2] = q; } }   // 세모가 모두 위를 보게
                         const g = new T.BufferGeometry(); g.setAttribute("position", new T.Float32BufferAttribute(P, 3)); if (U) g.setAttribute("uv", new T.Float32BufferAttribute(U, 2)); g.setIndex(I); g.setAttribute("normal", new T.Float32BufferAttribute(new Float32Array(P.length).map((_, k) => (k % 3 === 1 ? 1 : 0)), 3)); const m = new T.Mesh(g, new T.MeshStandardMaterial({ map: tex || null, color, roughness: 0.95, transparent: !!(tex && tex.userData.alpha), polygonOffset: true, polygonOffsetFactor: -order, polygonOffsetUnits: -order })); m.receiveShadow = true; m.renderOrder = order; m.frustumCulled = false; scene.add(m); };
@@ -1464,6 +1480,11 @@
                         const roof = new T.CylinderGeometry(1.3, 1.25, 4, 56, 1, true); roof.scale(118, 1, 96); add(new T.Mesh(roof, std(0xf2f2ee, { side: T.DoubleSide })), st[2], 37, st[3]);
                         const trk = new T.CircleGeometry(1, 48); trk.rotateX(-Math.PI / 2); trk.scale(112, 1, 90); add(new T.Mesh(trk, std(0xa84a3a)), st[2], 0.15, st[3]);
                         const fld = new T.CircleGeometry(1, 48); fld.rotateX(-Math.PI / 2); fld.scale(84, 1, 62); add(new T.Mesh(fld, std(0x3f7a34)), st[2], 0.25, st[3]); }
+                    const nt = at("남산 전망 타워"); if (nt) {   // 낮은 언덕 + 가는 기둥 + 전망대 원반 + 안테나 (생김새만)
+                        add(new T.Mesh(new T.ConeGeometry(160, 45, 24), std(0x3a5a32)), nt[2], 22, nt[3]);
+                        add(new T.Mesh(new T.CylinderGeometry(5, 8, 140, 16), std(0xe8e8e4)), nt[2], 45 + 70, nt[3]);
+                        add(new T.Mesh(new T.CylinderGeometry(16, 13, 18, 24), std(0xc8ccd4, { metalness: 0.4, roughness: 0.3, emissive: 0xffe0a0, emissiveIntensity: M.night ? 0.5 : 0 })), nt[2], 45 + 140 + 9, nt[3]);
+                        add(new T.Mesh(new T.CylinderGeometry(1.2, 2.5, 60, 8), std(0xd84040)), nt[2], 45 + 158 + 30, nt[3]); }
                     const cs = at("호수 섬 놀이공원"); if (cs) {   // 하얀 성: 탑 여러 개 + 파란 원뿔 지붕
                         const wl = std(0xf2f0ea), rf = std(0x2f68c8, { roughness: 0.4 }); [[0, 0, 7, 48], [-14, 6, 4, 30], [13, 5, 4, 32], [-6, -12, 3.5, 26], [8, -11, 3.5, 24], [0, 14, 5, 22]].forEach(([dx, dz, r, h]) => { add(new T.Mesh(new T.CylinderGeometry(r, r * 1.1, h, 12), wl), cs[2] + dx, h / 2, cs[3] + dz); add(new T.Mesh(new T.ConeGeometry(r * 1.35, r * 3, 12), rf), cs[2] + dx, h + r * 1.5, cs[3] + dz); });
                         add(new T.Mesh(new T.BoxGeometry(30, 14, 22), wl), cs[2], 7, cs[3]); }
@@ -1839,6 +1860,7 @@
                 if (R.free) cam.rotateZ(-me.steer * 0.08 * Math.min(1, me.v / 25));   // 핸들을 꺾으면 화면이 기울어짐
             }
             cam.updateProjectionMatrix(); if (world.sky) world.sky.position.copy(cam.position);
+            if (world.stream && race && race.me) { world.stream(cam.position.x, cam.position.z, 1 / 60); }
             if (world.cull) { const far = world.M.fogF + 60; for (const [m, d] of world.cull) { const b = m.boundingSphere; m.visible = Math.hypot(b.center.x - cam.position.x, b.center.z - cam.position.z) < (d || far) + b.radius; } }   // 멀리 있는 구역은 그리지 않음 (난간 240m · 다른 소품 330m · 나머지는 안개 끝)
             for (const c of R.ai) { if (c.tr && c.s < -100) { c.mesh.visible = false; continue; } const p = c.mesh.position; if (c.tr) { const dd = Math.hypot(p.x - cam.position.x, p.z - cam.position.z); if (dd > 280) { c.mesh.visible = false; continue; } const nearW = dd < 90; for (const wh of c.mesh.userData.wheels) wh.visible = nearW; } c.mesh.visible = st.view === 2 || Math.hypot(p.x - cam.position.x, p.y + 0.7 - cam.position.y, p.z - cam.position.z) > 3.4; }   // 카메라에 겹친 차는 잠깐 숨김
             if (world.sun && st.gfx) { world.sun.position.set(w.x + world.sunOff.x, w.y + world.sunOff.y, w.z + world.sunOff.z); world.sun.target.position.set(w.x, w.y, w.z); }
@@ -2184,7 +2206,7 @@ ${B("ArrowLeft", "◀", "left:var(--m);bottom:var(--mb);width:62px;height:62px;f
     }
     if (window.GameHub) GameHub.register({
         id: "racer3d", name: "3D 레이서", group: "액션", icon, start,
-        desc: "3D 레이싱 — 고갯길(한국 20 · 일본 20) · 랠리 20맵 · 밤 드라이브(서울 강동 · 송파 · 광진 · 강남 · 서초 · 성동 · 중랑 · 동대문 실제 도로) × 겨루기 / 고스트 타임어택 · 드리프트 · 차 뒤 시점 · 운전석 시점",
-        help: "모드 3개 × 방식 2개: 고갯길(한국 20 · 일본 20, 실제 고갯길) · 랠리(흙길·눈길 20맵) · 밤 드라이브(서울 강동 · 송파 · 광진 · 강남 · 서초 · 성동 · 중랑 · 동대문 실제 도로) × 겨루기(고갯길은 1:1 라이벌 배틀, 랠리는 10대 레이스, 밤 드라이브는 자유 드라이브) / 고스트 타임어택(혼자 달리기 · 내 최고 기록이나 메달 고스트와 겨룸)\n메뉴: 시작하면 모드 → 고갯길은 지역(한국 / 일본) → 방식을 [↑ ↓] · [Enter] 로 고름 · [Q] 모드 메뉴로 · [← →] 맵 · [V] 차 · [F] 차 색 · [C] 시점 · [P] 화질 (굵은 픽셀 · 보통 · 선명 · 아주 선명) · [B] 배경 소리 (고갯길·랠리: 게임 음악 / 끔 · 밤 드라이브: 라디오(온라인) / 끔) · [U] 고갯길 오르막/내리막 · [T] 시간·날씨 · [D] 난이도 · [G] 고스트 종류 · Enter 출발\n달리기: ↑/W 가속 · ↓/S 브레이크 · ←→/A D 핸들 · C 시점 바꾸기 · R 길 가운데로 · Q 메뉴 · B 배경 소리 켬/끔 · N 다음 곡 / 다음 방송 · H 오른쪽 단축키 설명 보이기/숨기기 · Z X 자유 드라이브 갈림길 방향\n드리프트: 핸들을 꺾은 채 ↓ 또는 Space 를 톡 → 뒤가 미끄러짐, 핸들을 풀면 끝 (눈길·모래길은 더 미끄러움)\n위쪽 가운데 숫자는 앞 굽이의 급한 정도 (1 헤어핀 ~ 6 완만)\n라디오는 인터넷에 연결되어 있고 [B] 로 고를 때만 나감 (방송 목록: Radio Browser) · 그 밖에는 인터넷을 쓰지 않음\n그래픽: three.js (MIT) · 차: Blender로 만든 새 디자인 20대 · 도로·건물 © OpenStreetMap contributors · 표고 Open-Meteo · 배경 그림은 코드로 그린 것 · 온라인 순위: 맵 화면에서 [L], 코스를 끝까지 달리면 닉네임을 적어 기록을 올릴 수 있음 (인터넷이 될 때만, Firebase)",
+        desc: "3D 레이싱 — 고갯길(한국 20 · 일본 20) · 랠리 20맵 · 밤 드라이브(서울 강동 · 송파 · 광진 · 강남 · 서초 · 성동 · 중랑 · 동대문 · 용산 · 중구 · 동작 실제 도로) × 겨루기 / 고스트 타임어택 · 드리프트 · 차 뒤 시점 · 운전석 시점",
+        help: "모드 3개 × 방식 2개: 고갯길(한국 20 · 일본 20, 실제 고갯길) · 랠리(흙길·눈길 20맵) · 밤 드라이브(서울 강동 · 송파 · 광진 · 강남 · 서초 · 성동 · 중랑 · 동대문 · 용산 · 중구 · 동작 실제 도로) × 겨루기(고갯길은 1:1 라이벌 배틀, 랠리는 10대 레이스, 밤 드라이브는 자유 드라이브) / 고스트 타임어택(혼자 달리기 · 내 최고 기록이나 메달 고스트와 겨룸)\n메뉴: 시작하면 모드 → 고갯길은 지역(한국 / 일본) → 방식을 [↑ ↓] · [Enter] 로 고름 · [Q] 모드 메뉴로 · [← →] 맵 · [V] 차 · [F] 차 색 · [C] 시점 · [P] 화질 (굵은 픽셀 · 보통 · 선명 · 아주 선명) · [B] 배경 소리 (고갯길·랠리: 게임 음악 / 끔 · 밤 드라이브: 라디오(온라인) / 끔) · [U] 고갯길 오르막/내리막 · [T] 시간·날씨 · [D] 난이도 · [G] 고스트 종류 · Enter 출발\n달리기: ↑/W 가속 · ↓/S 브레이크 · ←→/A D 핸들 · C 시점 바꾸기 · R 길 가운데로 · Q 메뉴 · B 배경 소리 켬/끔 · N 다음 곡 / 다음 방송 · H 오른쪽 단축키 설명 보이기/숨기기 · Z X 자유 드라이브 갈림길 방향\n드리프트: 핸들을 꺾은 채 ↓ 또는 Space 를 톡 → 뒤가 미끄러짐, 핸들을 풀면 끝 (눈길·모래길은 더 미끄러움)\n위쪽 가운데 숫자는 앞 굽이의 급한 정도 (1 헤어핀 ~ 6 완만)\n라디오는 인터넷에 연결되어 있고 [B] 로 고를 때만 나감 (방송 목록: Radio Browser) · 그 밖에는 인터넷을 쓰지 않음\n그래픽: three.js (MIT) · 차: Blender로 만든 새 디자인 20대 · 도로·건물 © OpenStreetMap contributors · 표고 Open-Meteo · 배경 그림은 코드로 그린 것 · 온라인 순위: 맵 화면에서 [L], 코스를 끝까지 달리면 닉네임을 적어 기록을 올릴 수 있음 (인터넷이 될 때만, Firebase)",
     });
 })();
