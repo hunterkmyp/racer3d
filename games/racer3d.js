@@ -45,7 +45,7 @@
         rally: MK([["솔숲 임도", "forest", 3.0], ["붉은 협곡", "canyon", 3.2], ["눈꽃 평원", "snow", 3.2], ["단풍 계곡", "autumn", 3.4], ["해안 절벽길", "coast", 3.5], ["안개 숲", "fog", 3.5], ["모래 언덕", "desert", 3.6], ["자작나무 숲", "birch", 3.8], ["시골 들판", "farm", 3.8], ["벚꽃 언덕", "cherry", 4.0],
             ["화산 들판", "volcano", 4.0], ["깊은 밀림", "jungle", 4.2], ["설산 능선", "snow", 4.4], ["황금 들판", "golden", 4.4], ["바위 사막", "canyon", 4.6], ["강변 숲길", "jungle", 4.6], ["노을 해안", "coast", 4.8], ["북쪽 자작숲", "birch", 5.0], ["단풍 고원", "autumn", 5.2], ["챔피언 스테이지", "forest", 6.0]], "rally"),
     };
-    MAPS.city = [["올림픽대로 (서울 강동)", "gd_olympic", -1], ["천호대로 (서울 강동)", "gd_cheonho", 0], ["양재대로 (서울 강동)", "gd_yangjae", 0]].map(([name, road, river], i) => ({ name, road, river, env: "t_city", len: 6000, seed: 7700 + i * 211, d: i / 2, mode: "touge", idx: i, region: "city", city: true, gi: i }));   // 밤 드라이브: 서울 강동구 실제 도로 (OSM) · river = 강이 있는 쪽 (-1 왼쪽)
+    MAPS.city = [["올림픽대로 (서울 강동)", "gd_olympic", -1], ["천호대로 (서울 강동)", "gd_cheonho", 0], ["양재대로 (서울 강동)", "gd_yangjae", 0]].map(([name, road, river], i) => ({ name, road, river, env: "t_city", len: 6000, seed: 7700 + i * 211, d: i / 2, mode: "touge", idx: i, region: "city", city: true, gi: i }));   // 밤 드라이브: 강동 · 송파 · 광진 실제 도로 (OSM) · river = 강이 있는 쪽 (-1 왼쪽)
     MAPS.gcity = MAPS.city.map((m) => ({ ...m, ghost: true })); MAPS.city = MAPS.city.map((m, i) => ({ ...m, free: true, fe: ["올림픽대로", "천호대로", "양재대로"][i], name: m.name.replace(" (서울 강동)", "에서 출발") }));   // 자유 드라이브: 출발 길만 다름 (올림픽대로 · 천호대로 · 양재대로) MAPS.grally = MAPS.rally.map((m, i) => ({ ...m, ghost: true, gi: i }));
     MAPS.gjp = MAPS.jp.map((m, i) => ({ ...m, ghost: true, gi: i })); MAPS.gkr = MAPS.kr.map((m, i) => ({ ...m, ghost: true, gi: i }));   // 고스트 타임어택: 고갯길 40개 혼자 달리기 + 내 최고 기록 고스트
     const MODE_N = { jp: "고갯길 · 일본 · 라이벌 배틀 (1:1)", kr: "고갯길 · 한국 · 라이벌 배틀 (1:1)", gjp: "고갯길 · 일본 · 고스트 타임어택", gkr: "고갯길 · 한국 · 고스트 타임어택", rally: "랠리 · 10대 레이스", grally: "랠리 · 고스트 타임어택", city: "밤 드라이브 · 자유 드라이브 (강동구)", gcity: "밤 드라이브 · 고스트 타임어택" }, MODES = ["kr", "gkr", "jp", "gjp", "rally", "grally", "city", "gcity"];
@@ -1414,6 +1414,26 @@
                     const g = new T.BufferGeometry(); g.setAttribute("position", new T.Float32BufferAttribute(P, 3)); g.setAttribute("uv", new T.Float32BufferAttribute(U, 2)); g.setIndex(I); const sm = new T.Mesh(g, new T.MeshBasicMaterial({ map: tx, side: T.DoubleSide, toneMapped: false })); sm.frustumCulled = false; scene.add(sm);
                     const g2 = new T.BufferGeometry(); g2.setAttribute("position", new T.Float32BufferAttribute(PP, 3)); g2.setIndex(PI); const pm = new T.Mesh(g2, new T.MeshBasicMaterial({ color: 0x8a8f96, side: T.DoubleSide })); pm.frustumCulled = false; scene.add(pm);
                 };
+                if (window.R3D_WATER) {   // 한강 · 호수 (OSM 물 테두리 → 평평한 물 면)
+                    const shapes = window.R3D_WATER.map((rings) => { const pts = (r) => r.split(";").map((t) => { const [x, z] = t.split(",").map(Number); return new T.Vector2(x, -z); }); const sh = new T.Shape(pts(rings[0])); for (const h of rings.slice(1)) sh.holes.push(new T.Path(pts(h))); return sh; });
+                    const wg = new T.ShapeGeometry(shapes); wg.rotateX(-Math.PI / 2); const wm = new T.Mesh(wg, new T.MeshStandardMaterial({ color: M.night ? 0x0c1a2c : 0x2f5a7c, roughness: M.night ? 0.12 : 0.3, metalness: 0.15 })); wm.position.y = -0.05; wm.receiveShadow = true; scene.add(wm);
+                }
+                {   // 이름난 건물 모형 (실제 생김새를 흉내 낸 것 · 이름은 지어낸 것): 초고층 타워 · 평화의 문 · 호수 섬 성
+                    const at = (nm) => (window.R3D_LM || []).find((v) => v[0] === nm), std = (c, o) => new T.MeshStandardMaterial({ color: c, roughness: 0.5, ...(o || {}) }), add = (m, x, y, z) => { m.position.set(x, y, z); m.castShadow = true; scene.add(m); return m; };
+                    const tw = at("잠실 초고층 타워"); if (tw) {   // 실제 555m · 위로 갈수록 가늘어지는 네모 몸통 · 밤에 창 줄무늬
+                        const wt = new T.CanvasTexture(cvs(64, 256, (g) => { const R2 = rngOf(77); g.fillStyle = "#000"; g.fillRect(0, 0, 64, 256); for (let y = 0; y < 256; y += 4) { g.fillStyle = R2() < 0.6 ? "#cfe0ff" : "#203048"; g.fillRect(0, y, 64, 2); } })); wt.wrapS = wt.wrapT = T.RepeatWrapping; wt.repeat.set(4, 8);
+                        const H = 520, body = new T.CylinderGeometry(1, 1, H, 4, 40, true); body.rotateY(Math.PI / 4); const pa = body.attributes.position;
+                        for (let i = 0; i < pa.count; i++) { const f = (pa.getY(i) + H / 2) / H, r = 31 * (1 - 0.8 * Math.pow(f, 1.6)); pa.setX(i, pa.getX(i) * r); pa.setZ(i, pa.getZ(i) * r); } body.computeVertexNormals();
+                        add(new T.Mesh(body, std(0x9fb2c4, { metalness: 0.6, roughness: 0.18, emissive: 0xffffff, emissiveMap: wt, emissiveIntensity: M.night ? 0.55 : 0 })), tw[2], H / 2, tw[3]);
+                        add(new T.Mesh(new T.ConeGeometry(4.5, 34, 4).rotateY(Math.PI / 4), std(0xc8d4de, { metalness: 0.7, roughness: 0.2 })), tw[2], H + 17, tw[3]);
+                        const lamp = add(new T.Mesh(new T.SphereGeometry(2, 8, 6), new T.MeshBasicMaterial({ color: 0xff2020, toneMapped: false })), tw[2], H + 36, tw[3]); lamp.castShadow = false;
+                        add(new T.Mesh(new T.BoxGeometry(90, 40, 70), std(0x8d97a2, { metalness: 0.3, roughness: 0.4 })), tw[2] - 75, 20, tw[3] + 25); }   // 옆 쇼핑몰 덩어리
+                    const gt = at("올림픽공원 세계평화의문"); if (gt) {   // 기둥 위에 비스듬한 큰 날개 지붕 두 장
+                        const wing = std(0xe8e4d8, { roughness: 0.6 }), pil = std(0x8a8478); for (const sd of [-1, 1]) { const w = add(new T.Mesh(new T.BoxGeometry(34, 1.6, 40), wing), gt[2] + sd * 17, 21, gt[3]); w.rotation.z = sd * 0.22; for (const z of [-14, 14]) add(new T.Mesh(new T.BoxGeometry(1.6, 18, 1.6), pil), gt[2] + sd * 6, 9, gt[3] + z); } }
+                    const cs = at("호수 섬 놀이공원"); if (cs) {   // 하얀 성: 탑 여러 개 + 파란 원뿔 지붕
+                        const wl = std(0xf2f0ea), rf = std(0x2f68c8, { roughness: 0.4 }); [[0, 0, 7, 48], [-14, 6, 4, 30], [13, 5, 4, 32], [-6, -12, 3.5, 26], [8, -11, 3.5, 24], [0, 14, 5, 22]].forEach(([dx, dz, r, h]) => { add(new T.Mesh(new T.CylinderGeometry(r, r * 1.1, h, 12), wl), cs[2] + dx, h / 2, cs[3] + dz); add(new T.Mesh(new T.ConeGeometry(r * 1.35, r * 3, 12), rf), cs[2] + dx, h + r * 1.5, cs[3] + dz); });
+                        add(new T.Mesh(new T.BoxGeometry(30, 14, 22), wl), cs[2], 7, cs[3]); }
+                }
                 const USED = {};
                 boards(lmNear().map((m) => ({ ...m, t: m.name + (m.d > 60 ? `  ${Math.round(m.d / 10) * 10}m` : ""), col: { s: "#2a6ad8", l: "#a8642a", p: "#2a8a4a", h: "#22909a" }[m.kind] })), 2.2, 3.3, 4.4, 2.6, [-1.8, 1.8]);   // 이름난 곳 안내판 (역 · 유적 · 공원 · 병원 등 · OSM)
                 {   // 가게 건물: 실제 가게 자리(OSM)에 1층짜리 가게를 세움 — 앞면에 간판 · 진열창 · 문 (이름은 지어낸 것, 실제 상표 아님)
