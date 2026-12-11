@@ -1138,6 +1138,13 @@
             if (REAL) { sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); const sc2 = sun.shadow.camera; sc2.left = -28; sc2.right = 28; sc2.top = 28; sc2.bottom = -28; sc2.near = 1; sc2.far = 260; sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.03; }
             const sunOff = sun.position.clone().normalize().multiplyScalar(90);
             cam = new T.PerspectiveCamera(70, W / H, 0.3, 900);
+            const tileAdd = (m, far) => {   // 큰 덩어리를 1km 칸으로 나눠 넣고 먼 칸은 안 그림
+                const g = m.geometry, I = g.index ? g.index.array : null; if (!I) { scene.add(m); return; }
+                const A = Object.entries(g.attributes), P = g.attributes.position.array, TL = new Map();
+                for (let t = 0; t < I.length; t += 3) { const k = Math.floor(P[I[t] * 3] / 1000) + "," + Math.floor(P[I[t] * 3 + 2] / 1000); if (!TL.has(k)) TL.set(k, { m: new Map(), a: A.map(() => []), i: [] }); const B = TL.get(k);
+                    for (let q = 0; q < 3; q++) { const v = I[t + q]; let w = B.m.get(v); if (w === undefined) { w = B.m.size; B.m.set(v, w); A.forEach(([, at], j) => { for (let c = 0; c < at.itemSize; c++) B.a[j].push(at.array[v * at.itemSize + c]); }); } B.i.push(w); } }
+                for (const B of TL.values()) { const g2 = new T.BufferGeometry(); A.forEach(([n, at], j) => g2.setAttribute(n, new T.Float32BufferAttribute(B.a[j], at.itemSize))); g2.setIndex(B.i); g2.computeBoundingSphere(); const m2 = new T.Mesh(g2, m.material); m2.renderOrder = m.renderOrder; m2.receiveShadow = m.receiveShadow; m2.castShadow = m.castShadow; scene.add(m2); (world3.cull || (world3.cull = [])).push([m2, far]); }
+                g.dispose(); };
             const waterAt = (() => {   // 물 자리 판 (20m 칸 · 한 번만 그림)
                 let G = null, X0 = 0, Z0 = 0, NX = 0, NZ = 0; const S = 20;
                 return (x, z) => {
@@ -1451,7 +1458,7 @@
                         for (const q of legs) { const b = PP.length / 3, x = cx + nx * q, z = cz + nz * q, w = 0.06; PP.push(x - w, 0, z - w, x + w, 0, z - w, x + w, 0, z + w, x - w, 0, z + w, x - w, y0, z - w, x + w, y0, z - w, x + w, y0, z + w, x - w, y0, z + w); PI.push(b, b + 1, b + 5, b, b + 5, b + 4, b + 1, b + 2, b + 6, b + 1, b + 6, b + 5, b + 2, b + 3, b + 7, b + 2, b + 7, b + 6, b + 3, b, b + 4, b + 3, b + 4, b + 7); } });
                     const tx = new T.CanvasTexture(cv); tx.colorSpace = T.SRGBColorSpace; tx.anisotropy = 8;
                     const g = new T.BufferGeometry(); g.setAttribute("position", new T.Float32BufferAttribute(P, 3)); g.setAttribute("uv", new T.Float32BufferAttribute(U, 2)); g.setIndex(I); const sm = new T.Mesh(g, new T.MeshBasicMaterial({ map: tx, side: T.DoubleSide, toneMapped: false })); sm.frustumCulled = false; scene.add(sm);
-                    const g2 = new T.BufferGeometry(); g2.setAttribute("position", new T.Float32BufferAttribute(PP, 3)); g2.setIndex(PI); const pm = new T.Mesh(g2, new T.MeshBasicMaterial({ color: 0x8a8f96, side: T.DoubleSide })); pm.frustumCulled = false; scene.add(pm);
+                    const g2 = new T.BufferGeometry(); g2.setAttribute("position", new T.Float32BufferAttribute(PP, 3)); g2.setIndex(PI); const pm = new T.Mesh(g2, new T.MeshBasicMaterial({ color: 0x8a8f96, side: T.DoubleSide })); tileAdd(pm, 1500);
                 };
                 if (window.R3D_WATER) {   // 한강 · 호수 (OSM 물 테두리 → 평평한 물 면)
                     waterAt(0, 0); const { G, X0, Z0, NX, NZ, S } = waterAt(null, null), wp = [];   // 물 칸 판에서 줄마다 이어진 칸을 네모 하나로 (모양 쪼개기가 실패해 구멍 나던 것)
@@ -1529,8 +1536,8 @@
                             else plain([c0[0], HS, c0[2]], [c1[0], HS, c1[2]], [c1[0], H, c1[2]], [c0[0], H, c0[2]]); }
                     }
                     if (P.length) { const t1 = new T.CanvasTexture(draw(false)), t2 = new T.CanvasTexture(draw(true)); t1.colorSpace = t2.colorSpace = T.SRGBColorSpace; t1.anisotropy = t2.anisotropy = 8;
-                        const g = new T.BufferGeometry(); g.setAttribute("position", new T.Float32BufferAttribute(P, 3)); g.setAttribute("uv", new T.Float32BufferAttribute(U, 2)); g.setIndex(I); g.computeVertexNormals(); const fm = new T.Mesh(g, new T.MeshStandardMaterial({ map: t1, emissiveMap: t2, emissive: 0xffffff, emissiveIntensity: M.night ? 1 : 0.08, roughness: 0.8, side: T.DoubleSide })); fm.frustumCulled = false; scene.add(fm);
-                        const g2 = new T.BufferGeometry(); g2.setAttribute("position", new T.Float32BufferAttribute(BP, 3)); g2.setIndex(BI); g2.computeVertexNormals(); const bm2 = new T.Mesh(g2, new T.MeshStandardMaterial({ color: 0xa9a59c, roughness: 0.9, side: T.DoubleSide })); bm2.frustumCulled = false; scene.add(bm2); world3.shops = P.length / 12;
+                        const g = new T.BufferGeometry(); g.setAttribute("position", new T.Float32BufferAttribute(P, 3)); g.setAttribute("uv", new T.Float32BufferAttribute(U, 2)); g.setIndex(I); g.computeVertexNormals(); const fm = new T.Mesh(g, new T.MeshStandardMaterial({ map: t1, emissiveMap: t2, emissive: 0xffffff, emissiveIntensity: M.night ? 1 : 0.08, roughness: 0.8, side: T.DoubleSide })); tileAdd(fm, 1800);
+                        const g2 = new T.BufferGeometry(); g2.setAttribute("position", new T.Float32BufferAttribute(BP, 3)); g2.setIndex(BI); g2.computeVertexNormals(); const bm2 = new T.Mesh(g2, new T.MeshStandardMaterial({ color: 0xa9a59c, roughness: 0.9, side: T.DoubleSide })); tileAdd(bm2, 1800); world3.shops = P.length / 12;
                         if (WP.length) { const wt = (em) => { const t = new T.CanvasTexture(cvs(256, 128, (g) => { const R2 = rngOf(4242); g.fillStyle = em ? "#000" : "#b9b5aa"; g.fillRect(0, 0, 256, 128); for (let y = 0; y < 2; y++) for (let x = 0; x < 4; x++) { const lit = R2() < 0.35; g.fillStyle = em ? (lit ? "#ffdf9c" : "#000") : "#46525e"; g.fillRect(x * 64 + 12, y * 64 + 14, 40, 30); if (!em) { g.fillStyle = "#8e8a80"; g.fillRect(x * 64 + 10, y * 64 + 44, 44, 3); } } })); t.wrapS = t.wrapT = T.RepeatWrapping; t.colorSpace = T.SRGBColorSpace; t.anisotropy = 4; return t; };
                             const g3 = new T.BufferGeometry(); g3.setAttribute("position", new T.Float32BufferAttribute(WP, 3)); g3.setAttribute("uv", new T.Float32BufferAttribute(WU, 2)); g3.setIndex(WI); g3.computeVertexNormals(); const wm = new T.Mesh(g3, new T.MeshStandardMaterial({ map: wt(false), emissiveMap: wt(true), emissive: 0xffffff, emissiveIntensity: M.night ? 0.9 : 0, roughness: 0.9, side: T.DoubleSide })); wm.frustumCulled = false; scene.add(wm); } }
                 }
