@@ -1,5 +1,5 @@
 // games/racer3d.js — 3D 레이서: three.js 로 그리는 3D 레이싱 (차 뒤 시점 · 운전석 시점)
-//   모드: 고갯길(한국 20 · 일본 20) · 랠리 20맵 · 밤 드라이브(서울 강동구 실제 도로 3개) × 겨루기 / 고스트 타임어택
+//   모드: 고갯길(한국 20 · 일본 20) · 랠리 20맵 · 밤 드라이브(서울 강동 · 송파 · 광진 실제 도로) × 겨루기 / 고스트 타임어택
 //   코스: 고갯길·밤 드라이브는 games/racer3d/roads3d.js 의 실제 도로 자료 (도로·건물 © OpenStreetMap contributors · 표고 Open-Meteo), 랠리는 씨앗으로 만든 코스. 달리는 데 인터넷이 필요 없다.
 //   그래픽 라이브러리: games/racer3d/three3d.js (three.js 0.170.0, MIT) · 차 모델: games/racer3d/cars_hq.js (Blender 로 만든 새 디자인 20대) — 처음 열 때 불러옴
 //   인터넷: 사용자가 [B] 로 라디오를 고를 때만 Radio Browser 공개 목록과 방송 주소에 접속 (그 밖에는 없음)
@@ -46,18 +46,18 @@
             ["화산 들판", "volcano", 4.0], ["깊은 밀림", "jungle", 4.2], ["설산 능선", "snow", 4.4], ["황금 들판", "golden", 4.4], ["바위 사막", "canyon", 4.6], ["강변 숲길", "jungle", 4.6], ["노을 해안", "coast", 4.8], ["북쪽 자작숲", "birch", 5.0], ["단풍 고원", "autumn", 5.2], ["챔피언 스테이지", "forest", 6.0]], "rally"),
     };
     MAPS.city = [["올림픽대로 (서울 강동)", "gd_olympic", -1], ["천호대로 (서울 강동)", "gd_cheonho", 0], ["양재대로 (서울 강동)", "gd_yangjae", 0]].map(([name, road, river], i) => ({ name, road, river, env: "t_city", len: 6000, seed: 7700 + i * 211, d: i / 2, mode: "touge", idx: i, region: "city", city: true, gi: i }));   // 밤 드라이브: 서울 강동구 실제 도로 (OSM) · river = 강이 있는 쪽 (-1 왼쪽)
-    MAPS.gcity = MAPS.city.map((m) => ({ ...m, ghost: true })); MAPS.city = MAPS.city.map((m, i) => ({ ...m, free: true, fe: [12, 8, 17][i], name: m.name.replace(" (서울 강동)", "에서 출발") }));   // 자유 드라이브: 출발 길만 다름 (올림픽대로 · 천호대로 · 양재대로) MAPS.grally = MAPS.rally.map((m, i) => ({ ...m, ghost: true, gi: i }));
+    MAPS.gcity = MAPS.city.map((m) => ({ ...m, ghost: true })); MAPS.city = MAPS.city.map((m, i) => ({ ...m, free: true, fe: ["올림픽대로", "천호대로", "양재대로"][i], name: m.name.replace(" (서울 강동)", "에서 출발") }));   // 자유 드라이브: 출발 길만 다름 (올림픽대로 · 천호대로 · 양재대로) MAPS.grally = MAPS.rally.map((m, i) => ({ ...m, ghost: true, gi: i }));
     MAPS.gjp = MAPS.jp.map((m, i) => ({ ...m, ghost: true, gi: i })); MAPS.gkr = MAPS.kr.map((m, i) => ({ ...m, ghost: true, gi: i }));   // 고스트 타임어택: 고갯길 40개 혼자 달리기 + 내 최고 기록 고스트
     const MODE_N = { jp: "고갯길 · 일본 · 라이벌 배틀 (1:1)", kr: "고갯길 · 한국 · 라이벌 배틀 (1:1)", gjp: "고갯길 · 일본 · 고스트 타임어택", gkr: "고갯길 · 한국 · 고스트 타임어택", rally: "랠리 · 10대 레이스", grally: "랠리 · 고스트 타임어택", city: "밤 드라이브 · 자유 드라이브 (강동구)", gcity: "밤 드라이브 · 고스트 타임어택" }, MODES = ["kr", "gkr", "jp", "gjp", "rally", "grally", "city", "gcity"];
     // 시작 메뉴: 모드 → (고갯길) 지역 → 방식
     const PICK = [
-        { t: "모드 고르기", o: [["고갯길", "실제 고갯길 · 한국 20개 · 일본 20개"], ["랠리", "흙길 · 눈길 20맵"], ["밤 드라이브", "서울 강동구 실제 도로 · 자유 드라이브"]] },
+        { t: "모드 고르기", o: [["고갯길", "실제 고갯길 · 한국 20개 · 일본 20개"], ["랠리", "흙길 · 눈길 20맵"], ["밤 드라이브", "서울 강동 · 송파 · 광진 실제 도로 · 자유 드라이브"]] },
         { t: "고갯길 · 지역 고르기", o: [["한국 고갯길", "미시령 · 한계령 · 대관령 등 20개"], ["일본 고갯길", "하루나 · 아카기 · 이로하자카 등 20개"]] },
     ];
     const PTYPE = [   // 방식 고르기 (모드마다): [이름, 설명, 겨루는 방식인가]
         { t: "고갯길 · 방식 고르기", o: [["라이벌 배틀", "상대 차 1대와 1:1 · 난이도를 고름", 1], ["고스트 타임어택", "혼자 달리기 · 내 기록이나 메달 고스트와 겨룸"]] },
         { t: "랠리 · 방식 고르기", o: [["10대 레이스", "9대와 함께 출발 · 난이도를 고름", 1], ["고스트 타임어택", "혼자 달리기 · 내 기록이나 메달 고스트와 겨룸"]] },
-        { t: "밤 드라이브 · 방식 고르기", o: [["자유 드라이브", "강동구 도로 12개를 이어 자유롭게 · 갈림길에서 길을 고름"], ["고스트 타임어택", "혼자 달리기 · 내 기록이나 메달 고스트와 겨룸"]] },
+        { t: "밤 드라이브 · 방식 고르기", o: [["자유 드라이브", "강동 · 송파 · 광진 도로 25개를 이어 자유롭게 · 갈림길에서 길을 고름"], ["고스트 타임어택", "혼자 달리기 · 내 기록이나 메달 고스트와 겨룸"]] },
     ];
     const GRIP = { touge: 12, tougeSnow: 9, tarmac: 12, dirt: 10.5, gravel: 10, sand: 9.5, snow: 8.5 };
     const SURF_N = { touge: "포장길", tougeSnow: "눈 덮인 포장길", tarmac: "포장길", dirt: "흙길", gravel: "자갈길", sand: "모래길", snow: "눈길" };
@@ -356,6 +356,7 @@
             SHC.push({ e: +v[0], s: +v[1], sd: +v[2], front: +v[3], w: +v[4], dp: +v[5], h: +v[6], slab: v[7] === "1", cat, t: nm[0], col: nm[1] }); }
         return SHC;
     }
+    const netFe = (map) => (typeof map.fe === "number" ? map.fe : NETC.E.filter((e) => e.name === map.fe).sort((a, b) => b.pts[0][0] - a.pts[0][0])[0].id);   // 출발 길: 그 이름의 길 가운데 가장 동쪽(강동구) 토막
     const netPts = (c) => (c.d > 0 ? NETC.E[c.id].pts : NETC.E[c.id].rpts);
     const netEnd = (c) => (c.d > 0 ? NETC.E[c.id].b : NETC.E[c.id].a);
     const netHead = (c, end) => { const P = netPts(c), n = P.length, k = Math.min(n - 1, 4), a = end ? P[n - 1 - k] : P[0], b = end ? P[n - 1] : P[k]; return Math.atan2(b[1] - a[1], b[0] - a[0]); };
@@ -1484,8 +1485,9 @@
         // ---------------------------------------------------- 자유 드라이브 (밤 드라이브): 갈림길에서 길 고르기
         let FREE0 = null;
         function freeInit(map) {
-            if (!netCourses()) throw new Error("강동구 도로망 자료(roads3d.js)가 없습니다");
-            const cur = { id: map.fe, d: 1 }, F = { map, cur, t0: 0, off: 0, zp: false, lock: false, dist: 0, msgT: 0, done: 0, jobT: 0, job: null };
+            if (!netCourses()) throw new Error("도로망 자료(roads3d.js)가 없습니다");
+            const fe = netFe(map);
+            const cur = { id: fe, d: 1 }, F = { map, cur, t0: 0, off: 0, zp: false, lock: false, dist: 0, msgT: 0, done: 0, jobT: 0, job: null };
             freeJob(F, netEnd(cur)); F.nxt = freePick(F); FREE0 = F; ROAD_W = 15; ROAD_LN = 4; return netChain(F);
         }
         const JOBS = ["야식 치킨", "생일 케이크", "꽃다발", "서류 봉투", "따뜻한 국밥", "새벽 빵 상자", "수리 맡긴 라디오", "잠든 강아지 인형", "김밥 열 줄", "우산 세 개", "필름 카메라", "편지 한 통"];
@@ -1832,8 +1834,8 @@
                 // 코스 모양 미리보기 (출발 초록 · 도착 흰색)
                 if (NC) { let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity; for (const e of NC.E) for (const p of e.pts) { x0 = Math.min(x0, p[0]); z0 = Math.min(z0, p[1]); x1 = Math.max(x1, p[0]); z1 = Math.max(z1, p[1]); }
                     const sc = Math.min(196 / (x1 - x0 || 1), 150 / (z1 - z0 || 1)), ox = 119 - (x0 + x1) / 2 * sc, oz = 160 - (z0 + z1) / 2 * sc;
-                    for (const e of NC.E) { hx.strokeStyle = e.id === map.fe ? "#7ee0a0" : "#d8d8d8"; hx.lineWidth = e.id === map.fe ? 2.5 : 1.2; hx.beginPath(); e.pts.forEach((p, i) => (i % 3 && i < e.pts.length - 1 ? 0 : i ? hx.lineTo(ox + p[0] * sc, oz + p[1] * sc) : hx.moveTo(ox + p[0] * sc, oz + p[1] * sc))); hx.stroke(); }
-                    const a = NC.E[map.fe].pts[0]; hx.fillStyle = "#7ee0a0"; hx.fillRect(ox + a[0] * sc - 3, oz + a[1] * sc - 3, 6, 6); }
+                    for (const e of NC.E) { hx.strokeStyle = e.id === netFe(map) ? "#7ee0a0" : "#d8d8d8"; hx.lineWidth = e.id === netFe(map) ? 2.5 : 1.2; hx.beginPath(); e.pts.forEach((p, i) => (i % 3 && i < e.pts.length - 1 ? 0 : i ? hx.lineTo(ox + p[0] * sc, oz + p[1] * sc) : hx.moveTo(ox + p[0] * sc, oz + p[1] * sc))); hx.stroke(); }
+                    const a = NC.E[netFe(map)].pts[0]; hx.fillStyle = "#7ee0a0"; hx.fillRect(ox + a[0] * sc - 3, oz + a[1] * sc - 3, 6, 6); }
                 else { let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity; for (const p of C.pts) { x0 = Math.min(x0, p[0]); z0 = Math.min(z0, p[1]); x1 = Math.max(x1, p[0]); z1 = Math.max(z1, p[1]); }
                     const sc = Math.min(196 / (x1 - x0 || 1), 92 / (z1 - z0 || 1)), ox = 119 - (x0 + x1) / 2 * sc, oz = 157 - (z0 + z1) / 2 * sc;
                     hx.strokeStyle = "#555"; hx.lineWidth = 4; hx.beginPath(); C.pts.forEach((p, i) => (i ? hx.lineTo(ox + p[0] * sc, oz + p[1] * sc) : hx.moveTo(ox + p[0] * sc, oz + p[1] * sc))); hx.stroke();
@@ -2128,7 +2130,7 @@ ${B("ArrowLeft", "◀", "left:var(--m);bottom:var(--mb);width:62px;height:62px;f
     }
     if (window.GameHub) GameHub.register({
         id: "racer3d", name: "3D 레이서", group: "액션", icon, start,
-        desc: "3D 레이싱 — 고갯길(한국 20 · 일본 20) · 랠리 20맵 · 밤 드라이브(서울 강동구 실제 도로 3개) × 겨루기 / 고스트 타임어택 · 드리프트 · 차 뒤 시점 · 운전석 시점",
-        help: "모드 3개 × 방식 2개: 고갯길(한국 20 · 일본 20, 실제 고갯길) · 랠리(흙길·눈길 20맵) · 밤 드라이브(서울 강동구 실제 도로) × 겨루기(고갯길은 1:1 라이벌 배틀, 랠리는 10대 레이스, 밤 드라이브는 자유 드라이브) / 고스트 타임어택(혼자 달리기 · 내 최고 기록이나 메달 고스트와 겨룸)\n메뉴: 시작하면 모드 → 고갯길은 지역(한국 / 일본) → 방식을 [↑ ↓] · [Enter] 로 고름 · [Q] 모드 메뉴로 · [← →] 맵 · [V] 차 · [F] 차 색 · [C] 시점 · [P] 화질 (굵은 픽셀 · 보통 · 선명 · 아주 선명) · [B] 배경 소리 (고갯길·랠리: 게임 음악 / 끔 · 밤 드라이브: 라디오(온라인) / 끔) · [U] 고갯길 오르막/내리막 · [T] 시간·날씨 · [D] 난이도 · [G] 고스트 종류 · Enter 출발\n달리기: ↑/W 가속 · ↓/S 브레이크 · ←→/A D 핸들 · C 시점 바꾸기 · R 길 가운데로 · Q 메뉴 · B 배경 소리 켬/끔 · N 다음 곡 / 다음 방송 · H 오른쪽 단축키 설명 보이기/숨기기 · Z X 자유 드라이브 갈림길 방향\n드리프트: 핸들을 꺾은 채 ↓ 또는 Space 를 톡 → 뒤가 미끄러짐, 핸들을 풀면 끝 (눈길·모래길은 더 미끄러움)\n위쪽 가운데 숫자는 앞 굽이의 급한 정도 (1 헤어핀 ~ 6 완만)\n라디오는 인터넷에 연결되어 있고 [B] 로 고를 때만 나감 (방송 목록: Radio Browser) · 그 밖에는 인터넷을 쓰지 않음\n그래픽: three.js (MIT) · 차: Blender로 만든 새 디자인 20대 · 도로·건물 © OpenStreetMap contributors · 표고 Open-Meteo · 배경 그림은 코드로 그린 것 · 온라인 순위: 맵 화면에서 [L], 코스를 끝까지 달리면 닉네임을 적어 기록을 올릴 수 있음 (인터넷이 될 때만, Firebase)",
+        desc: "3D 레이싱 — 고갯길(한국 20 · 일본 20) · 랠리 20맵 · 밤 드라이브(서울 강동 · 송파 · 광진 실제 도로) × 겨루기 / 고스트 타임어택 · 드리프트 · 차 뒤 시점 · 운전석 시점",
+        help: "모드 3개 × 방식 2개: 고갯길(한국 20 · 일본 20, 실제 고갯길) · 랠리(흙길·눈길 20맵) · 밤 드라이브(서울 강동 · 송파 · 광진 실제 도로) × 겨루기(고갯길은 1:1 라이벌 배틀, 랠리는 10대 레이스, 밤 드라이브는 자유 드라이브) / 고스트 타임어택(혼자 달리기 · 내 최고 기록이나 메달 고스트와 겨룸)\n메뉴: 시작하면 모드 → 고갯길은 지역(한국 / 일본) → 방식을 [↑ ↓] · [Enter] 로 고름 · [Q] 모드 메뉴로 · [← →] 맵 · [V] 차 · [F] 차 색 · [C] 시점 · [P] 화질 (굵은 픽셀 · 보통 · 선명 · 아주 선명) · [B] 배경 소리 (고갯길·랠리: 게임 음악 / 끔 · 밤 드라이브: 라디오(온라인) / 끔) · [U] 고갯길 오르막/내리막 · [T] 시간·날씨 · [D] 난이도 · [G] 고스트 종류 · Enter 출발\n달리기: ↑/W 가속 · ↓/S 브레이크 · ←→/A D 핸들 · C 시점 바꾸기 · R 길 가운데로 · Q 메뉴 · B 배경 소리 켬/끔 · N 다음 곡 / 다음 방송 · H 오른쪽 단축키 설명 보이기/숨기기 · Z X 자유 드라이브 갈림길 방향\n드리프트: 핸들을 꺾은 채 ↓ 또는 Space 를 톡 → 뒤가 미끄러짐, 핸들을 풀면 끝 (눈길·모래길은 더 미끄러움)\n위쪽 가운데 숫자는 앞 굽이의 급한 정도 (1 헤어핀 ~ 6 완만)\n라디오는 인터넷에 연결되어 있고 [B] 로 고를 때만 나감 (방송 목록: Radio Browser) · 그 밖에는 인터넷을 쓰지 않음\n그래픽: three.js (MIT) · 차: Blender로 만든 새 디자인 20대 · 도로·건물 © OpenStreetMap contributors · 표고 Open-Meteo · 배경 그림은 코드로 그린 것 · 온라인 순위: 맵 화면에서 [L], 코스를 끝까지 달리면 닉네임을 적어 기록을 올릴 수 있음 (인터넷이 될 때만, Firebase)",
     });
 })();
