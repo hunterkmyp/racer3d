@@ -342,7 +342,11 @@
     let LMC = null;
     function lmNear() {   // 이름난 곳마다 가장 가까운 길 자리 (길 번호 e · 점 번호 i · 어느 쪽 sd · 거리 d)
         if (LMC) return LMC; LMC = []; if (!NETC || !window.R3D_LM) return LMC;
-        for (const [name, kind, x, z] of window.R3D_LM) { let b = null; for (const e of NETC.E) for (let i = 0; i < e.pts.length; i += 2) { const d = Math.hypot(e.pts[i][0] - x, e.pts[i][1] - z); if (!b || d < b.d) b = { e: e.id, i, d }; }
+        const GS = 250, G = new Map();   // 길 점을 250m 칸에 담아 가까운 칸부터 찾음 (전에는 이름난 곳마다 모든 길 점을 다 봄 — 시작이 2.8초 느려짐)
+        for (const e of NETC.E) for (let i = 0; i < e.pts.length; i += 2) { const k = Math.floor(e.pts[i][0] / GS) + "," + Math.floor(e.pts[i][1] / GS); let a = G.get(k); if (!a) G.set(k, a = []); a.push(e.id, i); }
+        for (const [name, kind, x, z] of window.R3D_LM) { let b = null; const gx = Math.floor(x / GS), gz = Math.floor(z / GS);
+            for (let r = 0; r < 80 && !(b && b.d <= (r - 1) * GS); r++) for (let dx = -r; dx <= r; dx++) for (let dz = -r; dz <= r; dz++) { if (Math.max(Math.abs(dx), Math.abs(dz)) !== r) continue; const a = G.get((gx + dx) + "," + (gz + dz)); if (!a) continue;
+                for (let q = 0; q < a.length; q += 2) { const pt = NETC.E[a[q]].pts[a[q + 1]], d = Math.hypot(pt[0] - x, pt[1] - z); if (!b || d < b.d) b = { e: a[q], i: a[q + 1], d }; } }
             if (!b) continue; const C = NETC.E[b.e].C, i = Math.min(b.i, C.n - 1), p = C.pts[i]; LMC.push({ name, kind, x, z, e: b.e, i, d: Math.round(b.d), sd: (x - p[0]) * -Math.sin(C.th[i]) + (z - p[1]) * Math.cos(C.th[i]) >= 0 ? 1 : -1 }); }
         return LMC;
     }
@@ -1500,24 +1504,29 @@
                         const wl = std(0xf2f0ea), rf = std(0x2f68c8, { roughness: 0.4 }); [[0, 0, 7, 48], [-14, 6, 4, 30], [13, 5, 4, 32], [-6, -12, 3.5, 26], [8, -11, 3.5, 24], [0, 14, 5, 22]].forEach(([dx, dz, r, h]) => { add(new T.Mesh(new T.CylinderGeometry(r, r * 1.1, h, 12), wl), cs[2] + dx, h / 2, cs[3] + dz); add(new T.Mesh(new T.ConeGeometry(r * 1.35, r * 3, 12), rf), cs[2] + dx, h + r * 1.5, cs[3] + dz); });
                         add(new T.Mesh(new T.BoxGeometry(30, 14, 22), wl), cs[2], 7, cs[3]); }
                 }
-                if (window.R3D_ALLEY) {   // 동네 골목 · 작은 길 (OSM): 달리는 길이 아니라 길가에 보이는 옆길 · 1km 칸마다 묶어 가까운 칸만 그림
+                if (window.R3D_ALLEY || window.R3D_BG) {   // 동네 골목 · 동네 건물 (OSM · 보이기만 함): 1km 칸을 차 가까이 갈 때 만들고 멀어지면 지움 (처음에 전부 만들지 않음)
+                    const RT = world3.root || scene, AL = window.R3D_ALLEY || {}, BG = window.R3D_BG || {};
                     const am = new T.MeshStandardMaterial({ color: M.night ? 0x2a2c30 : 0x5c5f64, roughness: 0.95, side: T.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
-                    for (const key in window.R3D_ALLEY) { const P = [], I = [];
-                        for (const w of window.R3D_ALLEY[key].split(";")) { const big = w[0] === "t", tk = (big ? w.slice(1) : w).split(" "), hw = big ? 3.5 : 2.6; let x = 0, z = 0; const Q = tk.map((t, i) => { const [a, b] = t.split(",").map(Number); if (i) { x += a; z += b; } else { x = a; z = b; } return [x, z]; });
+                    const bm = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, side: T.DoubleSide }), PAL = [0xd8d2c4, 0xc9b9a0, 0xb8bcc2, 0xe2ddd2, 0xa89c8c, 0xcfd6dc].map((c) => new T.Color(c)), dk = M.night ? 0.25 : 1;
+                    const mkAlley = (key) => { if (!AL[key]) return null; const P = [], I = [];
+                        for (const w of AL[key].split(";")) { const big = w[0] === "t", tk = (big ? w.slice(1) : w).split(" "), hw = big ? 3.5 : 2.6; let x = 0, z = 0; const Q = tk.map((t, i) => { const [a, b] = t.split(",").map(Number); if (i) { x += a; z += b; } else { x = a; z = b; } return [x, z]; });
                             for (let i = 0; i < Q.length - 1; i++) { const [x0, z0] = Q[i], [x1, z1] = Q[i + 1], L = Math.hypot(x1 - x0, z1 - z0) || 1, nx = -(z1 - z0) / L * hw, nz = (x1 - x0) / L * hw, v = P.length / 3;
                                 P.push(x0 + nx, 0.02, z0 + nz, x0 - nx, 0.02, z0 - nz, x1 + nx, 0.02, z1 + nz, x1 - nx, 0.02, z1 - nz); I.push(v, v + 2, v + 1, v + 1, v + 2, v + 3); } }
-                        if (!P.length) continue; const g = new T.BufferGeometry(); g.setAttribute("position", new T.Float32BufferAttribute(P, 3)); g.setAttribute("normal", new T.Float32BufferAttribute(new Float32Array(P.length).map((_, k) => (k % 3 === 1 ? 1 : 0)), 3)); g.setIndex(I); g.computeBoundingSphere();
-                        const m = new T.Mesh(g, am); m.receiveShadow = true; m.renderOrder = 1; scene.add(m); (world3.cull || (world3.cull = [])).push([m, 900]); }
-                }
-                if (window.R3D_BG) {   // 동네 건물 (큰길에서 60m 넘게 떨어진 OSM 건물 · 돌린 네모 상자) · 1km 칸마다 묶어 가까운 칸만 그림
-                    const bm = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, side: T.DoubleSide }), PAL = [0xd8d2c4, 0xc9b9a0, 0xb8bcc2, 0xe2ddd2, 0xa89c8c, 0xcfd6dc].map((c) => new T.Color(c));
-                    for (const key in window.R3D_BG) { const P = [], C = [], I = []; let r = 0;
-                        for (const t of window.R3D_BG[key].split(";")) { const [cx, cz, w, d, a100, h] = t.split(",").map(Number), a = a100 / 100, ca = Math.cos(a), sa = Math.sin(a), hw = w / 2, hd = d / 2, col = PAL[(((cx * 7 + cz * 13) % 6) + 6) % 6], dk = M.night ? 0.25 : 1;
+                        if (!P.length) return null; const g = new T.BufferGeometry(); g.setAttribute("position", new T.Float32BufferAttribute(P, 3)); g.setAttribute("normal", new T.Float32BufferAttribute(new Float32Array(P.length).map((_, k) => (k % 3 === 1 ? 1 : 0)), 3)); g.setIndex(I); g.computeBoundingSphere();
+                        const m = new T.Mesh(g, am); m.receiveShadow = true; m.renderOrder = 1; m.userData.far = 900; return m; };
+                    const mkBg = (key) => { if (!BG[key]) return null; const P = [], C = [], I = [], [kx, kz] = key.split(",").map(Number), ox = kx * 1000, oz = kz * 1000;   // 자리는 칸 모서리에서 잰 값
+                        for (const t of BG[key].split(";")) { const [rx, rz, w, d, a100, h] = t.split(",").map(Number), cx = ox + rx, cz = oz + rz, a = a100 / 100, ca = Math.cos(a), sa = Math.sin(a), hw = w / 2, hd = d / 2, col = PAL[(((cx * 7 + cz * 13) % 6) + 6) % 6];
                             const cn = [[-hw, -hd], [hw, -hd], [hw, hd], [-hw, hd]].map(([u, v]) => [cx + u * ca - v * sa, cz + u * sa + v * ca]);
                             for (let k = 0; k < 4; k++) { const A = cn[k], B = cn[(k + 1) % 4], v = P.length / 3, f = (k % 2 ? 0.82 : 0.95) * dk; P.push(A[0], 0, A[1], B[0], 0, B[1], B[0], h, B[1], A[0], h, A[1]); for (let q = 0; q < 4; q++) C.push(col.r * f, col.g * f, col.b * f); I.push(v, v + 2, v + 1, v, v + 3, v + 2); }
-                            const v = P.length / 3; for (const [x, z] of cn) { P.push(x, h, z); C.push(col.r * 0.75 * dk, col.g * 0.75 * dk, col.b * 0.75 * dk); } I.push(v, v + 2, v + 1, v, v + 3, v + 2); r++; }
+                            const v = P.length / 3; for (const [x, z] of cn) { P.push(x, h, z); C.push(col.r * 0.75 * dk, col.g * 0.75 * dk, col.b * 0.75 * dk); } I.push(v, v + 2, v + 1, v, v + 3, v + 2); }
                         const g = new T.BufferGeometry(); g.setAttribute("position", new T.Float32BufferAttribute(P, 3)); g.setAttribute("color", new T.Float32BufferAttribute(C, 3)); g.setIndex(I); g.computeVertexNormals(); g.computeBoundingSphere();
-                        const m = new T.Mesh(g, bm); scene.add(m); (world3.cull || (world3.cull = [])).push([m, 800]); }
+                        const m = new T.Mesh(g, bm); m.userData.far = 800; return m; };
+                    const LT = new Map(), cull = world3.cull || (world3.cull = []), dC = (kx, kz, x, z) => Math.hypot(Math.max(kx * 1000 - x, 0, x - kx * 1000 - 1000), Math.max(kz * 1000 - z, 0, z - kz * 1000 - 1000));
+                    const tiles = (x, z, max) => { const tx = Math.floor(x / 1000), tz = Math.floor(z / 1000); let n = 0;
+                        for (let dx = -1; dx <= 1 && n < max; dx++) for (let dz = -1; dz <= 1 && n < max; dz++) { const key = (tx + dx) + "," + (tz + dz); if (LT.has(key) || dC(tx + dx, tz + dz, x, z) > 950) continue; const ms = [mkAlley(key), mkBg(key)].filter(Boolean); for (const m of ms) { RT.add(m); cull.push([m, m.userData.far]); } LT.set(key, ms); n++; }
+                        for (const [key, ms] of LT) { const [kx, kz] = key.split(",").map(Number); if (dC(kx, kz, x, z) < 1700) continue; for (const m of ms) { RT.remove(m); m.geometry.dispose(); const i = cull.findIndex((c) => c[0] === m); if (i >= 0) cull.splice(i, 1); } LT.delete(key); } };
+                    const p0 = NETC.E[netFe(map)].C.pts[0]; tiles(p0[0], p0[1], 99);
+                    const st0 = world3.stream; let tk2 = 0; world3.stream = (x, z, dt) => { if (st0) st0(x, z, dt); if (++tk2 % 20 === 0) tiles(x, z, 1); };   // 약 1/3초마다 한 칸씩
                 }
                 const USED = {};
                 boards(lmNear().map((m) => ({ ...m, t: m.name + (m.d > 60 ? `  ${Math.round(m.d / 10) * 10}m` : ""), col: { s: "#2a6ad8", l: "#a8642a", p: "#2a8a4a", h: "#22909a" }[m.kind] })), 2.2, 3.3, 4.4, 2.6, [-1.8, 1.8]);   // 이름난 곳 안내판 (역 · 유적 · 공원 · 병원 등 · OSM)
