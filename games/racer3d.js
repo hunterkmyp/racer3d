@@ -46,7 +46,7 @@
             ["화산 들판", "volcano", 4.0], ["깊은 밀림", "jungle", 4.2], ["설산 능선", "snow", 4.4], ["황금 들판", "golden", 4.4], ["바위 사막", "canyon", 4.6], ["강변 숲길", "jungle", 4.6], ["노을 해안", "coast", 4.8], ["북쪽 자작숲", "birch", 5.0], ["단풍 고원", "autumn", 5.2], ["챔피언 스테이지", "forest", 6.0]], "rally"),
     };
     MAPS.city = [["올림픽대로 (서울 강동)", "gd_olympic", -1], ["천호대로 (서울 강동)", "gd_cheonho", 0], ["양재대로 (서울 강동)", "gd_yangjae", 0]].map(([name, road, river], i) => ({ name, road, river, env: "t_city", len: 6000, seed: 7700 + i * 211, d: i / 2, mode: "touge", idx: i, region: "city", city: true, gi: i }));   // 밤 드라이브: 강동 · 송파 · 광진 실제 도로 (OSM) · river = 강이 있는 쪽 (-1 왼쪽)
-    MAPS.gcity = MAPS.city.map((m) => ({ ...m, ghost: true })); MAPS.city = MAPS.city.map((m, i) => ({ ...m, free: true, fe: ["올림픽대로", "천호대로", "양재대로"][i], name: m.name.replace(" (서울 강동)", "에서 출발") })); MAPS.city.push(...["테헤란로", "송파대로", "강남대로", "반포대로", "한강대로", "퇴계로", "마포대로", "종로", "여의대로", "동일로", "통일로", "공항대로", "시흥대로"].map((fe, k) => ({ ...MAPS.city[0], fe, name: fe + "에서 출발", idx: 3 + k, gi: 3 + k, seed: 7700 + (3 + k) * 211 })));   // 자유 드라이브 출발 길 추가 (고스트 맵은 3개 그대로)   // 자유 드라이브: 출발 길만 다름 (올림픽대로 · 천호대로 · 양재대로) MAPS.grally = MAPS.rally.map((m, i) => ({ ...m, ghost: true, gi: i }));
+    MAPS.gcity = MAPS.city.map((m) => ({ ...m, ghost: true })); MAPS.city = MAPS.city.map((m, i) => ({ ...m, free: true, fe: ["올림픽대로", "천호대로", "양재대로"][i], name: m.name.replace(" (서울 강동)", "에서 출발") })); MAPS.city.push(...["테헤란로", "송파대로", "강남대로", "반포대로", "한강대로", "퇴계로", "마포대로", "종로", "여의대로", "동일로", "통일로", "공항대로", "시흥대로", "동부간선로", "내부순환로"].map((fe, k) => ({ ...MAPS.city[0], fe, name: fe + "에서 출발", idx: 3 + k, gi: 3 + k, seed: 7700 + (3 + k) * 211 })));   // 자유 드라이브 출발 길 추가 (고스트 맵은 3개 그대로)   // 자유 드라이브: 출발 길만 다름 (올림픽대로 · 천호대로 · 양재대로) MAPS.grally = MAPS.rally.map((m, i) => ({ ...m, ghost: true, gi: i }));
     MAPS.gjp = MAPS.jp.map((m, i) => ({ ...m, ghost: true, gi: i })); MAPS.gkr = MAPS.kr.map((m, i) => ({ ...m, ghost: true, gi: i }));   // 고스트 타임어택: 고갯길 40개 혼자 달리기 + 내 최고 기록 고스트
     const MODE_N = { jp: "고갯길 · 일본 · 라이벌 배틀 (1:1)", kr: "고갯길 · 한국 · 라이벌 배틀 (1:1)", gjp: "고갯길 · 일본 · 고스트 타임어택", gkr: "고갯길 · 한국 · 고스트 타임어택", rally: "랠리 · 10대 레이스", grally: "랠리 · 고스트 타임어택", city: "밤 드라이브 · 자유 드라이브 (서울 25개 구)", gcity: "밤 드라이브 · 고스트 타임어택" }, MODES = ["kr", "gkr", "jp", "gjp", "rally", "grally", "city", "gcity"];
     // 시작 메뉴: 모드 → (고갯길) 지역 → 방식
@@ -57,7 +57,7 @@
     const PTYPE = [   // 방식 고르기 (모드마다): [이름, 설명, 겨루는 방식인가]
         { t: "고갯길 · 방식 고르기", o: [["라이벌 배틀", "상대 차 1대와 1:1 · 난이도를 고름", 1], ["고스트 타임어택", "혼자 달리기 · 내 기록이나 메달 고스트와 겨룸"]] },
         { t: "랠리 · 방식 고르기", o: [["10대 레이스", "9대와 함께 출발 · 난이도를 고름", 1], ["고스트 타임어택", "혼자 달리기 · 내 기록이나 메달 고스트와 겨룸"]] },
-        { t: "밤 드라이브 · 방식 고르기", o: [["자유 드라이브", "서울 동남부 · 도심 (강동 · 송파 · 광진 · 강남 · 서초 · 성동 · 중랑 · 동대문 · 용산 · 중구 · 동작 · 종로 · 마포 · 서대문 · 영등포 · 성북 · 용산 · 중구 · 동작) 도로 62개를 이어 자유롭게 · 갈림길에서 길을 고름"], ["고스트 타임어택", "혼자 달리기 · 내 기록이나 메달 고스트와 겨룸"]] },
+        { t: "밤 드라이브 · 방식 고르기", o: [["자유 드라이브", "서울 25개 구 전체 · 도시고속도로 · 작은 길 포함 도로 223개 + 동네 골목을 이어 자유롭게 · 갈림길에서 길을 고름"], ["고스트 타임어택", "혼자 달리기 · 내 기록이나 메달 고스트와 겨룸"]] },
     ];
     const GRIP = { touge: 12, tougeSnow: 9, tarmac: 12, dirt: 10.5, gravel: 10, sand: 9.5, snow: 8.5 };
     const SURF_N = { touge: "포장길", tougeSnow: "눈 덮인 포장길", tarmac: "포장길", dirt: "흙길", gravel: "자갈길", sand: "모래길", snow: "눈길" };
@@ -215,7 +215,7 @@
     let libP = null;
     function lib() {
         if (window.R3D_THREE && window.R3D_ROADS && window.R3D_CARS_HQ) return Promise.resolve();
-        if (!libP) libP = (window.R3D_THREE ? Promise.resolve() : loadScript(BASE + "racer3d/three3d.js")).then(() => (window.R3D_ROADS ? 0 : loadScript(BASE + "racer3d/roads3d.js"))).then(() => (window.R3D_CARS_HQ ? 0 : loadScript(BASE + "racer3d/cars_hq.js").catch(() => 0))).then(() => (window.R3D_CITY ? 0 : loadScript(BASE + "racer3d/city3d.js").catch(() => 0)));   // 고급 차 모델은 없어도 됨
+        if (!libP) libP = (window.R3D_THREE ? Promise.resolve() : loadScript(BASE + "racer3d/three3d.js")).then(() => (window.R3D_ROADS ? 0 : loadScript(BASE + "racer3d/roads3d.js"))).then(() => (window.R3D_ALLEY ? 0 : loadScript(BASE + "racer3d/alley3d.js").catch(() => 0))).then(() => (window.R3D_BG ? 0 : loadScript(BASE + "racer3d/bg3d.js").catch(() => 0))).then(() => (window.R3D_CARS_HQ ? 0 : loadScript(BASE + "racer3d/cars_hq.js").catch(() => 0))).then(() => (window.R3D_CITY ? 0 : loadScript(BASE + "racer3d/city3d.js").catch(() => 0)));   // 고급 차 모델은 없어도 됨
         return libP;
     }
     const WX = [null, "t_day", "t_dawn", "t_dusk", "t_night", "t_rain", "t_fog", "t_snow"];   // 고갯길 시간·날씨 고르기 (0 = 코스 기본)
@@ -1499,6 +1499,25 @@
                     const cs = at("호수 섬 놀이공원"); if (cs) {   // 하얀 성: 탑 여러 개 + 파란 원뿔 지붕
                         const wl = std(0xf2f0ea), rf = std(0x2f68c8, { roughness: 0.4 }); [[0, 0, 7, 48], [-14, 6, 4, 30], [13, 5, 4, 32], [-6, -12, 3.5, 26], [8, -11, 3.5, 24], [0, 14, 5, 22]].forEach(([dx, dz, r, h]) => { add(new T.Mesh(new T.CylinderGeometry(r, r * 1.1, h, 12), wl), cs[2] + dx, h / 2, cs[3] + dz); add(new T.Mesh(new T.ConeGeometry(r * 1.35, r * 3, 12), rf), cs[2] + dx, h + r * 1.5, cs[3] + dz); });
                         add(new T.Mesh(new T.BoxGeometry(30, 14, 22), wl), cs[2], 7, cs[3]); }
+                }
+                if (window.R3D_ALLEY) {   // 동네 골목 · 작은 길 (OSM): 달리는 길이 아니라 길가에 보이는 옆길 · 1km 칸마다 묶어 가까운 칸만 그림
+                    const am = new T.MeshStandardMaterial({ color: M.night ? 0x2a2c30 : 0x5c5f64, roughness: 0.95, side: T.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
+                    for (const key in window.R3D_ALLEY) { const P = [], I = [];
+                        for (const w of window.R3D_ALLEY[key].split(";")) { const big = w[0] === "t", tk = (big ? w.slice(1) : w).split(" "), hw = big ? 3.5 : 2.6; let x = 0, z = 0; const Q = tk.map((t, i) => { const [a, b] = t.split(",").map(Number); if (i) { x += a; z += b; } else { x = a; z = b; } return [x, z]; });
+                            for (let i = 0; i < Q.length - 1; i++) { const [x0, z0] = Q[i], [x1, z1] = Q[i + 1], L = Math.hypot(x1 - x0, z1 - z0) || 1, nx = -(z1 - z0) / L * hw, nz = (x1 - x0) / L * hw, v = P.length / 3;
+                                P.push(x0 + nx, 0.02, z0 + nz, x0 - nx, 0.02, z0 - nz, x1 + nx, 0.02, z1 + nz, x1 - nx, 0.02, z1 - nz); I.push(v, v + 2, v + 1, v + 1, v + 2, v + 3); } }
+                        if (!P.length) continue; const g = new T.BufferGeometry(); g.setAttribute("position", new T.Float32BufferAttribute(P, 3)); g.setAttribute("normal", new T.Float32BufferAttribute(new Float32Array(P.length).map((_, k) => (k % 3 === 1 ? 1 : 0)), 3)); g.setIndex(I); g.computeBoundingSphere();
+                        const m = new T.Mesh(g, am); m.receiveShadow = true; m.renderOrder = 1; scene.add(m); (world3.cull || (world3.cull = [])).push([m, 900]); }
+                }
+                if (window.R3D_BG) {   // 동네 건물 (큰길에서 60m 넘게 떨어진 OSM 건물 · 돌린 네모 상자) · 1km 칸마다 묶어 가까운 칸만 그림
+                    const bm = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, side: T.DoubleSide }), PAL = [0xd8d2c4, 0xc9b9a0, 0xb8bcc2, 0xe2ddd2, 0xa89c8c, 0xcfd6dc].map((c) => new T.Color(c));
+                    for (const key in window.R3D_BG) { const P = [], C = [], I = []; let r = 0;
+                        for (const t of window.R3D_BG[key].split(";")) { const [cx, cz, w, d, a100, h] = t.split(",").map(Number), a = a100 / 100, ca = Math.cos(a), sa = Math.sin(a), hw = w / 2, hd = d / 2, col = PAL[(((cx * 7 + cz * 13) % 6) + 6) % 6], dk = M.night ? 0.25 : 1;
+                            const cn = [[-hw, -hd], [hw, -hd], [hw, hd], [-hw, hd]].map(([u, v]) => [cx + u * ca - v * sa, cz + u * sa + v * ca]);
+                            for (let k = 0; k < 4; k++) { const A = cn[k], B = cn[(k + 1) % 4], v = P.length / 3, f = (k % 2 ? 0.82 : 0.95) * dk; P.push(A[0], 0, A[1], B[0], 0, B[1], B[0], h, B[1], A[0], h, A[1]); for (let q = 0; q < 4; q++) C.push(col.r * f, col.g * f, col.b * f); I.push(v, v + 2, v + 1, v, v + 3, v + 2); }
+                            const v = P.length / 3; for (const [x, z] of cn) { P.push(x, h, z); C.push(col.r * 0.75 * dk, col.g * 0.75 * dk, col.b * 0.75 * dk); } I.push(v, v + 2, v + 1, v, v + 3, v + 2); r++; }
+                        const g = new T.BufferGeometry(); g.setAttribute("position", new T.Float32BufferAttribute(P, 3)); g.setAttribute("color", new T.Float32BufferAttribute(C, 3)); g.setIndex(I); g.computeVertexNormals(); g.computeBoundingSphere();
+                        const m = new T.Mesh(g, bm); scene.add(m); (world3.cull || (world3.cull = [])).push([m, 800]); }
                 }
                 const USED = {};
                 boards(lmNear().map((m) => ({ ...m, t: m.name + (m.d > 60 ? `  ${Math.round(m.d / 10) * 10}m` : ""), col: { s: "#2a6ad8", l: "#a8642a", p: "#2a8a4a", h: "#22909a" }[m.kind] })), 2.2, 3.3, 4.4, 2.6, [-1.8, 1.8]);   // 이름난 곳 안내판 (역 · 유적 · 공원 · 병원 등 · OSM)

@@ -48,3 +48,9 @@
 
 ## v64 추가
 - 도로망을 강서 · 양천 · 구로 · 금천 · 관악 쪽으로 넓혀 서울 25개 구 전체 (도로 113개). © OpenStreetMap contributors (ODbL) · 2026-12-12 받음
+
+## v65 추가
+- 도시고속도로(동부간선 · 내부순환 · 서부간선 · 북부간선 · 강남순환 · 분당수서 · 경부고속도로 서울 구간 등)와 작은 길(tertiary 1.5km 넘는 길 180개) 추가 — 도로 223개
+- `alley3d.js`: 동네 골목 · 작은 길 약 4만9천 개(OSM residential · unclassified · living_street · tertiary) — 보이기만 하는 옆길
+- `bg3d.js`: 큰길에서 60m 넘게 떨어진 OSM 건물 약 19만 채(돌린 네모 상자)
+- 모두 © OpenStreetMap contributors (ODbL) · 2026-12-12 받음
