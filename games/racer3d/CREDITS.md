@@ -54,3 +54,9 @@
 - `alley3d.js`: 동네 골목 · 작은 길 약 4만9천 개(OSM residential · unclassified · living_street · tertiary) — 보이기만 하는 옆길
 - `bg3d.js`: 큰길에서 60m 넘게 떨어진 OSM 건물 약 19만 채(돌린 네모 상자)
 - 모두 © OpenStreetMap contributors (ODbL) · 2026-12-12 받음
+
+## v71 추가
+- 동네 길: 이름 있는 작은 길(tertiary · unclassified · residential) 중 합친 길이 1km 넘는 길을 달릴 수 있는 길로 추가 — 도로 541개 · 길 2,259구간
+- 지하차도: OSM tunnel=yes 길 432개 자리
+- 빈 동네 채우기: OSM 땅 용도(주거 · 상업 · 공업) 안에서 건물이 그려지지 않은 곳에 지어낸 상자 건물을 놓음 (실제 건물 아님)
+- 모두 © OpenStreetMap contributors (ODbL) · 2026-12-13 받음

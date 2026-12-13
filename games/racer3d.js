@@ -330,6 +330,17 @@
         for (const e of E) { const n = e.pts.length, L = (n - 1) * STEP; if (!HWRE.test(e.name)) continue; e.up = [UP[e.a], UP[e.b]]; if (!e.up[0] && !e.up[1] && L < 420) continue;   // 그 밖의 끝은 36m 지나 120m 에 걸쳐 6.5m 오르내림
             const r0 = Math.min(36, L * 0.2), rl = Math.max(1, Math.min(120, L - r0 - 1)), sm = (d) => { const t = clamp((d - r0) / rl, 0, 1); return t * t * (3 - 2 * t); };
             e.pts.forEach((p, i) => { p[2] = 6.5 * Math.min(e.up[0] ? 1 : sm(i * STEP), e.up[1] ? 1 : sm((n - 1 - i) * STEP)); }); }
+        if (window.R3D_TUN) {   // 지하차도 (OSM tunnel=yes): 그 자리 길을 7m 내리고 앞뒤 110m 에 걸쳐 오르내림
+            const TG = new Map(), tk = (x, z) => Math.floor(x / 60) + "," + Math.floor(z / 60);
+            for (const w of window.R3D_TUN) { const Q = w.split(";").map((t) => t.split(",").map(Number)); for (let k = 0; k < Q.length - 1; k++) { const a = Q[k], b = Q[k + 1], L = Math.hypot(b[0] - a[0], b[1] - a[1]); for (let d = 0; d <= L; d += 30) { const key = tk(a[0] + (b[0] - a[0]) * d / (L || 1), a[1] + (b[1] - a[1]) * d / (L || 1)); let arr = TG.get(key); if (!arr) TG.set(key, (arr = [])); arr.push(a, b); } } }
+            const dseg = (p, a, b) => { const dx = b[0] - a[0], dz = b[1] - a[1], L2 = dx * dx + dz * dz || 1, t = clamp(((p[0] - a[0]) * dx + (p[1] - a[1]) * dz) / L2, 0, 1); return Math.hypot(p[0] - a[0] - dx * t, p[1] - a[1] - dz * t); };
+            for (const e of E) { const n = e.pts.length, fl = new Uint8Array(n); let any = false;
+                for (let i = 0; i < n; i++) { const p = e.pts[i], gx = Math.floor(p[0] / 60), gz = Math.floor(p[1] / 60); outer: for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) { const arr = TG.get((gx + dx) + "," + (gz + dz)); if (!arr) continue; for (let q = 0; q < arr.length; q += 2) { const A0 = arr[q], A1 = arr[q + 1], la2 = Math.hypot(A1[0] - A0[0], A1[1] - A0[1]) || 1, pp = e.pts[Math.min(n - 1, i + 1)], pm = e.pts[Math.max(0, i - 1)], lb2 = Math.hypot(pp[0] - pm[0], pp[1] - pm[1]) || 1; if (Math.abs(((A1[0] - A0[0]) * (pp[0] - pm[0]) + (A1[1] - A0[1]) * (pp[1] - pm[1])) / la2 / lb2) > 0.85 && dseg(p, A0, A1) < 9) { fl[i] = 1; any = true; break outer; } } } }   // 같은 방향으로 겹치는 지하차도만 (밑으로 지나가는 다른 길 때문에 내려가지 않게)
+                if (!any) continue; const dd = new Float64Array(n).fill(1e9); let last = -1e9; for (let i = 0; i < n; i++) { if (fl[i]) last = i; dd[i] = (i - last) * STEP; } last = 1e9; for (let i = n - 1; i >= 0; i--) { if (fl[i]) last = i; dd[i] = Math.min(dd[i], (last - i) * STEP); }
+                const sm = (t) => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); }; let deep = 0;
+                e.pts.forEach((p, i) => { const f = sm(1 - dd[i] / 110) * Math.min(sm((i * STEP - 25) / 90), sm(((n - 1 - i) * STEP - 25) / 90)); if (f > 0) { p[2] = (p[2] || 0) * (1 - f) - 7 * f; deep = Math.max(deep, f); } });
+                if (deep > 0.3) e.tun = true; }
+        }
         const G = new Map(), gk = (x, z) => Math.floor(x / 40) + "," + Math.floor(z / 40);
         E.forEach((e) => e.pts.forEach((p, i) => { const k = gk(p[0], p[1]); if (!G.has(k)) G.set(k, []); G.get(k).push(e.id, i); }));
         for (const e of E) {
@@ -379,14 +390,24 @@
     }
     function netPick(cur, want) { const o = netOpts(cur); if (want < 0) return o[0]; if (want > 0) return o[o.length - 1]; return o.reduce((m, c) => (Math.abs(c.ang) < Math.abs(m.ang) ? c : m)); }
     function netChain(F) {   // 지금 길(F.cur, 앞 F.t0 m 잘라냄) + 갈림길 곡선 + 다음 길(F.nxt) → 하나의 코스
-        const A = netPts(F.cur), B = netPts(F.nxt), LA = (A.length - 1) * STEP, LB = (B.length - 1) * STEP, T = Math.min(20, LA * 0.35, LB * 0.35);
-        const i0 = Math.min(A.length - 3, Math.round(F.t0 / STEP)), i1 = Math.max(i0 + 1, A.length - 1 - Math.round(T / STEP)), j0 = Math.round(T / STEP), nd = NETC.N.nodes[netEnd(F.cur)];
+        const A = netPts(F.cur), B = netPts(F.nxt), LA = (A.length - 1) * STEP, LB = (B.length - 1) * STEP, nd = NETC.N.nodes[netEnd(F.cur)], uturn = F.nxt.id === F.cur.id;
+        const hA = A[A.length - 1][2] || 0, hB = B[0][2] || 0, rampM = !uturn && Math.abs(hA - hB) > 3;   // 고가 ↔ 아랫길: 오른쪽으로 빠지는 긴 진출입로 (130m)
+        const Ta = rampM && hA > hB ? Math.min(130, LA * 0.45) : Math.min(20, LA * 0.35, LB * 0.35), Tb = rampM && hB > hA ? Math.min(130, LB * 0.45) : Math.min(20, LA * 0.35, LB * 0.35);
+        const i0 = Math.min(A.length - 3, Math.round(F.t0 / STEP)), i1 = Math.max(i0 + 1, A.length - 1 - Math.round(Ta / STEP)), j0 = Math.max(1, Math.round(Tb / STEP));
         const P = A.slice(i0, i1 + 1), p0 = A[i1], p2 = B[j0]; let la = 0; for (let i = 1; i < P.length; i++) la += Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]);
-        const uturn = F.nxt.id === F.cur.id, pa = A[Math.max(0, i1 - 1)], tl = Math.hypot(p0[0] - pa[0], p0[1] - pa[1]) || 1, tx = (p0[0] - pa[0]) / tl, tz = (p0[1] - pa[1]) / tl, c1 = [p0[0] + tx * 20 - tz * 10, p0[1] + tz * 20 + tx * 10], c2 = [p0[0] + tx * 20 + tz * 10, p0[1] + tz * 20 - tx * 10];   // 유턴: 오른쪽으로 부풀었다 돌아오는 물방울 모양
-        let lb = 0, q = p0; for (let k = 1; k <= 12; k++) { const t = k / 12, u = 1 - t, b = uturn ? [u * u * u * p0[0] + 3 * u * u * t * c1[0] + 3 * u * t * t * c2[0] + t * t * t * p2[0], u * u * u * p0[1] + 3 * u * u * t * c1[1] + 3 * u * t * t * c2[1] + t * t * t * p2[1]] : [u * u * p0[0] + 2 * u * t * nd[0] + t * t * p2[0], u * u * p0[1] + 2 * u * t * nd[1] + t * t * p2[1]]; const z0 = p0[2] || 0, z2 = p2[2] || 0; if (z0 || z2) { const w = t * t * (3 - 2 * t); b[2] = z0 + (z2 - z0) * w; } lb += Math.hypot(b[0] - q[0], b[1] - q[1]); q = b; P.push(b); }
-        F.ramp = (p0[2] || 0) > 0.3 || (p2[2] || 0) > 0.3 ? [p0, ...P.slice(-12)] : null;   // 높이가 있는 갈림길 곡선: 오르내리는 길을 그려 줌
+        const pa = A[Math.max(0, i1 - 1)], tl = Math.hypot(p0[0] - pa[0], p0[1] - pa[1]) || 1, tx = (p0[0] - pa[0]) / tl, tz = (p0[1] - pa[1]) / tl;
+        const pb = B[Math.min(B.length - 1, j0 + 1)], tl2 = Math.hypot(pb[0] - p2[0], pb[1] - p2[1]) || 1, ux = (pb[0] - p2[0]) / tl2, uz = (pb[1] - p2[1]) / tl2;
+        let c1, c2;
+        if (uturn) { c1 = [p0[0] + tx * 20 - tz * 10, p0[1] + tz * 20 + tx * 10]; c2 = [p0[0] + tx * 20 + tz * 10, p0[1] + tz * 20 - tx * 10]; }   // 유턴: 오른쪽으로 부풀었다 돌아오는 물방울 모양
+        else if (rampM) { const k1 = Ta * 0.45, k2 = Tb * 0.45; c1 = [p0[0] + tx * k1 - tz * 10, p0[1] + tz * k1 + tx * 10]; c2 = [p2[0] - ux * k2 - uz * 10, p2[1] - uz * k2 + ux * 10]; }   // 진출입로: 두 길 모두 오른쪽 바깥으로
+        const K = rampM ? Math.max(16, Math.round((Ta + Tb) / 7)) : 12;
+        let lb = 0, q = p0; for (let k = 1; k <= K; k++) { const t = k / K, u = 1 - t, b = c1 ? [u * u * u * p0[0] + 3 * u * u * t * c1[0] + 3 * u * t * t * c2[0] + t * t * t * p2[0], u * u * u * p0[1] + 3 * u * u * t * c1[1] + 3 * u * t * t * c2[1] + t * t * t * p2[1]] : [u * u * p0[0] + 2 * u * t * nd[0] + t * t * p2[0], u * u * p0[1] + 2 * u * t * nd[1] + t * t * p2[1]]; const z0 = p0[2] || 0, z2 = p2[2] || 0; if (z0 || z2) { const w = t * t * (3 - 2 * t); b[2] = z0 + (z2 - z0) * w; } lb += Math.hypot(b[0] - q[0], b[1] - q[1]); q = b; P.push(b); }
+        F.ramp = (p0[2] || 0) > 0.3 || (p2[2] || 0) > 0.3 ? [p0, ...P.slice(-K)] : null;   // 높이가 있는 갈림길 곡선: 오르내리는 길을 그려 줌
+        F.rampM = rampM;
         for (let j = j0 + 1; j < B.length; j++) P.push(B[j]);
-        const C = mkC(resamp(P)); C.map = F.map; F.sJ = la + lb / 2; F.sB = la + lb; F.T = j0 * STEP; F.C = C; return C;
+        const C = mkC(resamp(P)); C.map = F.map; F.sJ = la + lb / 2; F.sB = la + lb; F.T = j0 * STEP; F.C = C;
+        F.safe = NETC.UP[netEnd(F.cur)] || hA > 0.3 ? LA - F.t0 - 150 : 1e9;   // 진출입로가 생길 수 있는 갈림길: 150m 앞에서 길 고르기를 굳힘
+        return C;
     }
     function pacenote(C, s) {
         let best = 0, sign = 0;
@@ -1174,7 +1195,7 @@
             })();
             const addCourse = (C, o) => {   // 코스 하나의 길·땅·벽·그림 (자유 드라이브는 길 35개마다 부름)
                 const HWY = !!o.hw; const NETW = !!o.net;   // 도로망: 강은 실제 물 자리로만 (한쪽을 통째로 강으로 칠하지 않음)
-            const n = C.n, pt = (i, off, dy) => { const p = C.pts[i], th = C.th[i]; return [p[0] - Math.sin(th) * off, C.y[i] + (dy || 0), p[1] + Math.cos(th) * off]; };   // off>0 오른쪽 (n = (-sin, cos))
+            const n = C.n, pt = (i, off, dy) => { const p = C.pts[i], th = C.th[i]; return [p[0] - Math.sin(th) * off, C.y[i] + (dy || 0) + (C.free && C.y[i] < -0.05 && Math.abs(off) > ROAD_W / 2 + 0.2 ? -C.y[i] : 0), p[1] + Math.cos(th) * off]; };   // 지하차도 옆(길 밖)은 땅 높이   // off>0 오른쪽 (n = (-sin, cos))
             // 도로 띠
             {
                 const pos = [], uv = [], idx = [];
@@ -1217,6 +1238,19 @@
                 for (let t = 0; t < idx.length; t += 3) { const a = idx[t] * 3, b = idx[t + 1] * 3, c = idx[t + 2] * 3, ny = (pos[b + 2] - pos[a + 2]) * (pos[c] - pos[a]) - (pos[b] - pos[a]) * (pos[c + 2] - pos[a + 2]); if (ny < 0) { const q = idx[t + 1]; idx[t + 1] = idx[t + 2]; idx[t + 2] = q; } }   // 접힌 세모(옆 여유로 당겨진 곳)도 위를 보게 — 밤에 새까만 땅 조각이 생기던 것
                 const g = new T.BufferGeometry(); g.setAttribute("position", new T.Float32BufferAttribute(pos, 3)); g.setAttribute("color", new T.Float32BufferAttribute(cols, 3)); g.setIndex(idx); g.computeVertexNormals();
                 { const gm2 = new T.Mesh(g, Mat({ vertexColors: true, side: T.DoubleSide })); gm2.receiveShadow = true; scene.add(gm2); }
+                if (oN) {   // 지하차도: 깊은 곳(5m 넘게 내려간 곳)은 위를 덮는 판 + 안쪽 벽 위 등 줄
+                    const hw = ROAD_W / 2, RP = [], RI = [], LP2 = [], LI2 = []; let pr = -1, pl = -1;
+                    const at3 = (i, off, y) => { const p = C.pts[i], th = C.th[i]; return [p[0] - Math.sin(th) * off, y, p[1] + Math.cos(th) * off]; };
+                    for (let i = 0; i < n; i++) { if (C.y[i] > -5.2) { pr = pl = -1; continue; }
+                        const b = RP.length / 3; RP.push(...at3(i, -hw - 0.4, 0.25), ...at3(i, hw + 0.4, 0.25), ...at3(i, -hw - 0.4, -0.45), ...at3(i, hw + 0.4, -0.45));
+                        if (pr >= 0) RI.push(pr, b, pr + 1, pr + 1, b, b + 1, pr + 2, pr + 3, b + 2, pr + 3, b + 3, b + 2); pr = b;
+                        const l = LP2.length / 3; for (const sd of [-1, 1]) LP2.push(...at3(i, sd * (hw - 0.2), -0.5), ...at3(i, sd * (hw - 0.55), -0.5));
+                        if (pl >= 0) for (const q of [0, 2]) LI2.push(pl + q, l + q, pl + q + 1, pl + q + 1, l + q, l + q + 1); pl = l; }
+                    const WP = [], WI = []; for (const sd of [-1, 1]) { let pw = -1; for (let i = 0; i < n; i++) { if (C.y[i] > -0.3) { pw = -1; continue; } const b = WP.length / 3; WP.push(...at3(i, sd * (hw + 0.3), C.y[i] - 0.05), ...at3(i, sd * (hw + 0.3), 0.15)); if (pw >= 0) WI.push(pw, b, pw + 1, pw + 1, b, b + 1); pw = b; } }   // 내려간 길 양옆 옹벽
+                    if (WI.length) { const wg2 = new T.BufferGeometry(); wg2.setAttribute("position", new T.Float32BufferAttribute(WP, 3)); wg2.setIndex(WI); wg2.computeVertexNormals(); const wm3 = new T.Mesh(wg2, Mat({ color: M.night ? 0x55575c : 0xa8a8a2, side: T.DoubleSide })); wm3.receiveShadow = true; scene.add(wm3); }
+                    if (RI.length) { const rg = new T.BufferGeometry(); rg.setAttribute("position", new T.Float32BufferAttribute(RP, 3)); rg.setIndex(RI); rg.computeVertexNormals(); const rm = new T.Mesh(rg, Mat({ color: M.night ? 0x3a3c40 : 0x8a8c88, side: T.DoubleSide })); rm.castShadow = true; rm.receiveShadow = true; scene.add(rm);
+                        const lg = new T.BufferGeometry(); lg.setAttribute("position", new T.Float32BufferAttribute(LP2, 3)); lg.setIndex(LI2); scene.add(new T.Mesh(lg, new T.MeshBasicMaterial({ color: 0xffd88a, side: T.DoubleSide, toneMapped: false }))); }
+                }
                 let my = Infinity; for (let i = 0; i < n; i++) my = Math.min(my, C.y[i]);
                 if (o.first) { const base = new T.Mesh(new T.PlaneGeometry(o.net ? 30000 : 8000, o.net ? 30000 : 8000), o.net ? Mat({ color: gc }) : Mat({ color: M.water ? wc : gc.clone().offsetHSL(0, 0, -0.05) })); base.rotation.x = -Math.PI / 2; base.position.y = my - (o.net ? 0.1 : M.urban ? 3.3 : M.touge ? 160 : M.water ? 2.6 : 4); (o.root || scene).add(base); }
             }
@@ -1370,7 +1404,8 @@
                     const e0 = o.net ? 7 : 14, hw = ROAD_W / 2;
                     if (M.urban && HWY) {   // 자동차 전용 길: 가운데 분리대(노란 중앙선 덮음) + 양옆 방호벽 + 가로등
                         const up = o.up || [], ea = up[0] ? 0 : e0, eb = n - 1 - (up[1] ? 0 : e0), wp = [], wi = [], sec = (i, off, w, h) => { const c = Math.cos(C.th[i]), sn = Math.sin(C.th[i]), x = C.pts[i][0], z = C.pts[i][1]; for (const [d, y] of [[-w, 0], [-w * 0.45, h], [w * 0.45, h], [w, 0]]) wp.push(x - sn * (off + d), y + C.y[i], z + c * (off + d)); };
-                        for (const [off, w, h] of [[0, 0.85, 0.95], [hw + 0.6, 0.35, 0.9], [-hw - 0.6, 0.35, 0.9]]) { const b0 = wp.length / 3; for (let i = ea; i <= eb; i++) { sec(i, off, w, h); if (i > ea) { const a = b0 + (i - ea - 1) * 4, b = a + 4; for (let q = 0; q < 3; q++) wi.push(a + q, a + q + 1, b + q, a + q + 1, b + q + 1, b + q); } } }
+                        const gap = (i) => (up[0] && i * STEP < 150) || (up[1] && (n - 1 - i) * STEP < 150);   // 고가가 지나가는 교차점 앞뒤 150m: 옆 방호벽을 비워 진출입로가 빠짐
+                        for (const [off, w, h] of [[0, 0.85, 0.95], [hw + 0.6, 0.35, 0.9], [-hw - 0.6, 0.35, 0.9]]) { let prev = -1; for (let i = ea; i <= eb; i++) { if (off && gap(i)) { prev = -1; continue; } const b = wp.length / 3; sec(i, off, w, h); if (prev >= 0) for (let q = 0; q < 3; q++) wi.push(prev + q, prev + q + 1, b + q, prev + q + 1, b + q + 1, b + q); prev = b; } }
                         for (const sd of [-1, 1]) { const b0 = wp.length / 3; let k = 0, prev = false;   // 고가 옆면 (두께 1.1m 들보 · 낮은 오르막 구간은 땅까지 막음)
                             for (let i = ea; i <= eb; i++) { const y = C.y[i]; if (y < 0.05) { prev = false; continue; } const c = Math.cos(C.th[i]), sn = Math.sin(C.th[i]), off = sd * (hw + 0.95), x = C.pts[i][0] - sn * off, z = C.pts[i][1] + c * off; wp.push(x, y + 0.02, z, x, Math.max(0, y - 1.1), z); if (prev) { const a = b0 + (k - 1) * 2; wi.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); } prev = true; k++; } }
                         for (let i = e0 + 2; i <= n - 1 - e0; i += 5) { const y = C.y[i] - 1.1; if (y < 1.2) continue; const c = Math.cos(C.th[i]), sn = Math.sin(C.th[i]), x = C.pts[i][0], z = C.pts[i][1], hl = hw * 0.5, ha = 0.9, b0 = wp.length / 3;   // 기둥 (30m 마다)
@@ -1646,7 +1681,7 @@
             if (!F.lock) {
                 const nx = freePick(F);
                 if (nx.id !== F.nxt.id || nx.d !== F.nxt.d) { F.nxt = nx; R.C = netChain(F); for (const c of R.ai) if (c.s > F.sJ - 10) c.s = -999; }   // 갈림길 앞까지는 같은 길이라 s 는 그대로
-                if (me.s > F.sJ - 35) F.lock = true;
+                if (me.s > Math.min(F.sJ - 35, F.safe)) F.lock = true;
             }
             ROAD_W = NETC.E[(me.s < F.sJ ? F.cur : F.nxt).id].w;   // 지금 달리는 길의 실제 폭 (15m 또는 11m)
             const lanes = (sd, ln) => sd * (ROAD_W >= 15 ? (ln ? 5.6 : 1.9) : 2.75);
@@ -1804,7 +1839,9 @@
             if (R.free && R.free.C && !me.fin) {   // 자동차 전용 길: 가운데 분리대 · 옆 방호벽에 막힘 (벽이 그려진 구간에서만)
                 const F = R.free, m = 7 * STEP, la = 2 * F.sJ - F.sB, ec = NETC.E[F.cur.id], en = NETC.E[F.nxt.id];
                 const hc = HWRE.test(ec.name), hn = HWRE.test(en.name), nA = F.cur.d > 0 ? ec.a : ec.b, thru = hc && hn && NETC.UP[netEnd(F.cur)] && F.nxt.id !== F.cur.id, mU = 0;
-                const e = hc && me.s > (NETC.UP[nA] ? mU : m) - F.t0 && me.s < la - (thru ? -40 : m) + F.T ? ec : hn && me.s > F.sB + (thru ? -40 : NETC.UP[netEnd(F.cur)] ? mU : m) - F.T && me.s < F.C.L - m ? en : null;
+                const rp = F.rampM, e = hc && me.s > (NETC.UP[nA] ? mU : m) - F.t0 && me.s < (rp ? la - 10 : la - (thru ? -40 : m) + F.T) ? ec : hn && me.s > (rp ? F.sB + 5 : F.sB + (thru ? -40 : NETC.UP[netEnd(F.cur)] ? mU : m) - F.T) && me.s < F.C.L - m ? en : null;
+                const iy = clamp(Math.round(me.s / STEP), 0, F.C.n - 1);
+                if (!e && F.C.y[iy] < -1.5) { const side = (me.s < F.sJ ? ec : en).w / 2 - 0.9; if (Math.abs(me.lat) > side) { me.lat = Math.sign(me.lat) * side; R.scrapeT = 0.15; me.v *= 0.992; if (R.hitCd <= 0 && me.v > 8) { AUD.fx.hit(0.4); R.hitCd = 0.9; } } }   // 지하차도 벽
                 if (e) { const side = e.w / 2 - 0.9, mid = 1.75; let hit = false;
                     if (Math.abs(me.lat) < mid) { me.lat = (me.lat >= 0 ? 1 : -1) * mid; hit = true; } else if (Math.abs(me.lat) > side) { me.lat = Math.sign(me.lat) * side; hit = true; }
                     if (hit) { R.scrapeT = 0.15; me.v *= 0.992; if (R.hitCd <= 0 && me.v > 8) { AUD.fx.hit(0.4); R.hitCd = 0.9; } } }
@@ -1930,7 +1967,7 @@
                 world.rampOf = race.free.ramp; if (world.rampM) { world.root.remove(world.rampM); world.rampM.geometry.dispose(); world.rampM = null; }
                 const Rp = world.rampOf; if (Rp) { const P = [], I = [], hw = 5.5;
                     Rp.forEach((p, i) => { const a = Rp[Math.max(0, i - 1)], b = Rp[Math.min(Rp.length - 1, i + 1)], L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, nx = -(b[1] - a[1]) / L * hw, nz = (b[0] - a[0]) / L * hw, y = (p[2] || 0) + 0.04;
-                        P.push(p[0] + nx, y, p[1] + nz, p[0] - nx, y, p[1] - nz, p[0] + nx, Math.max(0, y - 1.1), p[1] + nz, p[0] - nx, Math.max(0, y - 1.1), p[1] - nz, p[0] + nx, y + 0.8, p[1] + nz, p[0] - nx, y + 0.8, p[1] - nz);
+                        P.push(p[0] + nx, y, p[1] + nz, p[0] - nx, y, p[1] - nz, p[0] + nx, 0, p[1] + nz, p[0] - nx, 0, p[1] - nz, p[0] + nx, y + 0.8, p[1] + nz, p[0] - nx, y + 0.8, p[1] - nz);
                         if (i) { const k = (i - 1) * 6, q = k + 6; I.push(k, q, k + 1, k + 1, q, q + 1, k, k + 2, q, k + 2, q + 2, q, k + 1, q + 1, k + 3, k + 3, q + 1, q + 3, k, q, k + 4, k + 4, q, q + 4, k + 1, k + 5, q + 1, k + 5, q + 5, q + 1); } });
                     const g = new T.BufferGeometry(); g.setAttribute("position", new T.Float32BufferAttribute(P, 3)); g.setIndex(I); g.computeVertexNormals();
                     world.rampM = new T.Mesh(g, new T.MeshStandardMaterial({ color: world.M.night ? 0x4a4c52 : 0x8e8f8c, roughness: 0.9, side: T.DoubleSide })); world.root.add(world.rampM); } }
