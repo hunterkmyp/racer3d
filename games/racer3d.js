@@ -339,6 +339,7 @@
         }
         NETC = { N, E }; return NETC;
     }
+    const HWRE = /^(올림픽대로|강변북로|내부순환로|동부간선로|북부간선로|북부간선도로|서부간선로|서부간선도로|강남순환로|분당수서로|경부고속도로|수도권제1순환고속도로)$/;   // 자동차 전용 길: 중앙분리대 · 옆 방호벽, 보도 · 가로수 · 가게 · 횡단보도 없음
     let LMC = null;
     function lmNear() {   // 이름난 곳마다 가장 가까운 길 자리 (길 번호 e · 점 번호 i · 어느 쪽 sd · 거리 d)
         if (LMC) return LMC; LMC = []; if (!NETC || !window.R3D_LM) return LMC;
@@ -356,7 +357,7 @@
     let SHC = null;
     function shopNear() {
         if (SHC) return SHC; SHC = []; if (!NETC || !window.R3D_SHOP) return SHC;
-        for (const t of window.R3D_SHOP.split(";")) { const v = t.split(","), cat = v[8], N = SHOPN[cat]; if (!N || !NETC.E[+v[0]]) continue; const nm = N[Math.abs(Math.round(+v[0] * 31 + +v[1] * 7)) % N.length];
+        for (const t of window.R3D_SHOP.split(";")) { const v = t.split(","), cat = v[8], N = SHOPN[cat]; if (!N || !NETC.E[+v[0]] || HWRE.test(NETC.E[+v[0]].name)) continue; const nm = N[Math.abs(Math.round(+v[0] * 31 + +v[1] * 7)) % N.length];
             SHC.push({ e: +v[0], s: +v[1], sd: +v[2], front: +v[3], w: +v[4], dp: +v[5], h: +v[6], slab: v[7] === "1", cat, t: nm[0], col: nm[1] }); }
         return SHC;
     }
@@ -1166,7 +1167,7 @@
                 };
             })();
             const addCourse = (C, o) => {   // 코스 하나의 길·땅·벽·그림 (자유 드라이브는 길 35개마다 부름)
-                const NETW = !!o.net;   // 도로망: 강은 실제 물 자리로만 (한쪽을 통째로 강으로 칠하지 않음)
+                const HWY = !!o.hw; const NETW = !!o.net;   // 도로망: 강은 실제 물 자리로만 (한쪽을 통째로 강으로 칠하지 않음)
             const n = C.n, pt = (i, off, dy) => { const p = C.pts[i], th = C.th[i]; return [p[0] - Math.sin(th) * off, C.y[i] + (dy || 0), p[1] + Math.cos(th) * off]; };   // off>0 오른쪽 (n = (-sin, cos))
             // 도로 띠
             {
@@ -1301,7 +1302,7 @@
                 for (let i = o.net ? 5 : 3; i < n - (o.net ? 5 : 3); i++) for (const sd of [-1, 1]) {
                     const wallL = M.touge && sd < 0, cliffR = M.touge && sd > 0, wat = !NETW && M.water === sd;
                     // 길가 가까이
-                    for (let q = 0; q < (M.touge ? 1 : 2); q++) if (rnd() < (M.touge ? 0.5 : 0.8) && !wallL) add(pick(SET.near), i + rnd(), sd * (ROAD_W / 2 + (M.urban ? 1.8 + rnd() * 1.2 : 0.8 + rnd() * (q ? 12 : 5))), 0.7 + rnd() * 0.6);   // 도시: 가로수는 길가 한 줄(1.8~3m)에만 — 가게 · 건물은 그 뒤
+                    for (let q = 0; q < (M.touge ? 1 : 2); q++) if (rnd() < (M.touge ? 0.5 : 0.8) && !wallL && !HWY) add(pick(SET.near), i + rnd(), sd * (ROAD_W / 2 + (M.urban ? 1.8 + rnd() * 1.2 : 0.8 + rnd() * (q ? 12 : 5))), 0.7 + rnd() * 0.6);   // 도시: 가로수는 길가 한 줄(1.8~3m)에만 — 가게 · 건물은 그 뒤
                     // 먼 곳 (나무 · 바위 · 집)
                     const nf = M.touge ? 2 : 3;
                     for (let q = 0; q < nf; q++) { if (rnd() < 0.75 && !(wat)) { if (M.urban) continue; const off = wallL ? 12 + rnd() * 30 : cliffR ? 12 + rnd() * 30 : 8 + rnd() * 62; add(pick(SET.far), i, sd * off, 0.75 + rnd() * 0.6); } }
@@ -1360,7 +1361,12 @@
                     const pr = rngOf(n * 31 + 7), qPi = new T.Quaternion().setFromAxisAngle(yAx, Math.PI), one = new T.Vector3(1, 1, 1);
                     const put = (k, i, sd, off) => { if (C.lim[sd > 0 ? 1 : 0][i] < off + 3) return; const p = pt(i, sd * off, 0), q = yawQ(i); if (sd > 0) q.multiply(qPi); const mx = new T.Matrix4().compose(new T.Vector3(p[0], p[1] + (M.urban ? 0 : gy(i, sd * off)), p[2]), q, one); for (const kk of ["p_" + k, "p_" + k + "_lit"]) if (CITY.G[kk]) (inst[kk] || (inst[kk] = [])).push([mx, 0xffffff]); if (!M.urban && !M.touge) (world3.obs || (world3.obs = [])).push({ s: i * STEP, lat: sd * off, hard: k === "pole" || k === "wfence", w: k === "wfence" || k === "tape" ? 3 : 0.8, hit: false }); };   // 랠리: 소품에 부딪힘
                     const e0 = o.net ? 7 : 14, hw = ROAD_W / 2;
-                    if (M.urban) {
+                    if (M.urban && HWY) {   // 자동차 전용 길: 가운데 분리대(노란 중앙선 덮음) + 양옆 방호벽 + 가로등
+                        const wp = [], wi = [], sec = (i, off, w, h) => { const c = Math.cos(C.th[i]), sn = Math.sin(C.th[i]), x = C.pts[i][0], z = C.pts[i][1]; for (const [d, y] of [[-w, 0], [-w * 0.45, h], [w * 0.45, h], [w, 0]]) wp.push(x - sn * (off + d), y, z + c * (off + d)); };
+                        for (const [off, w, h] of [[0, 0.85, 0.95], [hw + 0.6, 0.35, 0.9], [-hw - 0.6, 0.35, 0.9]]) { const b0 = wp.length / 3; for (let i = e0; i <= n - 1 - e0; i++) { sec(i, off, w, h); if (i > e0) { const a = b0 + (i - e0 - 1) * 4, b = a + 4; for (let q = 0; q < 3; q++) wi.push(a + q, a + q + 1, b + q, a + q + 1, b + q + 1, b + q); } } }
+                        if (wi.length) { const g = new T.BufferGeometry(); g.setAttribute("position", new T.Float32BufferAttribute(wp, 3)); g.setIndex(wi); g.computeVertexNormals(); const wm2 = new T.Mesh(g, Mat({ color: M.night ? 0x6c6e72 : 0xb4b4ae, side: T.DoubleSide })); wm2.receiveShadow = true; scene.add(wm2); }
+                        for (let i = e0; i < n - e0; i++) if (i % 9 === 4) put("pole", i, i % 18 === 4 ? 1 : -1, hw + 1.7);
+                    } else if (M.urban) {
                         for (let i = e0; i < n - e0; i++) {
                             for (const sd of [-1, 1]) { if (i % 12 !== (sd > 0 ? 5 : 11)) put("fence", i, sd, hw + 0.7); if (pr() < 0.07) put("sign" + Math.floor(pr() * 3), i, sd, hw + 2.8); else if (pr() < 0.03) put("vend", i, sd, hw + 3.4); }
                             if (i % 9 === 4) put("pole", i, i % 18 === 4 ? 1 : -1, hw + 1.7);
@@ -1423,7 +1429,7 @@
                 const dist = (k, x, z) => { const [a, b, c, d] = EB[k]; return Math.hypot(Math.max(a - x, 0, x - b), Math.max(c - z, 0, z - d)); };
                 let baseDone = false;
                 const buildEdge = (k) => { const e = NETC.E[k], g = new T.Group(), c0 = (world3.cull || (world3.cull = [])).length; scene = g; world3.NI = null; ROAD_W = e.w; ROAD_LN = e.w >= 15 ? 4 : 2;
-                    try { addCourse(e.C, { net: true, first: !baseDone, last: true, root: ROOT, bld: [e.bld, (window.R3D_B3 || {})[e.id]].filter(Boolean).join(";") }); } finally { scene = ROOT; ROAD_W = 15; ROAD_LN = 4; }
+                    try { addCourse(e.C, { net: true, hw: HWRE.test(e.name), first: !baseDone, last: true, root: ROOT, bld: [e.bld, (window.R3D_B3 || {})[e.id]].filter(Boolean).join(";") }); } finally { scene = ROOT; ROAD_W = 15; ROAD_LN = 4; }
                     baseDone = true; g.userData.cull = world3.cull.slice(c0); ROOT.add(g); built.set(k, g); };
                 const dropEdge = (k) => { const g = built.get(k); built.delete(k); ROOT.remove(g); const cs = new Set(g.userData.cull.map((c) => c[0])); for (let i = world3.cull.length - 1; i >= 0; i--) if (cs.has(world3.cull[i][0])) world3.cull.splice(i, 1);
                     g.traverse((o) => { if (o.geometry && !SH.has(o.geometry)) o.geometry.dispose(); if (o.isInstancedMesh) o.dispose(); }); };
@@ -1444,9 +1450,9 @@
                     const zebT = new T.CanvasTexture(cvs(64, 16, (g) => { g.clearRect(0, 0, 64, 16); g.fillStyle = "#f4f4f0"; for (let x = 1; x < 64; x += 8) g.fillRect(x, 0, 5, 16); })); zebT.wrapS = T.RepeatWrapping; zebT.colorSpace = T.SRGBColorSpace; zebT.userData = { alpha: 1 };
                     const SP = [], SU = [], SI = [], ZP = [], ZU = [], ZI = [], LP = [], LI = [], AP = [], AI = [], deg = NETC.N.nodes.map(() => 0); for (const e of NETC.E) { deg[e.a]++; deg[e.b]++; }
                     const q4 = (P, a, b, c, d) => { const k = P.length / 3; P.push(...a, ...b, ...c, ...d); return k; };
-                    for (const e of NETC.E) { const C2 = e.C, hw2 = e.w / 2, n2 = C2.n, pos = (i, off, y) => [C2.pts[i][0] - Math.sin(C2.th[i]) * off, y, C2.pts[i][1] + Math.cos(C2.th[i]) * off];
-                        for (let i = 4; i < n2 - 5; i++) for (const sd of [-1, 1]) { const li = sd > 0 ? 1 : 0; if (C2.lim[li][i] < hw2 + 4.5 || C2.lim[li][i + 1] < hw2 + 4.5) continue; const k = q4(SP, pos(i, sd * (hw2 + 0.15), 0.09), pos(i + 1, sd * (hw2 + 0.15), 0.09), pos(i + 1, sd * (hw2 + 3.5), 0.09), pos(i, sd * (hw2 + 3.5), 0.09)); SU.push(0, i * 2, 0, i * 2 + 2, 1.1, i * 2 + 2, 1.1, i * 2); if (sd > 0) SI.push(k, k + 2, k + 1, k, k + 3, k + 2); else SI.push(k, k + 1, k + 2, k, k + 2, k + 3); }
-                        for (const [node, i0, dir] of [[e.a, 0, 1], [e.b, n2 - 1, -1]]) { if (deg[node] < 3 || n2 < 12) continue;   // 교차로 쪽 끝: 횡단보도(끝에서 13~17.5m) · 정지선(19m)
+                    for (const e of NETC.E) { const ehw = HWRE.test(e.name), C2 = e.C, hw2 = e.w / 2, n2 = C2.n, pos = (i, off, y) => [C2.pts[i][0] - Math.sin(C2.th[i]) * off, y, C2.pts[i][1] + Math.cos(C2.th[i]) * off];
+                        if (!ehw) for (let i = 4; i < n2 - 5; i++) for (const sd of [-1, 1]) { const li = sd > 0 ? 1 : 0; if (C2.lim[li][i] < hw2 + 4.5 || C2.lim[li][i + 1] < hw2 + 4.5) continue; const k = q4(SP, pos(i, sd * (hw2 + 0.15), 0.09), pos(i + 1, sd * (hw2 + 0.15), 0.09), pos(i + 1, sd * (hw2 + 3.5), 0.09), pos(i, sd * (hw2 + 3.5), 0.09)); SU.push(0, i * 2, 0, i * 2 + 2, 1.1, i * 2 + 2, 1.1, i * 2); if (sd > 0) SI.push(k, k + 2, k + 1, k, k + 3, k + 2); else SI.push(k, k + 1, k + 2, k, k + 2, k + 3); }
+                        for (const [node, i0, dir] of [[e.a, 0, 1], [e.b, n2 - 1, -1]]) { if (deg[node] < 3 || n2 < 12 || ehw) continue;   // 교차로 쪽 끝: 횡단보도(끝에서 13~17.5m) · 정지선(19m)
                             const at2 = (d, off, y) => { const f = d / STEP, j = Math.floor(f), t = f - j, a = i0 + dir * j, b = a + dir, pa = pos(a, off, y), pb = pos(b, off, y); return [pa[0] + (pb[0] - pa[0]) * t, y, pa[2] + (pb[2] - pa[2]) * t]; }, w = hw2 - 0.5;
                             const k = q4(ZP, at2(13, -w, 0.075), at2(13, w, 0.075), at2(17.5, w, 0.075), at2(17.5, -w, 0.075)); ZU.push(0, 0, w / 2, 0, w / 2, 1, 0, 1); ZI.push(k, k + 1, k + 2, k, k + 2, k + 3);
                             const o0 = dir > 0 ? -w : 0.3, o1 = dir > 0 ? -0.3 : w, k2 = q4(LP, at2(19, o0, 0.075), at2(19, o1, 0.075), at2(19.9, o1, 0.075), at2(19.9, o0, 0.075)); LI.push(k2, k2 + 1, k2 + 2, k2, k2 + 2, k2 + 3); } }
@@ -1783,6 +1789,13 @@
                 if (Math.abs(ob.s - me.s) > ob.w + 1.7 || (ob.hit && !ob.hard)) continue; const dl = me.lat - ob.lat; if (Math.abs(dl) > 1.25) continue;
                 if (ob.hard) { me.lat = ob.lat + (dl >= 0 ? 1.25 : -1.25); me.v *= ob.w > 1 ? 0.97 : 0.45; } else { ob.hit = true; me.v *= 0.72; }
                 if (R.hitCd <= 0) { AUD.fx.hit(ob.hard ? 1 : 0.5); R.hitCd = 0.5; R.shake = Math.max(R.shake || 0, ob.hard ? 0.5 : 0.25); } }
+            if (R.free && R.free.C && !me.fin) {   // 자동차 전용 길: 가운데 분리대 · 옆 방호벽에 막힘 (벽이 그려진 구간에서만)
+                const F = R.free, m = 7 * STEP, la = 2 * F.sJ - F.sB, ec = NETC.E[F.cur.id], en = NETC.E[F.nxt.id];
+                const e = HWRE.test(ec.name) && me.s > m - F.t0 && me.s < la - m + F.T ? ec : HWRE.test(en.name) && me.s > F.sB + m - F.T && me.s < F.C.L - m ? en : null;
+                if (e) { const side = e.w / 2 - 0.9, mid = 1.75; let hit = false;
+                    if (Math.abs(me.lat) < mid) { me.lat = (me.lat >= 0 ? 1 : -1) * mid; hit = true; } else if (Math.abs(me.lat) > side) { me.lat = Math.sign(me.lat) * side; hit = true; }
+                    if (hit) { R.scrapeT = 0.15; me.v *= 0.992; if (R.hitCd <= 0 && me.v > 8) { AUD.fx.hit(0.4); R.hitCd = 0.9; } } }
+            }
             const wall = world.M.touge ? ROAD_W / 2 - 1.0 : ROAD_W / 2 + 40;   // 고갯길: 바위벽 · 가드레일 밖으로 못 나감 / 랠리: 40m 까지 자유
             if (Math.abs(me.lat) > wall) { me.lat = Math.sign(me.lat) * wall; R.scrapeT = 0.15; if (R.hitCd <= 0) { if (me.v > 8) { AUD.fx.hit(Math.min(1, me.v / 25)); R.shake = 0.5; } R.hitCd = 0.9; me.v *= world.M.touge ? 0.8 : 0.55; } if (Math.sign(me.yaw) === Math.sign(me.lat)) me.yaw *= -0.3; me.drift = false; }   // 벽에 한 번 부딪힐 때만 감속 (긁고 지나가면 그대로)
             if (Math.abs(me.slip) > 0.14 && me.v > 8) { emitSmoke(me); R.skidT -= dt; if (R.skidT <= 0) { R.skidT = 0.04; skid(me); } }
