@@ -312,18 +312,21 @@
         for (let i = 1; i < n - 1; i++) kr[i] = angD(T0[i + 1] - T0[i - 1]) / (2 * STEP);
         for (let i = 0; i < n; i++) { let s = 0, c = 0; for (let j = i - 3; j <= i + 3; j++) if (j >= 0 && j < n) { s += kr[j]; c++; } K[i] = s / c; } smoothTh(T0);
         for (let i = 0; i < n; i++) { let m = 0; for (let j = i - 12; j <= i + 12; j++) if (j >= 0 && j < n) m = Math.max(m, Math.abs(K[j])); rin[i] = m > 1e-4 ? 0.85 / m : 1e4; }
-        return { pts, n, L: (n - 1) * STEP, th: T0, k: K, y: new Float64Array(n), rin, lim: lim || [new Float64Array(n).fill(170), new Float64Array(n).fill(170)], real: true, free: true, startName: "출발", endName: "" };
+        return { pts, n, L: (n - 1) * STEP, th: T0, k: K, y: Float64Array.from(pts, (p) => p[2] || 0), rin, lim: lim || [new Float64Array(n).fill(170), new Float64Array(n).fill(170)], real: true, free: true, startName: "출발", endName: "" };
     }
     function resamp(P) {   // 꺾은선 → 6m 간격 점
         const out = [P[0]]; let carry = 0;
-        for (let i = 1; i < P.length; i++) { const a = P[i - 1], b = P[i], L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L < 1e-6) continue; let t = STEP - carry; while (t <= L) { out.push([a[0] + (b[0] - a[0]) * t / L, a[1] + (b[1] - a[1]) * t / L]); t += STEP; } carry = L - (t - STEP); }
+        for (let i = 1; i < P.length; i++) { const a = P[i - 1], b = P[i], L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L < 1e-6) continue; let t = STEP - carry; while (t <= L) { out.push(a[2] || b[2] ? [a[0] + (b[0] - a[0]) * t / L, a[1] + (b[1] - a[1]) * t / L, (a[2] || 0) + ((b[2] || 0) - (a[2] || 0)) * t / L] : [a[0] + (b[0] - a[0]) * t / L, a[1] + (b[1] - a[1]) * t / L]); t += STEP; } carry = L - (t - STEP); }
         return out;
     }
     let NETC = null;
+    const HWRE = /^(올림픽대로|강변북로|내부순환로|동부간선로|북부간선로|북부간선도로|서부간선로|서부간선도로|강남순환로|분당수서로|경부고속도로|수도권제1순환고속도로)$/;   // 자동차 전용 길: 중앙분리대 · 옆 방호벽, 보도 · 가로수 · 가게 · 횡단보도 없음
     function netCourses() {   // 길 35개를 코스로 (한 번만 만듦) · 옆 여유(lim)는 다른 길까지 따져서 땅이 다른 길을 덮지 않게
         if (NETC) return NETC; const N = window.R3D_NET; if (!N) return null;
         const ch = (Q) => { const o = [Q[0]]; for (let i = 0; i < Q.length - 1; i++) { const a = Q[i], b = Q[i + 1]; o.push([a[0] * 0.75 + b[0] * 0.25, a[1] * 0.75 + b[1] * 0.25], [a[0] * 0.25 + b[0] * 0.75, a[1] * 0.25 + b[1] * 0.75]); } o.push(Q[Q.length - 1]); return o; };
         const E = N.edges.map((e, id) => { const P = ch(e.p.split(";").filter(Boolean).map((t) => t.split(",").map(Number))), pts = resamp(P); return { id, name: e.n, a: e.a, b: e.b, w: e.w || 15, bld: e.b2 || "", pts, rpts: pts.slice().reverse() }; });
+        for (const e of E) { const n = e.pts.length, L = (n - 1) * STEP; if (!HWRE.test(e.name) || L < 420) continue;   // 자동차 전용 길: 교차로에서 36m 지나 120m 에 걸쳐 6.5m 올라가는 둑길 (양 끝은 땅 높이)
+            e.pts.forEach((p, i) => { const d = Math.min(i, n - 1 - i) * STEP, t = clamp((d - 36) / 120, 0, 1); p[2] = 6.5 * t * t * (3 - 2 * t); }); }
         const G = new Map(), gk = (x, z) => Math.floor(x / 40) + "," + Math.floor(z / 40);
         E.forEach((e) => e.pts.forEach((p, i) => { const k = gk(p[0], p[1]); if (!G.has(k)) G.set(k, []); G.get(k).push(e.id, i); }));
         for (const e of E) {
@@ -339,7 +342,6 @@
         }
         NETC = { N, E }; return NETC;
     }
-    const HWRE = /^(올림픽대로|강변북로|내부순환로|동부간선로|북부간선로|북부간선도로|서부간선로|서부간선도로|강남순환로|분당수서로|경부고속도로|수도권제1순환고속도로)$/;   // 자동차 전용 길: 중앙분리대 · 옆 방호벽, 보도 · 가로수 · 가게 · 횡단보도 없음
     let LMC = null;
     function lmNear() {   // 이름난 곳마다 가장 가까운 길 자리 (길 번호 e · 점 번호 i · 어느 쪽 sd · 거리 d)
         if (LMC) return LMC; LMC = []; if (!NETC || !window.R3D_LM) return LMC;
@@ -1183,6 +1185,7 @@
             const kv = (i, o) => {
                 const a = Math.abs(o), s = i * STEP, ph = (o < 0 ? 1.7 : 0) + (a > 100 ? 3 : a > 30 ? 1 : 0), far = a > 100, mid = a > 30 && !far;
                 if (a <= ROAD_W / 2 + 0.5) return -0.02;
+                if (HWY && C.y[i] > 0.01) return (far ? 1.2 : mid ? 0.5 : 0.1) - C.y[i];   // 올라간 길: 옆 땅은 제 높이 그대로 (길 가장자리에서 16m 까지 비탈)
                 if (M.urban) return M.water && !NETW && Math.sign(o) === M.water ? (mid || far ? -3 : -0.5) : (far ? 1.2 : mid ? 0.5 : 0.1);   // 도시: 왼쪽 평지(아파트) · 오른쪽 강
                 if (M.touge) return o < 0 ? (mid ? 14 + 4 * Math.sin(s / 31 + ph) : far ? 55 + 20 * Math.sin(s / 120 + ph) : 8) : (mid ? -22 + 4 * Math.sin(s / 37 + ph) : far ? -90 : -6);
                 if (M.water && Math.sign(o) === M.water) return mid || far ? -2.5 : -0.8;
@@ -1306,9 +1309,9 @@
                     // 먼 곳 (나무 · 바위 · 집)
                     const nf = M.touge ? 2 : 3;
                     for (let q = 0; q < nf; q++) { if (rnd() < 0.75 && !(wat)) { if (M.urban) continue; const off = wallL ? 12 + rnd() * 30 : cliffR ? 12 + rnd() * 30 : 8 + rnd() * 62; add(pick(SET.far), i, sd * off, 0.75 + rnd() * 0.6); } }
-                    if (M.urban && cliffR && i % 3 === 0) add("autumn", i, ROAD_W / 2 + 2.2 + rnd() * 0.8, 0.8 + rnd() * 0.3);   // 강변 가로수
+                    if (M.urban && cliffR && !HWY && i % 3 === 0) add("autumn", i, ROAD_W / 2 + 2.2 + rnd() * 0.8, 0.8 + rnd() * 0.3);   // 강변 가로수
                     if (SET.houses && rnd() < 0.02 * SET.houses && !wallL && !wat) add(rnd() < 0.5 ? "house" : "barn", i, sd * (24 + rnd() * 20), 0.9 + rnd() * 0.3, true);
-                    if (SET.poles && sd > 0 && i % 6 === 0) add("pole", i, M.touge ? ROAD_W / 2 + 2.6 : ROAD_W / 2 + 6, 1, true);
+                    if (SET.poles && !HWY && sd > 0 && i % 6 === 0) add("pole", i, M.touge ? ROAD_W / 2 + 2.6 : ROAD_W / 2 + 6, 1, true);
                     // 랠리: 굽이 바깥 관중 · 출발 근처 천막 · 깃발 · 타이어
                     if (!M.touge && SET.crowd && i % 3 === 0 && Math.abs(C.k[i]) > 1 / 70 && Math.sign(C.k[i]) === -sd && rnd() < 0.7 && !wat) add("crowd", i, sd * (ROAD_W / 2 + 7 + rnd() * 5), 1, true);
                     if (!M.touge && i * STEP < START_S + 60 && i * STEP > START_S - 50) { if (i % 2 === 0) add("crowd", i, sd * (ROAD_W / 2 + 5 + rnd() * 2), 1, true); if (i % 5 === 0) add("tent", i, sd * (ROAD_W / 2 + 12), 1, true); if (i % 3 === 0) add("flag", i, sd * (ROAD_W / 2 + 2.5), 1, true); if (i % 4 === 0) add("tires", i, sd * (ROAD_W / 2 + 1.4), 1); }
@@ -1362,7 +1365,7 @@
                     const put = (k, i, sd, off) => { if (C.lim[sd > 0 ? 1 : 0][i] < off + 3) return; const p = pt(i, sd * off, 0), q = yawQ(i); if (sd > 0) q.multiply(qPi); const mx = new T.Matrix4().compose(new T.Vector3(p[0], p[1] + (M.urban ? 0 : gy(i, sd * off)), p[2]), q, one); for (const kk of ["p_" + k, "p_" + k + "_lit"]) if (CITY.G[kk]) (inst[kk] || (inst[kk] = [])).push([mx, 0xffffff]); if (!M.urban && !M.touge) (world3.obs || (world3.obs = [])).push({ s: i * STEP, lat: sd * off, hard: k === "pole" || k === "wfence", w: k === "wfence" || k === "tape" ? 3 : 0.8, hit: false }); };   // 랠리: 소품에 부딪힘
                     const e0 = o.net ? 7 : 14, hw = ROAD_W / 2;
                     if (M.urban && HWY) {   // 자동차 전용 길: 가운데 분리대(노란 중앙선 덮음) + 양옆 방호벽 + 가로등
-                        const wp = [], wi = [], sec = (i, off, w, h) => { const c = Math.cos(C.th[i]), sn = Math.sin(C.th[i]), x = C.pts[i][0], z = C.pts[i][1]; for (const [d, y] of [[-w, 0], [-w * 0.45, h], [w * 0.45, h], [w, 0]]) wp.push(x - sn * (off + d), y, z + c * (off + d)); };
+                        const wp = [], wi = [], sec = (i, off, w, h) => { const c = Math.cos(C.th[i]), sn = Math.sin(C.th[i]), x = C.pts[i][0], z = C.pts[i][1]; for (const [d, y] of [[-w, 0], [-w * 0.45, h], [w * 0.45, h], [w, 0]]) wp.push(x - sn * (off + d), y + C.y[i], z + c * (off + d)); };
                         for (const [off, w, h] of [[0, 0.85, 0.95], [hw + 0.6, 0.35, 0.9], [-hw - 0.6, 0.35, 0.9]]) { const b0 = wp.length / 3; for (let i = e0; i <= n - 1 - e0; i++) { sec(i, off, w, h); if (i > e0) { const a = b0 + (i - e0 - 1) * 4, b = a + 4; for (let q = 0; q < 3; q++) wi.push(a + q, a + q + 1, b + q, a + q + 1, b + q + 1, b + q); } } }
                         if (wi.length) { const g = new T.BufferGeometry(); g.setAttribute("position", new T.Float32BufferAttribute(wp, 3)); g.setIndex(wi); g.computeVertexNormals(); const wm2 = new T.Mesh(g, Mat({ color: M.night ? 0x6c6e72 : 0xb4b4ae, side: T.DoubleSide })); wm2.receiveShadow = true; scene.add(wm2); }
                         for (let i = e0; i < n - e0; i++) if (i % 9 === 4) put("pole", i, i % 18 === 4 ? 1 : -1, hw + 1.7);
