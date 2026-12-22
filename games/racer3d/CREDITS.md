@@ -69,3 +69,6 @@
 
 ## v75 추가
 - `terrain3d.js`: 서울 땅 높이판(50m 칸)과 산 터널 132개의 자리. 높이는 Copernicus DEM GLO-30 에서 건물 높이를 걷어 내고 길을 따라 다듬은 것 — © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved · 2026-12-22 받음. 터널 자리: © OpenStreetMap contributors (ODbL)
+
+## v76 추가
+- `sound3d.js`: 엔진음 · 효과음 · 주변 소리 · 배경음악 17곡(유로비트 8 · 기타 록 4 · 신스웨이브 4 · 메뉴 1)을 모두 코드로 계산해 만듦. 녹음 · 받아 온 소리 파일 없음, 선율은 새로 지은 것

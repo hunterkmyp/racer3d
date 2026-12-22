@@ -217,7 +217,7 @@
     let libP = null;
     function lib() {
         if (window.R3D_THREE && window.R3D_GFX && window.R3D_ROADS && window.R3D_CARGEN) return Promise.resolve();
-        if (!libP) libP = (window.R3D_THREE ? Promise.resolve() : loadScript(BASE + "racer3d/three3d.js")).then(() => (window.R3D_GFX ? 0 : loadScript(BASE + "racer3d/gfx3d.js"))).then(() => (window.R3D_ROADS ? 0 : loadScript(BASE + "racer3d/roads3d.js"))).then(() => (window.R3D_ALLEY ? 0 : loadScript(BASE + "racer3d/alley3d.js").catch(() => 0))).then(() => (window.R3D_TERR ? 0 : loadScript(BASE + "racer3d/terrain3d.js").catch(() => 0))).then(() => (window.R3D_BG ? 0 : loadScript(BASE + "racer3d/bg3d.js").catch(() => 0))).then(() => (window.R3D_CARGEN ? 0 : loadScript(BASE + "racer3d/cars3.js").catch(() => 0))).then(() => (window.R3D_CITY ? 0 : loadScript(BASE + "racer3d/city3d.js").catch(() => 0)));   // 고급 차 모델은 없어도 됨
+        if (!libP) libP = (window.R3D_THREE ? Promise.resolve() : loadScript(BASE + "racer3d/three3d.js")).then(() => (window.R3D_GFX ? 0 : loadScript(BASE + "racer3d/gfx3d.js"))).then(() => (window.R3D_ROADS ? 0 : loadScript(BASE + "racer3d/roads3d.js"))).then(() => (window.R3D_ALLEY ? 0 : loadScript(BASE + "racer3d/alley3d.js").catch(() => 0))).then(() => (window.R3D_TERR ? 0 : loadScript(BASE + "racer3d/terrain3d.js").catch(() => 0))).then(() => (window.R3D_BG ? 0 : loadScript(BASE + "racer3d/bg3d.js").catch(() => 0))).then(() => (window.R3D_CARGEN ? 0 : loadScript(BASE + "racer3d/cars3.js").catch(() => 0))).then(() => (window.R3D_SOUND ? 0 : loadScript(BASE + "racer3d/sound3d.js").catch(() => 0))).then(() => (window.R3D_CITY ? 0 : loadScript(BASE + "racer3d/city3d.js").catch(() => 0)));   // 고급 차 모델은 없어도 됨
         return libP;
     }
     const WX = [null, "t_day", "t_dawn", "t_dusk", "t_night", "t_rain", "t_fog", "t_snow"];   // 고갯길 시간·날씨 고르기 (0 = 코스 기본)
@@ -277,7 +277,7 @@
             }
             left--; k += (kt - k) * 0.12; th += k * STEP; pts.push([x, z]); x += Math.cos(th) * STEP; z += Math.sin(th) * STEP;
         }
-        const C = { pts, map, real: !!real, startName: touge && !map.city ? map.name.replace(/ \(.*\)$/, "") + (map.rev ? " 아래" : " 위") : "출발", endName: touge && !map.city ? (map.rev ? "위" : "아래") : "도착" };
+        const C = { pts, map, slope: touge && !map.city, real: !!real, startName: touge && !map.city ? map.name.replace(/ \(.*\)$/, "") + (map.rev ? " 아래" : " 위") : "출발", endName: touge && !map.city ? (map.rev ? "위" : "아래") : "도착" };
         C.n = n; C.L = (n - 1) * STEP;
         const T0 = new Float64Array(n), K = new Float64Array(n), Y = new Float64Array(n);
         for (let i = 0; i < n; i++) { const a = pts[Math.max(0, i - 1)], b = pts[Math.min(n - 1, i + 1)]; T0[i] = Math.atan2(b[1] - a[1], b[0] - a[0]); }
@@ -285,6 +285,11 @@
         for (let i = 0; i < n; i++) { let s = 0, c = 0; for (let j = i - 3; j <= i + 3; j++) if (j >= 0 && j < n) { s += kr[j]; c++; } K[i] = s / c; } smoothTh(T0);
         const A = 6 + d * 6, ph = r() * 6;
         for (let i = 0; i < n; i++) { const s = i * STEP; Y[i] = real ? real.yAt(s) : map.city ? (3.5 * Math.sin(s / 330 + ph) + 1.5 * Math.sin(s / 120 + 1 + ph)) * Math.min(1, s / 200) : touge ? -s * (0.055 + d * 0.025) + 3 * Math.sin(s / 90 + ph) : A * (0.6 * Math.sin(s / 180 + ph) + 0.35 * Math.sin(s / 61 + 1 + ph) + 0.8 * Math.sin(s / 410 + 2)) * Math.min(1, s / 150); }
+        if (C.slope && real) {   // 고갯길 높이 다듬기 (v76): 표고 자료의 잡음으로 생긴 가짜 급경사를 없앰 — 앞뒤 150m 로 고르고, 경사를 13% 안으로 · 전체 높이차는 유지
+            const sm = (A, w) => { const o = new Float64Array(n), P = new Float64Array(n + 1); for (let i = 0; i < n; i++) P[i + 1] = P[i] + A[i]; for (let i = 0; i < n; i++) { const q = Math.min(w, i, n - 1 - i); o[i] = (P[i + q + 1] - P[i - q]) / (2 * q + 1); } return o; }, y0 = Y[0], tot = Y[n - 1] - Y[0], mx = 0.13 * STEP; let Q = sm(sm(Y, 25), 12), g = new Float64Array(n - 1);
+            for (let i = 0; i < n - 1; i++) g[i] = clamp(Q[i + 1] - Q[i], -mx, mx); for (let k = 0; k < 8; k++) { let t = 0, m = 0; for (const v of g) t += v; const e = tot - t; if (Math.abs(e) < 0.05) break; for (const v of g) if (Math.abs(v + Math.sign(e) * 1e-4) < mx) m++; for (let i = 0; i < n - 1; i++) if (m) g[i] = clamp(g[i] + e / m, -mx, mx); }
+            Y[0] = y0; for (let i = 1; i < n; i++) Y[i] = Y[i - 1] + g[i - 1]; Y.set(sm(Y, 5));
+        }
         C.th = T0; C.k = K; C.y = Y;
         const rin = new Float64Array(n); for (let i = 0; i < n; i++) { let m = 0; for (let j = i - 12; j <= i + 12; j++) if (j >= 0 && j < n) m = Math.max(m, Math.abs(K[j])); rin[i] = m > 1e-4 ? 0.85 / m : 1e4; }
         C.rin = rin;
@@ -722,223 +727,11 @@
     };
     const CAR_ENG = { j_hayate: "na4", j_mikaz: "i6", j_tsuba: "rotary", j_raijin: "turbo4", j_fujin: "boxer", j_kagero: "vtec", j_shiro: "i6", j_akatsu: "rotary", j_koma: "vtec", j_orochi: "i6", j_chibi: "kei", j_kaze: "i6",
         k_hanul: "na4", k_nuri: "v6", k_hanbit: "v6", k_baram: "na4", k_dasom: "turbo4", k_garam: "na4", k_saebyeok: "kei", k_sanmaru: "suv" };
-    // 유로비트풍 곡 8개 (모두 새로 지은 것 — 빠른 4박 킥 · 구르는 옥타브 베이스 · 굵은 톱니파 리프 · 다리에서 쌓아 올려 후렴에서 터지는 구성. 기존 곡의 선율은 쓰지 않음)
-    //   riff · vs · ch = 아래 HOOK 의 몇 번째 선율을 쓸지, pv · pc = 1절 · 후렴 화음 진행 (단조 음계의 몇 번째 음이 밑음인지)
-    const SONGS = [
-        { name: "Midnight Apex", bpm: 156, key: 0, riff: 0, vs: 0, ch: 0, pv: [0, 0, 5, 6], pc: [5, 6, 0, 0] },
-        { name: "Guardrail Fire", bpm: 158, key: 5, riff: 2, vs: 1, ch: 1, pv: [0, 6, 5, 6], pc: [5, 6, 4, 0] },
-        { name: "Redline Heart", bpm: 160, key: 2, riff: 1, vs: 2, ch: 3, pv: [0, 5, 3, 4], pc: [0, 5, 6, 4] },
-        { name: "Downhill Emotion", bpm: 154, key: 7, riff: 3, vs: 0, ch: 2, pv: [0, 0, 6, 5], pc: [5, 6, 0, 0] },
-        { name: "Neon Hairpin", bpm: 157, key: 9, riff: 2, vs: 2, ch: 0, pv: [0, 6, 5, 4], pc: [5, 6, 4, 0] },
-        { name: "Turbo Tonight", bpm: 159, key: 4, riff: 0, vs: 1, ch: 3, pv: [0, 5, 6, 0], pc: [0, 5, 6, 4] },
-        { name: "Dawn Chaser", bpm: 152, key: 10, riff: 3, vs: 2, ch: 1, pv: [0, 0, 5, 6], pc: [5, 6, 4, 0] },
-        { name: "Last Corner Fever", bpm: 160, key: 3, riff: 1, vs: 0, ch: 2, pv: [0, 6, 5, 6], pc: [5, 6, 0, 0] },
-    ];
-    // 선율 (36진수 한 글자 = 음계의 몇 번째 음, "." 쉼, "-" 앞 음을 이어 감). riff = 화음 밑음 기준 16분 음표 2마디, ch · vs = 으뜸음 기준 8분 음표 8마디, br = 다리 4마디
-    const HOOK = {
-        riff: ["7.7.4.7.9.7.4.2.4.4.2.4.7.4.2.0.", "0.47.4.7b.9.7.4.7.9b.9.7.4.2.4.7", "77.77.7.99.99.9.bb.bb.b.9.7.4.2.", "4.7.b.9.7.9.7.4.2.4.7.4.2.0.2.4."],
-        ch: ["4-4-5-4-2---..244-4-5-7-6---..467-7-6-4-5---..454-2-0-2-0-----..", "7---6-4-5---4-2-4-4-5-4-2-----..7---6-4-5---7-9-8-7-6-4-7-----..",
-            "0-2-4--4-5-4-2--6-5-4--2-4-2-0--0-2-4--7-6-4-6--5-4-2--1-0------", "4-.44-5-7---6---5-.55-6-8---7---9-.99-8-7---5---6-5-4-2-4-----.."],
-        vs: ["..4-4-2-4---..0-..2-2-0-2---......4-4-2-4-5-4---2-2-0-.10---....", "0-0-2-4-....4-2-0-0-2-4-....5-4-2-2-4-5-....7-5-4-2-0-2-0-......", ".4-4-4-54-2-.....2-2-2-42-0-.....4-4-4-57-5-.....5-4-2-00---...."],
-        br: "2---4---5---4---4---5---7-------",
-    };
+    // 소리 장치는 racer3d/sound3d.js (처음 열 때 불러옴). 파일이 없으면 소리 없이 돌아감
     function makeAudio() {
-        let ac = null, out, mus, fxg, eng, nbuf, rev, comp;
-        const muted = () => !!(window.Chip && Chip.isMuted && Chip.isMuted());
-        function ctx() {
-            if (!ac) { try { ac = window.__R3D_AC ? window.__R3D_AC() : new (window.AudioContext || window.webkitAudioContext)(); } catch { return null; }
-                out = ac.createGain(); out.connect(ac.destination); comp = ac.createDynamicsCompressor(); comp.threshold.value = -12; comp.knee.value = 8; comp.ratio.value = 3.5; comp.attack.value = 0.004; comp.release.value = 0.16; comp.connect(out);
-                mus = ac.createGain(); mus.gain.value = 0.4; mus.connect(comp); fxg = ac.createGain(); fxg.gain.value = 0.6; fxg.connect(comp); eng = ac.createGain(); eng.gain.value = 0.42; eng.connect(comp);
-                nbuf = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate); const d = nbuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
-                const ir = ac.createBuffer(2, Math.floor(ac.sampleRate * 1.7), ac.sampleRate); for (let c = 0; c < 2; c++) { const a = ir.getChannelData(c); for (let i = 0; i < a.length; i++) a[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / a.length, 3); }   // 울림(리버브)용 잔향
-                rev = ac.createConvolver(); rev.buffer = ir; const rg = ac.createGain(); rg.gain.value = 0.5; rev.connect(rg); rg.connect(comp); }
-            if (ac.state === "suspended" && ac.resume) ac.resume();
-            out.gain.value = muted() ? 0 : 1;
-            return ac;
-        }
-        const G = (v) => { const g = ac.createGain(); g.gain.value = v; return g; };
-        const noiseSrc = (t, dur) => { const s = ac.createBufferSource(); s.buffer = nbuf; s.loop = true; s.start(t, Math.random()); if (dur) s.stop(t + dur + 0.05); return s; };
-        const filt = (type, f, q) => { const b = ac.createBiquadFilter(); b.type = type; b.frequency.value = f; if (q) b.Q.value = q; return b; };
-        const env = (g, t, a, peak, d, sus, rel) => { g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(peak, t + a); g.gain.setTargetAtTime(sus, t + a, d); if (rel) g.gain.setTargetAtTime(0.0001, t + rel, 0.03); };
-        const shaper = (k) => { const s = ac.createWaveShaper(), n = 512, c = new Float32Array(n); for (let i = 0; i < n; i++) { const x = i / (n - 1) * 2 - 1; c[i] = Math.tanh(x * (1 + k * 6)) / Math.tanh(1 + k * 6); } s.curve = c; return s; };
-        const mtof = (m) => 440 * Math.pow(2, (m - 69) / 12);
-        const osc = (type, f, t, stop, det) => { const o = ac.createOscillator(); o.type = type; o.frequency.value = f; if (det) o.detune.value = det; o.start(t); if (stop) o.stop(stop); return o; };
-
-        // ---------------- 엔진: 실린더가 터지는 소리 하나하나를 배기관 울림과 함께 쌓아 회전수 5단계의 반복 소리를 미리 만들고, 달릴 때 회전수에 맞춰 섞어 틂
-        const loopCache = {};
-        function engLoops(kind) {
-            if (loopCache[kind]) return loopCache[kind];
-            const P = ENG[kind] || ENG.na4, sr = ac.sampleRate, R = rngOf(kind.length * 131 + P.cyl * 17 + P.red), T = P.tone, L = [];
-            const cA = [], cO = [];
-            for (let c = 0; c < P.cyl; c++) { cA.push(1 - P.rough * 0.3 * R() - (P.burble && c % 2 ? 0.38 : 0)); cO.push((P.burble && c % 2 ? 0.085 : 0) + (kind === "v6" && c % 2 ? 0.022 : 0) + (R() - 0.5) * 0.014 * P.rough); }
-            for (const f of [0.1, 0.3, 0.5, 0.72, 0.96]) {
-                const rpm0 = P.idle + (P.red - P.idle) * f, cyc = Math.max(4, Math.round(0.6 * sr / (sr * 120 / rpm0))), N = Math.round(cyc * sr * 120 / rpm0), cl = N / cyc, rpm = cyc * sr * 120 / N;
-                const buf = ac.createBuffer(1, N, sr), d = buf.getChannelData(0), fire = rpm / 120 * P.cyl, br = (0.45 + f * 0.9) * (kind === "vtec" && f > 0.6 ? 1.7 : 1);
-                // 한 번 터지는 소리: 배기관 울림 여러 개 (낮은 것부터) + 짧은 폭발 잡음
-                const RES = [[95 * T, 26, 1], [205 * T, 38, 0.85], [420 * T, 60, 0.6 * (P.buzz ? 1.5 : 1)], [880 * T, 95, 0.36 * br * (P.buzz ? 1.6 : 1)], [1750 * T, 150, 0.2 * br], [3100, 230, 0.1 * br * (P.diesel ? 2 : 1)]];
-                const PL = Math.min(N, Math.round(sr * 0.11)), pu = new Float32Array(PL), nz = (0.16 + P.rough * 0.34 + (P.diesel ? 0.5 : 0)) * (0.6 + f);
-                let lpn = 0;
-                for (let i = 0; i < PL; i++) { const t = i / sr; let v = 0; for (const [fq, dc, a] of RES) v += a * Math.exp(-t * dc * (1.3 + f * 1.4)) * Math.sin(6.2832 * fq * t + 0.5); lpn += ((R() * 2 - 1) - lpn) * (P.diesel ? 0.5 : 0.28); v += nz * lpn * Math.exp(-t * (P.diesel ? 420 : 260)); pu[i] = v * Math.min(1, i / 6); }
-                for (let k = 0; k < cyc; k++) for (let c = 0; c < P.cyl; c++) { const p0 = Math.round((k + c / P.cyl + cO[c] + (R() - 0.5) * 0.02 * (0.4 + P.rough)) * cl), a = cA[c] * (P.buzz && f < 0.35 && c % 2 ? 0.6 : 1) * (1 + (R() - 0.5) * 0.34 * (0.4 + P.rough)); for (let i = 0; i < PL; i++) d[((p0 + i) % N + N) % N] += pu[i] * a; }
-                let mean = 0, pk = 0; for (let i = 0; i < N; i++) mean += d[i]; mean /= N; for (let i = 0; i < N; i++) { d[i] -= mean; pk = Math.max(pk, Math.abs(d[i])); }
-                const dr = 1.3 + P.rough * 1.2; for (let i = 0; i < N; i++) d[i] = Math.tanh(d[i] / pk * dr) / Math.tanh(dr) * 0.8;
-                L.push({ buf, rpm, fire });
-            }
-            return (loopCache[kind] = L);
-        }
-        function engine(kind, pan) {
-            if (!ctx()) return { kind: "", gear: () => 1, rpm: () => 0, red: 1, update() {}, off() {} };
-            const P = ENG[kind] || ENG.na4, t0 = ac.currentTime, LP = engLoops(kind);
-            const g = G(0), lp = filt("lowpass", 1800, 0.6), pn = ac.createStereoPanner ? ac.createStereoPanner() : null;
-            const srcs = LP.map((l) => { const s = ac.createBufferSource(); s.buffer = l.buf; s.loop = true; const gg = G(0); s.connect(gg); gg.connect(lp); s.start(t0, Math.random() * l.buf.duration); return { s, gg, rpm: l.rpm }; });
-            lp.connect(g); if (pn) { pn.pan.value = pan || 0; g.connect(pn); pn.connect(eng); } else g.connect(eng);
-            // 흡기 소리 (가속 페달을 밟을수록) · 터빈 휘파람 · 변속기 우는 소리
-            const ns = noiseSrc(t0), nf = filt("bandpass", 900, 0.9), ng = G(0); ns.connect(nf); nf.connect(ng); ng.connect(g);
-            let to = null, tg = null, tn = null; if (P.turbo) { to = osc("sine", 2000, t0); tg = G(0); to.connect(tg); tn = filt("bandpass", 5000, 6); ns.connect(tn); const tq = G(0.5); tn.connect(tq); tq.connect(tg); tg.connect(g); }
-            const wo = osc("triangle", 300, t0), wg = G(0), wf = filt("bandpass", 900, 2); wo.connect(wf); wf.connect(wg); wg.connect(g);
-            const S = { gear: 0, rpm: P.idle, boost: 0, thr: 0, shiftT: 0, lim: 0 };
-            const GT = [0.3, 0.47, 0.63, 0.79, 0.92, 1.04];   // 단마다 최고 속도 비율
-            function pop(t, k) {   // 후연소 펑
-                const s = noiseSrc(t, 0.07), f = filt("bandpass", 500 + Math.random() * 700, 0.8), gg = G(0); env(gg, t, 0.002, 0.9 * k, 0.018, 0.0001, 0.05); s.connect(f); f.connect(gg); gg.connect(g);
-                const o = osc("sine", 110, t, t + 0.12); o.frequency.exponentialRampToValueAtTime(45, t + 0.07); const og = G(0); env(og, t, 0.002, 0.6 * k, 0.02, 0.0001, 0.07); o.connect(og); og.connect(g);
-            }
-            function blowoff(t, k) { const s = noiseSrc(t, 0.5), f = filt("bandpass", 3200, 2.2), gg = G(0); env(gg, t, 0.008, 0.3 * k, 0.1, 0.0001, 0.38); s.connect(f); f.connect(gg); gg.connect(g); f.frequency.setValueAtTime(3600, t); f.frequency.exponentialRampToValueAtTime(1100, t + 0.4); }
-            return {
-                kind: P.name, gear: () => S.gear + 1, rpm: () => S.rpm, red: P.red,
-                update(v, vmax, thr, vol, dt) {
-                    if (!ac) return; const t = ac.currentTime; out.gain.value = muted() ? 0 : 1;
-                    const top = (i) => vmax * GT[i];
-                    if (S.gear < 5 && v > top(S.gear) * 0.97) { S.gear++; S.shiftT = 0.14; if (thr > 0.5 && P.turbo && S.boost > 0.5) blowoff(t, 0.5); }
-                    else if (S.gear > 0 && v < top(S.gear - 1) * 0.7) S.gear--;
-                    const lo = S.gear ? top(S.gear - 1) * 0.6 : 0, frac = clamp((v - lo) / (top(S.gear) - lo), 0, 1);
-                    let target = P.idle + frac * (P.red - P.idle) * (S.gear === 0 && v < 3 ? 0.5 + thr * 0.5 : 1); if (v < 2) target = P.idle + thr * (P.red - P.idle) * 0.45;
-                    S.rpm += (target - S.rpm) * Math.min(1, dt * (S.shiftT > 0 ? 16 : 9)); S.shiftT -= dt;
-                    if (S.thr > 0.5 && thr < 0.5) { if (P.turbo && S.boost > 0.45) blowoff(t, S.boost); if (P.pops && S.rpm > P.red * 0.5) { const n = 1 + Math.floor(Math.random() * 4 * P.pops); for (let i = 0; i < n; i++) pop(t + 0.06 + Math.random() * 0.4, 0.4 + Math.random() * 0.6); } }
-                    S.thr = thr;
-                    S.boost += ((P.turbo ? thr * clamp((S.rpm / P.red - 0.35) * 2, 0, 1) : 0) - S.boost) * Math.min(1, dt * (thr ? 1.6 : 6));
-                    const lim = thr > 0.5 && S.rpm > P.red * 0.985; S.lim += dt * 24;
-                    // 회전수에 가까운 두 반복 소리를 섞고, 빠르기를 맞춤
-                    let a = 0; while (a < srcs.length - 2 && S.rpm > srcs[a + 1].rpm) a++; const x = clamp((S.rpm - srcs[a].rpm) / (srcs[a + 1].rpm - srcs[a].rpm), 0, 1);
-                    srcs.forEach((q, i) => { q.s.playbackRate.setTargetAtTime(clamp(S.rpm / q.rpm, 0.4, 2.5), t, 0.025); q.gg.gain.setTargetAtTime(i === a ? Math.cos(x * 1.5708) : i === a + 1 ? Math.sin(x * 1.5708) : 0, t, 0.03); });
-                    const rr = S.rpm / P.red, ld = S.shiftT > 0 ? 0 : thr;
-                    lp.frequency.setTargetAtTime(700 + ld * 4200 + rr * 3800, t, 0.06);
-                    nf.frequency.setTargetAtTime(P.diesel ? 2200 : 500 + rr * 1400, t, 0.05); ng.gain.setTargetAtTime((P.diesel ? 0.1 : 0.05) * (0.15 + ld) * (0.3 + rr) * vol, t, 0.05);
-                    if (to) { to.frequency.setTargetAtTime(2400 + S.boost * 5200, t, 0.1); tn.frequency.setTargetAtTime(3500 + S.boost * 5000, t, 0.1); tg.gain.setTargetAtTime(S.boost * S.boost * 0.045 * P.turbo * vol, t, 0.06); }
-                    wo.frequency.setTargetAtTime(180 + v * 26, t, 0.05); wf.frequency.setTargetAtTime(400 + v * 40, t, 0.05); wg.gain.setTargetAtTime(Math.min(1, v / 30) * (0.012 + ld * 0.018) * vol, t, 0.08);
-                    const lv = (0.26 + ld * 0.5 + rr * 0.24) * (S.shiftT > 0 ? 0.45 : 1) * (lim && Math.sin(S.lim * Math.PI) < 0 ? 0.25 : 1) * vol;
-                    g.gain.setTargetAtTime(lv, t, 0.025);
-                },
-                off() { try { g.gain.setTargetAtTime(0, ac.currentTime, 0.05); const end = ac.currentTime + 0.3; srcs.forEach((q) => q.s.stop(end)); [ns, to, wo].forEach((o) => o && o.stop(end)); } catch { /* 무시 */ } },
-            };
-        }
-
-        // ---------------- 계속 나는 소리 (바람 · 노면 · 타이어 끽 · 벽 긁힘 · 흙길)
-        let loops = null;
-        function loopsOn() {
-            if (!ctx() || loops) return; const t = ac.currentTime;
-            const mk = (type, f, q) => { const s = noiseSrc(t), b = filt(type, f, q), g = G(0); s.connect(b); b.connect(g); g.connect(fxg); return { s, b, g }; };
-            const sq = { g: G(0), o: [osc("sawtooth", 900, t), osc("sawtooth", 1340, t)], b: filt("bandpass", 1100, 5) }; sq.o.forEach((o, i) => { const og = G(i ? 0.35 : 0.6); o.connect(og); og.connect(sq.b); }); const sn = noiseSrc(t), snf = filt("bandpass", 2200, 3), sng = G(0.5); sn.connect(snf); snf.connect(sng); sng.connect(sq.b); sq.b.connect(sq.g); sq.g.connect(fxg); sq.s = sn;
-            const sc = { g: G(0), s: noiseSrc(t) }; for (const [f, q, a] of [[180, 1, 1.2], [950, 5, 0.6], [2300, 7, 0.5], [4200, 6, 0.3]]) { const b = filt("bandpass", f, q), bg = G(a); sc.s.connect(b); b.connect(bg); bg.connect(sc.g); } sc.g.connect(fxg);
-            loops = { wind: mk("bandpass", 600, 0.4), roll: mk("lowpass", 150, 0.8), gravel: mk("lowpass", 300, 1), squeal: sq, scrape: sc, ph: 0 };
-        }
-        function loopsSet(v, slip, scrape, off, gravelSurf) {
-            if (!loops) return; const t = ac.currentTime; out.gain.value = muted() ? 0 : 1;
-            loops.wind.g.gain.setTargetAtTime(Math.pow(v / 40, 2) * 0.16, t, 0.1); loops.wind.b.frequency.setTargetAtTime(350 + v * 14, t, 0.1);
-            loops.roll.g.gain.setTargetAtTime(gravelSurf ? 0 : Math.min(1, v / 30) * 0.3, t, 0.1);
-            const sl = gravelSurf ? 0 : clamp((slip - 0.08) * 3, 0, 1) * Math.min(1, v / 14); loops.ph += 0.016;
-            const f0 = 780 + sl * 260 + Math.sin(loops.ph * 9) * 30 + Math.sin(loops.ph * 2.3) * 40; loops.squeal.o[0].frequency.setTargetAtTime(f0, t, 0.03); loops.squeal.o[1].frequency.setTargetAtTime(f0 * 1.497, t, 0.03); loops.squeal.b.frequency.setTargetAtTime(f0 * 1.25, t, 0.03);
-            loops.squeal.g.gain.setTargetAtTime(sl * 0.16, t, 0.05);
-            loops.scrape.g.gain.setTargetAtTime(scrape ? Math.min(1, v / 15) * 0.4 : 0, t, 0.03);
-            loops.gravel.g.gain.setTargetAtTime((off || gravelSurf ? 1 : 0) * Math.min(1, v / 12) * (off ? 0.55 : 0.22) + (gravelSurf ? clamp((slip - 0.1) * 2, 0, 1) * 0.35 : 0), t, 0.08);
-        }
-        function loopsOff() { if (loops) { const t = ac.currentTime, e = t + 0.12; for (const k of ["wind", "roll", "gravel", "squeal", "scrape"]) { const l = loops[k]; l.g.gain.setTargetAtTime(0, t, 0.03); l.s.stop(e); if (l.o) l.o.forEach((o) => o.stop(e)); } loops = null; } }
-
-        // ---------------- 한 번 나는 소리
-        const fx = {
-            hit(k) { if (!ctx()) return; const t = ac.currentTime;   // 쿵(낮은 울림) + 찌그러지는 금속 + 부서지는 잡음
-                const o = osc("sine", 120, t, t + 0.4); o.frequency.exponentialRampToValueAtTime(38, t + 0.22); const og = G(0); env(og, t, 0.003, 0.9 * k, 0.09, 0.0001, 0.3); o.connect(og); og.connect(fxg);
-                const s = noiseSrc(t, 0.35), f = filt("lowpass", 2600), g = G(0); env(g, t, 0.002, 0.7 * k, 0.05, 0.0001, 0.28); f.frequency.exponentialRampToValueAtTime(500, t + 0.3); s.connect(f); f.connect(g); g.connect(fxg);
-                for (const fq of [523, 811, 1307, 2113]) { const m = osc("triangle", fq * (0.95 + Math.random() * 0.1), t, t + 0.3), mg = G(0); env(mg, t, 0.002, 0.09 * k, 0.04, 0.0001, 0.2); m.connect(mg); mg.connect(fxg); } },
-            beep(go) { if (!ctx()) return; const t = ac.currentTime, d = go ? 0.7 : 0.18, f = go ? 1320 : 660; for (const [ty, mul, v] of [["sine", 1, 0.3], ["triangle", 2, 0.08]]) { const o = osc(ty, f * mul, t, t + d + 0.2), g = G(0); env(g, t, 0.004, v, 0.25, v * 0.7, d); o.connect(g); g.connect(fxg); } },
-            jingle(rank) { if (!ctx()) return; const t = ac.currentTime, seq = rank === 1 ? [[72, 0], [76, 0.12], [79, 0.24], [84, 0.36], [79, 0.6], [84, 0.72]] : rank <= 3 ? [[72, 0], [76, 0.15], [79, 0.3], [76, 0.5]] : [[67, 0], [64, 0.22], [60, 0.44], [55, 0.7]];
-                const bus = filt("lowpass", 4200), bg = G(1), rs = G(0.5); bus.connect(bg); bg.connect(fxg); bus.connect(rs); rs.connect(rev);
-                for (const [m, at] of seq) for (const det of [-9, 0, 9]) { const o = osc("sawtooth", mtof(m), t + at, t + at + 1.5, det), g = G(0); env(g, t + at, 0.01, 0.07, 0.15, 0.04, at + (rank === 1 && at > 0.5 ? 0.9 : 0.2)); o.connect(g); g.connect(bus); } },
-            shift() { if (!ctx()) return; const t = ac.currentTime, s = noiseSrc(t, 0.06), f = filt("bandpass", 2400, 2), g = G(0); env(g, t, 0.001, 0.16, 0.012, 0.0001, 0.04); s.connect(f); f.connect(g); g.connect(fxg);
-                const o = osc("sine", 160, t, t + 0.1); o.frequency.exponentialRampToValueAtTime(70, t + 0.06); const og = G(0); env(og, t, 0.002, 0.25, 0.02, 0.0001, 0.06); o.connect(og); og.connect(fxg); },
-        };
-
-        // ---------------- 유로비트풍 배경음악 (16분 음표 단위로 미리 예약)
-        let M = null;
-        const SC = [0, 2, 3, 5, 7, 8, 10], deg = (d) => SC[((d % 7) + 7) % 7] + 12 * Math.floor(d / 7), tok = (c) => (c === "." || c === undefined ? null : c === "-" ? -1 : parseInt(c, 36));
-        function buses(S) {   // 악기 묶음: 킥에 맞춰 출렁이는 묶음(pump) · 메아리 · 울림
-            const spb = 60 / S.bpm / 4, B = { master: G(1), pump: G(1), drum: G(1) }; B.master.connect(mus); B.pump.connect(B.master); B.drum.connect(B.master);
-            B.lead = filt("lowpass", 7500, 0.7); B.lead.connect(B.pump); B.vox = G(1); B.vox.connect(B.pump); B.voxIn = G(1); for (const [f, q, a] of [[760, 3, 1], [1250, 4, 0.7], [2700, 5, 0.25]]) { const b = filt("bandpass", f, q), bg = G(a); B.voxIn.connect(b); b.connect(bg); bg.connect(B.vox); } { const dry = filt("lowpass", 1800), dgn = G(0.3); B.voxIn.connect(dry); dry.connect(dgn); dgn.connect(B.vox); } B.bass = G(1); B.bass.connect(B.pump); B.pad = filt("lowpass", 2200, 0.5); B.pad.connect(B.pump);
-            const dl = ac.createDelay(1); dl.delayTime.value = spb * 3; const fb = G(0.3), dg = G(0.22); dl.connect(fb); fb.connect(dl); dl.connect(dg); dg.connect(B.master); const ls = G(1); B.lead.connect(ls); ls.connect(dl); B.vox.connect(dl);
-            B.rs = G(1); B.rs.connect(rev); const l2 = G(0.12), v2 = G(0.3); B.lead.connect(l2); l2.connect(B.rs); B.vox.connect(v2); v2.connect(B.rs);
-            B.lfo = osc("sine", 5.6, ac.currentTime); B.vib = G(9); B.lfo.connect(B.vib);
-            return B;
-        }
-        function song(i) {
-            const S = SONGS[i % SONGS.length], base = 45 + S.key + (S.key > 6 ? -12 : 0);   // 으뜸음 (낮은 라 근처)
-            return { S, base, spb: 60 / S.bpm / 4, riff: HOOK.riff[S.riff], ch: HOOK.ch[S.ch], vs: HOOK.vs[S.vs] };
-        }
-        const N = {
-            saw(bus, m, t, dur, vol, dets, type) { const g = G(0); env(g, t, 0.004, vol, dur * 0.6, vol * 0.7, dur); g.connect(bus); for (const d of dets) osc(type || "sawtooth", mtof(m), t, t + dur + 0.2, d).connect(g); },
-            vox(B, m, t, dur, vol) {   // 노래 자리의 리드: 톱니파 + 한 옥타브 아래 네모파를 모음 같은 두 울림통에 통과 · 떨림
-                const g = G(0); env(g, t, 0.02, vol, dur * 0.7, vol * 0.75, dur); const o1 = osc("sawtooth", mtof(m), t, t + dur + 0.25), o2 = osc("square", mtof(m - 12), t, t + dur + 0.25, 4), o2g = G(0.3); B.vib.connect(o1.detune); B.vib.connect(o2.detune);
-                o1.connect(g); o2.connect(o2g); o2g.connect(g); g.connect(B.voxIn); },
-            bass(B, m, t, dur) { const g = G(0), f = filt("lowpass", 1700, 3); env(g, t, 0.003, 0.3, dur * 0.5, 0.18, dur); f.frequency.setValueAtTime(2400, t); f.frequency.exponentialRampToValueAtTime(240, t + dur); osc("sawtooth", mtof(m), t, t + dur + 0.1).connect(f); const sq = osc("square", mtof(m), t, t + dur + 0.1, -6), sg = G(0.5); sq.connect(sg); sg.connect(f); f.connect(g); g.connect(B.bass); },
-            kick(B, t) { const o = osc("sine", 170, t, t + 0.3); o.frequency.exponentialRampToValueAtTime(44, t + 0.11); const g = G(0); env(g, t, 0.001, 0.82, 0.07, 0.0001, 0.18); o.connect(g); g.connect(B.drum); const s = noiseSrc(t, 0.02), f = filt("highpass", 2500), cg = G(0); env(cg, t, 0.001, 0.35, 0.004, 0.0001, 0.012); s.connect(f); f.connect(cg); cg.connect(B.drum); },
-            snare(B, t, v) { const s = noiseSrc(t, 0.25), f = filt("bandpass", 1900, 0.7), g = G(0); env(g, t, 0.001, 0.9 * v, 0.045, 0.0001, 0.17); s.connect(f); f.connect(g); g.connect(B.drum); const r = G(0.5); g.connect(r); r.connect(B.rs); const o = osc("triangle", 200, t, t + 0.14); o.frequency.exponentialRampToValueAtTime(150, t + 0.08); const og = G(0); env(og, t, 0.001, 0.4 * v, 0.03, 0.0001, 0.08); o.connect(og); og.connect(B.drum); },
-            hat(B, t, v, open) { const s = noiseSrc(t, 0.2), f = filt("highpass", 8200, 0.6), g = G(0); env(g, t, 0.001, (open ? 0.42 : 0.24) * v, open ? 0.05 : 0.012, 0.0001, open ? 0.12 : 0.03); s.connect(f); f.connect(g); g.connect(B.drum); },
-            tom(B, t, m, v) { const o = osc("sine", mtof(m) * 1.6, t, t + 0.25); o.frequency.exponentialRampToValueAtTime(mtof(m), t + 0.1); const g = G(0); env(g, t, 0.002, 0.6 * v, 0.06, 0.0001, 0.16); o.connect(g); g.connect(B.drum); },
-            crash(B, t) { const s = noiseSrc(t, 1.6), f = filt("highpass", 5200, 0.4), g = G(0); env(g, t, 0.002, 0.3, 0.4, 0.0001, 1.2); s.connect(f); f.connect(g); g.connect(B.drum); const r = G(0.4); g.connect(r); r.connect(B.rs); },
-            riser(B, t, dur) { const s = noiseSrc(t, dur), f = filt("bandpass", 500, 2.5), g = G(0); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.3, t + dur); g.gain.setTargetAtTime(0.0001, t + dur, 0.02); f.frequency.setValueAtTime(400, t); f.frequency.exponentialRampToValueAtTime(7000, t + dur); s.connect(f); f.connect(g); g.connect(B.drum); },
-        };
-        // 구성: 앞머리 리프 8마디 → [1절 8 → 다리 4 → 후렴 8 → 리프 8] 되풀이
-        function sectionOf(bar) { if (bar < 8) return ["intro", bar]; const b = (bar - 8) % 28; return b < 8 ? ["verse", b] : b < 12 ? ["bridge", b - 8] : b < 20 ? ["chorus", b - 12] : ["riff", b - 20]; }
-        function step(Q, B, n, t) {
-            const bar = Math.floor(n / 16), s = n % 16, [sec, sb] = sectionOf(bar), sp = Q.spb, S = Q.S;
-            const prog = sec === "chorus" || sec === "riff" || sec === "intro" ? S.pc : sec === "bridge" ? [5, 6, 4, 4] : S.pv, cr = prog[sb % 4], root = Q.base + deg(cr), ch = [cr, cr + 2, cr + 4].map((d) => Q.base + deg(d));
-            const build = sec === "bridge" && sb === 3, quiet = sec === "intro" && sb < 4;
-            // 북
-            if (s % 4 === 0 && !(build && s >= 8)) { N.kick(B, t); B.pump.gain.setValueAtTime(0.4, t); B.pump.gain.linearRampToValueAtTime(1, t + sp * 3.3); }
-            if ((s === 4 || s === 12) && !quiet && !build) N.snare(B, t, 1);
-            if (build) N.snare(B, t, 0.3 + s * 0.045); else if (sec === "bridge" && sb === 2 && s % 2 === 0) N.snare(B, t, 0.25 + s * 0.02);
-            if (s % 4 === 2) N.hat(B, t, 1, true); else if (!quiet || sb >= 2) N.hat(B, t, s % 2 ? 0.6 : 1, false);
-            if (s === 0 && sb === 0 && sec !== "verse" && !(sec === "intro")) N.crash(B, t);
-            if (s === 0 && sb === 4 && sec === "intro") N.crash(B, t);
-            if (sb % 4 === 3 && s >= 12 && sec !== "bridge" && !quiet) N.tom(B, t, 50 - (s - 12) * 3, 0.8);
-            if (sec === "bridge" && sb === 2 && s === 0) N.riser(B, t, sp * 32);
-            // 구르는 옥타브 베이스
-            if (!(build && s >= 8) && !(quiet && sb < 2)) { if (s % 4 === 0 || s % 4 === 3) N.bass(B, root - 12, t, sp * 0.95); else if (s % 4 === 2) N.bass(B, root, t, sp * 0.95); }
-            // 리프 (굵은 톱니파 여러 겹)
-            if (sec === "intro" || sec === "riff") { const c = tok(Q.riff[(sb % 2) * 16 + s]); if (c != null && c >= 0) { let len = 1; while (len < 4 && tok(Q.riff[(sb % 2) * 16 + s + len]) === -1) len++; N.saw(B.lead, Q.base + 12 + deg(cr + c), t, sp * (len > 1 ? len : 0.9), 0.3, [-19, -8, 0, 8, 19]); N.saw(B.lead, Q.base + 24 + deg(cr + c), t, sp * 0.8, 0.07, [-6, 6], "square"); }
-                if (s === 0 && sb === 0 && sec === "intro") { B.lead.frequency.cancelScheduledValues(t); B.lead.frequency.setValueAtTime(500, t); B.lead.frequency.exponentialRampToValueAtTime(7500, t + sp * 60); }
-                if ([0, 6, 12].includes(s) && !quiet) for (const m of ch) N.saw(B.pad, m + 12, t, sp * 1.6, 0.08, [-7, 7]); }
-            // 1절 · 후렴 선율 (8분 음표 단위)
-            const ml = sec === "verse" ? Q.vs : sec === "chorus" ? Q.ch : sec === "bridge" ? HOOK.br : null;
-            if (ml && s % 2 === 0) { const i0 = (sb % (sec === "bridge" ? 4 : 8)) * 8 + s / 2; let d = tok(ml[i0]); if (d != null && d >= 0) { let len = 1; while (i0 + len < ml.length && tok(ml[i0 + len]) === -1) len++;
-                if (s === 0 && ![0, 2, 4].includes((((d - cr) % 7) + 7) % 7)) d += [1, 3, 5].includes((((d - cr) % 7) + 7) % 7) ? -1 : 1;   // 마디 첫 음은 화음에 맞춤
-                const m = Q.base + 24 + deg(d) + (sec === "chorus" ? 0 : -12) + (sec === "bridge" && false ? 12 : 0), du = sp * 2 * len * 0.94;
-                N.vox(B, m, t, du, sec === "chorus" ? 0.85 : 0.7); if (sec === "chorus") { N.saw(B.lead, m + 12, t, du, 0.07, [-16, -6, 6, 16]); N.saw(B.lead, m + (deg(d + 2) - deg(d)), t, du, 0.04, [-9, 9]); } } }
-            // 반주: 1절은 16분 음표 뜯는 소리, 다리 · 후렴은 길게 깔리는 화음 + 엇박 찍기
-            if (sec === "verse") N.saw(B.lead, ch[[0, 1, 2, 1][s % 4]] + 12 + (s % 8 >= 4 ? 12 : 0), t, sp * 0.7, 0.07, [0], "square");
-            if ((sec === "bridge" || sec === "chorus") && s === 0) for (const m of ch) N.saw(B.pad, m + 12, t, sp * 15.5, 0.07, [-9, 0, 9]);
-            if (sec === "chorus" && [3, 6, 10, 14].includes(s)) for (const m of ch) N.saw(B.lead, m + 24, t, sp * 0.8, 0.045, [-7, 7]);
-            if (sec === "chorus" && s === 0 && sb % 4 === 0) { for (const m of ch) for (const o of [0, 12, 24]) N.saw(B.lead, m + o, t, sp * 2.2, 0.06, [-12, 12]); }   // 쾅 하고 찍는 화음
-        }
-        const music = {
-            idx: 0, name: () => SONGS[music.idx % SONGS.length].name,
-            play(i, all) { if (!ctx()) return; music.stop(); music.idx = ((i % SONGS.length) + SONGS.length) % SONGS.length; const Q = song(music.idx), B = buses(Q.S); M = { Q, B, n: 0, t: ac.currentTime + 0.12 };
-                if (!all) M.timer = setInterval(music.pump, 40); },   // all = 시험용 (밖에서 pump 를 부름)
-            hold(h) { if (!M || !ac) return; if (h) M.held = true; else if (M.held) { M.held = false; M.t = ac.currentTime + 0.12; } },   // 창이 숨겨지면 예약을 멈추고, 돌아오면 지금 시각부터 다시 예약
-            pump() { if (!M || M.held) return; out.gain.value = muted() ? 0 : 1; if (M.t < ac.currentTime - 0.05) M.t = ac.currentTime + 0.05;   // 예약이 밀렸으면(타이머가 늦게 돎) 지난 음은 건너뜀 — 몰려 나오지 않게
-                while (M.t < ac.currentTime + 0.25) { step(M.Q, M.B, M.n, M.t); M.n++; M.t += M.Q.spb; } },
-            stop() { if (M) { clearInterval(M.timer); try { M.B.master.gain.setTargetAtTime(0, ac.currentTime, 0.02); const b = M.B; setTimeout(() => { try { b.master.disconnect(); b.lfo.stop(); } catch { /* 무시 */ } }, 300); } catch { /* 무시 */ } M = null; } },
-            on: () => !!M,
-        };
-        return { engine, loopsOn, loopsSet, loopsOff, fx, music, close() { music.stop(); loopsOff(); if (ac) { try { ac.close(); } catch { /* 무시 */ } ac = null; } } };
+        let A = null, V = [1, 1]; const real = () => A || (window.R3D_SOUND ? ((A = window.R3D_SOUND(ENG)), A.setVol(V[0], V[1]), A) : null), no = { kind: "", gear: () => 1, rpm: () => 0, red: 1, update() {}, off() {} };
+        const sub = (k) => new Proxy({}, { get: (_, f) => (...a) => { const R = real(); return R && R[k][f] ? R[k][f](...a) : f === "name" ? "" : undefined; } });
+        return { engine: (...a) => (real() ? A.engine(...a) : no), loopsOn: (e) => real() && A.loopsOn(e), loopsSet: (...a) => A && A.loopsSet(...a), loopsOff: () => A && A.loopsOff(), fx: sub("fx"), music: sub("music"), setVol(m, f) { V = [m, f]; if (A) A.setVol(m, f); }, close() { if (A) A.close(); A = null; } };
     }
 
     // ------------------------------------------------------------ 게임
@@ -967,8 +760,8 @@
         const radioWant = () => alive && st.snd === "radio";
         const limit = (pr, ms) => new Promise((ok, bad) => { const tm = setTimeout(() => bad(new Error("시간 초과")), ms); Promise.resolve(pr).then((v) => { clearTimeout(tm); ok(v); }, (e) => { clearTimeout(tm); bad(e); }); });
         function radioFail(msg) {   // 라디오가 안 될 때: 안내하고 게임 음악으로 돌아감
-            radioOff(); st.snd = "music"; save(sndKey(), st.snd); st.radioErr = 4; st.radioMsg = cityNow() ? msg.replace("게임 음악", "소리 끔") : msg;
-            if (st.snd === "music" && st.mode === "race" && race && race.phase !== "done") { AUD.music.play(st.songI); race.songT = 4; }
+            radioOff(); st.snd = "music"; st.radioErr = 4; st.radioMsg = msg;
+            if (st.snd === "music" && st.mode === "race" && race && race.phase !== "done") playSong();
         }
         function radioBad(el) {   // 듣는 중에 끊김: 다음 방송을 두 번까지 해 보고, 그래도 안 되면 게임 음악으로
             if (RADIO.el !== el || !radioWant()) return;
@@ -1008,14 +801,17 @@
         }
         const stopEl = (a) => { try { a.pause(); a.removeAttribute("src"); a.load(); } catch { /* 무시 */ } };
         function radioOff() { if (RADIO.el) { const a = RADIO.el; RADIO.el = null; stopEl(a); } }
-        const bgmStart = () => { if (st.snd === "music") { AUD.music.play(st.songI); st.songI = (st.songI + 1) % SONGS.length; save("songI", st.songI); if (race) race.songT = 4; } else if (st.snd === "radio") radioOn(false); };
+        const playSong = () => { const m = race ? race.map : curMap(); AUD.music.play(st.songI, m.city ? "wave" : m.mode === "rally" ? "rock" : "euro"); st.songI = (st.songI + 1) % 840; save("songI", st.songI); if (race) { race.songT = 4; race.finS = false; } };   // 고갯길 = 유로비트 · 랠리 = 기타 록 · 밤 드라이브 = 신스웨이브
+        const menuBgm = () => { if (st.mode === "menu" && st.sndM === "music" && st.snd !== "off" && !AUD.music.on()) AUD.music.play(0, "menu"); };   // 메뉴 음악 (키를 처음 누른 뒤부터)
+        const setVol = () => AUD.setVol(st.vm / 10, st.vs / 10);
+        const bgmStart = () => { AUD.music.stop(); if (st.snd === "music") playSong(); else if (st.snd === "radio") radioOn(false); };
         const bgmStop = () => { AUD.music.stop(); RADIO.gen++; RADIO.again = false; radioOff(); };   // gen: 기다리던 라디오 시도를 무효로 함
-        const st = { keyHelp: load("keyHelp", true) !== false, sndM: ((v) => (v === "music" || v === "off" ? v : v === "radio" ? "music" : null))(load("snd", "")) || (load("music", true) ? "music" : "off"), sndC: load("sndC", "radio") === "off" ? "off" : "radio", radioErr: 0, songI: clamp(load("songI", 0) | 0, 0, SONGS.length - 1), q: clamp(load("q2", window.matchMedia && matchMedia("(pointer: coarse)").matches ? 1 : 2) | 0, 0, 3), qSet: load("q2", null) != null, diff: clamp(load("diff", 1) | 0, 0, 2), wx: clamp(load("wx", 0) | 0, 0, WX.length - 1), paint: clamp(load("paint", 0) | 0, 0, PAINT.length - 1), gsel: clamp(load("gsel", 0) | 0, 0, 3), rn: !!load("rn", false), gfx: 1, mode: "load", gm: MODES.includes(load("gm", "kr")) ? load("gm", "kr") : "kr", pk: { lv: 0, i: 0 }, up: !!load("up", false), cwx: clamp(load("cwx", 0) | 0, 0, 3), mapI: (() => { const o = load("mapI", {}), r = {}; for (const g of Object.keys(MAPS)) { const v = o && typeof o === "object" ? o[g] : 0, n = MAPS[g].length; r[g] = typeof v === "number" && isFinite(v) ? ((Math.floor(v) % n) + n) % n : 0; } return r; })(), carId: Object.assign({ jp: "j_hayate", kr: "k_hanul", gjp: "j_hayate", gkr: "k_hanul", rally: "j_fujin", grally: "j_fujin", city: "j_tsuba", gcity: "j_tsuba" }, load("carId", {})), car: load("car", 0), view: clamp(load("view", 0) | 0, 0, 2), music: load("music", true), msg: "그래픽 불러오는 중...", err: "" };
-        const cityNow = () => !!((st.mode === "race" && race ? race.map : curMap()) || {}).city;   // 밤 드라이브: 라디오만 · 고갯길·랠리: 게임 음악만
-        Object.defineProperty(st, "snd", { get: () => (cityNow() ? st.sndC : st.sndM), set: (v) => { if (cityNow()) st.sndC = v === "radio" ? "radio" : "off"; else st.sndM = v === "music" ? "music" : "off"; } });
+        const st = { keyHelp: load("keyHelp", true) !== false, sndM: ((v) => (v === "music" || v === "off" ? v : v === "radio" ? "music" : null))(load("snd", "")) || (load("music", true) ? "music" : "off"), sndC: /^(off|music)$/.test(load("sndC", "radio")) ? load("sndC", "radio") : "radio", vm: clamp(load("vm", 10) | 0, 0, 10), vs: clamp(load("vs", 10) | 0, 0, 10), volT: 0, radioErr: 0, songI: clamp(load("songI", 0) | 0, 0, 839), q: clamp(load("q2", window.matchMedia && matchMedia("(pointer: coarse)").matches ? 1 : 2) | 0, 0, 3), qSet: load("q2", null) != null, diff: clamp(load("diff", 1) | 0, 0, 2), wx: clamp(load("wx", 0) | 0, 0, WX.length - 1), paint: clamp(load("paint", 0) | 0, 0, PAINT.length - 1), gsel: clamp(load("gsel", 0) | 0, 0, 3), rn: !!load("rn", false), gfx: 1, mode: "load", gm: MODES.includes(load("gm", "kr")) ? load("gm", "kr") : "kr", pk: { lv: 0, i: 0 }, up: !!load("up", false), cwx: clamp(load("cwx", 0) | 0, 0, 3), mapI: (() => { const o = load("mapI", {}), r = {}; for (const g of Object.keys(MAPS)) { const v = o && typeof o === "object" ? o[g] : 0, n = MAPS[g].length; r[g] = typeof v === "number" && isFinite(v) ? ((Math.floor(v) % n) + n) % n : 0; } return r; })(), carId: Object.assign({ jp: "j_hayate", kr: "k_hanul", gjp: "j_hayate", gkr: "k_hanul", rally: "j_fujin", grally: "j_fujin", city: "j_tsuba", gcity: "j_tsuba" }, load("carId", {})), car: load("car", 0), view: clamp(load("view", 0) | 0, 0, 2), music: load("music", true), msg: "그래픽 불러오는 중...", err: "" };
+        const cityNow = () => !!((st.mode === "race" && race ? race.map : curMap()) || {}).city;   // 밤 드라이브: 라디오 · 게임 음악 · 고갯길·랠리: 게임 음악만
+        Object.defineProperty(st, "snd", { get: () => (cityNow() ? st.sndC : st.sndM), set: (v) => { if (cityNow()) st.sndC = v === "radio" || v === "music" ? v : "off"; else st.sndM = v === "music" ? "music" : "off"; } });
         const sndKey = () => (cityNow() ? "sndC" : "snd");
         const keys = {}; let raf = 0, alive = true, last = 0, dead = false, glLost = false;   // dead: loop 가 오류로 멈춤 · glLost: WebGL 연결 끊김
-        const AUD = makeAudio();
+        const AUD = makeAudio(); setVol();
         let T, GX, renderer, scene, cam, carProto = {}, world = null, race = null, menu = null;
         api.status("3D 레이서");
 
@@ -1121,13 +917,14 @@
         }
 
         // ---------------------------------------------------- 메뉴 (차 고르기 화면 — 차가 천천히 돎)
+        const regK = (m) => (m.region || m.mode) + (m.mode === "touge" && !m.city ? "_s" : "");   // 기록 이름: 고갯길은 경사를 넣은 v76 부터 새로 시작 (_s) — 옛 기록은 지우지 않고 쓰지 않음
         const curMap = () => { const m = MAPS[st.gm][st.mapI[st.gm]]; return st.up && m.road && !m.city ? m._r || (m._r = { ...m, rev: true }) : m; };
         const clearOv = () => { api.clearOver(); rkHide(); };
-        const ghostKey = (m) => "ghostrec." + (m.region || m.mode) + "." + m.idx + (m.rev ? "r" : "");
+        const ghostKey = (m) => "ghostrec." + regK(m) + "." + m.idx + (m.rev ? "r" : "");
         // 온라인 코스 순위 (Firebase Cloud Firestore · 인터넷이 될 때만 · 순위 창을 열거나 기록을 올릴 때만 바깥에 나감)
         //   자료: /rk/{코스}/s/{자동 id} = { n: 닉네임, t: 기록(1/1000초), c: 차 id } · 콘솔 보안 규칙이 추가만 허용
         const RK = { base: "https://firestore.googleapis.com/v1/projects/racer3d-41fe2/databases/(default)/documents", cache: {}, el: null, map: null, sendT: 0, sent: false };
-        const rkKey = (m) => (m.region || m.mode) + m.idx + (m.rev ? "r" : "");
+        const rkKey = (m) => (m.region || m.mode) + (m.idx + (m.mode === "touge" && !m.city ? 40 : 0)) + (m.rev ? "r" : "");
         const rkFetch = (url, body) => { const ac = new AbortController(), tm = setTimeout(() => ac.abort(), 6000); return fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal: ac.signal }).then((r) => { clearTimeout(tm); if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); }).catch((er) => { clearTimeout(tm); throw er; }); };
         async function rkLoad(m, force) {   // 상위 10개 (60초 동안 기억)
             const k = rkKey(m), c = RK.cache[k]; if (!force && c && Date.now() - c.at < 60000) return c.list;
@@ -1743,7 +1540,7 @@
         function simGhost(C, lvl, gr, key) {
             const ck = key + "." + lvl + "." + gr; if (simCache[ck]) return simCache[ck];
             const m = MEDAL[lvl], d = [], dt = 0.05, mv = m.v * (C.map.city ? 1.5 : 1), vd = C.map.city ? mv * 1.33 : 40; let s = START_S - 2, v = 0, t = 0, n = 0;
-            while (s < C.L - 12 && t < 1800) { if (n++ % 4 === 0) d.push(Math.round(s * 10) / 10, 0, 0); let kmax = 0; for (let a = 0; a <= 60; a += 6) kmax = Math.max(kmax, Math.abs(at(C, s + a).k)); const vt = Math.min(mv, kmax > 1e-4 ? Math.sqrt(m.k * gr / kmax) : 99); v += clamp(vt - v, -14 * dt, 7.5 * dt * (1 - v / vd)); s += v * dt; t += dt; }
+            while (s < C.L - 12 && t < 1800) { if (n++ % 4 === 0) d.push(Math.round(s * 10) / 10, 0, 0); let kmax = 0; for (let a = 0; a <= 60; a += 6) kmax = Math.max(kmax, Math.abs(at(C, s + a).k)); const sg = C.slope ? clamp((at(C, s + 5).y - at(C, s - 5).y) / 10, -0.2, 0.2) : 0, vt = Math.min(mv * (1 - sg * 1.2), kmax > 1e-4 ? Math.sqrt(m.k * gr / kmax) : 99); v += clamp(vt - v, -14 * dt, Math.max(0.5 * dt, 7.5 * dt * (1 - v / vd) - 9.8 * sg * dt)); s += v * dt; t += dt; }
             d.push(Math.round(s * 10) / 10, 0, 0); return (simCache[ck] = { t, dt: 0.2, d, medal: lvl });
         }
 
@@ -1803,7 +1600,7 @@
                 const nd = netEnd(F.cur); me.s -= F.sB; for (const c of R.ai) if (c.s > -100) c.s -= F.sB;
                 F.cur = F.nxt; F.t0 = F.T; F.off = 0; F.lock = false; F.msgT = 3;
                 if (nd === F.job.node) { F.done++; F.jobT = 5; const J = F.job, late = J.left < 0, base = 3000 + J.km * 1000, pay = Math.round((base * (late ? 0.5 : 1) + (late ? 0 : J.left * 50)) * J.hp / 100 / 100) * 100 + J.tip, V = DLV();
-                    F.last = J.item; F.pay = pay; F.why = `${late ? "늦음 · 요금 절반" : `${Math.round(J.left)}초 남김`} · 화물 ${J.hp}%${J.tip ? " · 팁 " + won(J.tip) : ""}`; F.sum = (F.sum || 0) + pay; const r0 = dlvRank(V.w); V.n++; V.w += pay; V.b = Math.max(V.b, F.done); save("dlv", V); F.up = dlvRank(V.w) !== r0 ? dlvRank(V.w) : ""; AUD.fx.beep(true); freeJob(F, netEnd(F.cur)); }   // 목적지 교차점을 지남 → 배달 끝, 다음 배달
+                    F.last = J.item; F.pay = pay; F.why = `${late ? "늦음 · 요금 절반" : `${Math.round(J.left)}초 남김`} · 화물 ${J.hp}%${J.tip ? " · 팁 " + won(J.tip) : ""}`; F.sum = (F.sum || 0) + pay; const r0 = dlvRank(V.w); V.n++; V.w += pay; V.b = Math.max(V.b, F.done); save("dlv", V); F.up = dlvRank(V.w) !== r0 ? dlvRank(V.w) : ""; AUD.fx.coin(); freeJob(F, netEnd(F.cur)); }   // 목적지 교차점을 지남 → 배달 끝, 다음 배달
                 F.nxt = freePick(F); R.C = netChain(F);
             }
         }
@@ -1873,10 +1670,10 @@
             let ghost = null;
             if (map.ghost) { const gd = st.gsel ? { ...simGhost(C, st.gsel, gr, ghostKey(map)), car: curCar().id } : load(ghostKey(map), null); if (ghostOk(gd) && MYCARS.some((c) => c.id === gd.car)) { const m = cloneCar(gd.car); m.traverse((o) => { if (o.material) { o.material = o.material.clone(); o.material.transparent = true; o.material.opacity = 0.35; o.material.depthWrite = false; if (gd.medal && o.material.color) o.material.color.setHex(MEDAL[gd.medal].c); } }); scene.add(m); ghost = { gd, mesh: m, s: 0, lat: 0, yaw: 0, v: 0, me: false }; } }
             race = { C, map, me, ai, all: [me, ...ai], t: -3.5, phase: "count", hitCd: 0, finT: 0, rank: 0, beep: 4, camP: null, battle, shake: 0, skidT: 0, grip: gr, ghost, rec: [], recT: 0, free: map.free ? FREE0 : null };
-            if (!map.free && !map.city) { const bk = "best." + (map.ghost ? "ghost." : "") + (map.region || map.mode) + "." + map.idx + (map.rev ? "r" : ""), sp = load("split." + bk, null); race.cp = { s: cpS(C), i: 0, t: [], best: Array.isArray(sp) && sp.length === 3 && sp.every((v) => typeof v === "number" && v > 0) ? sp : null, bk, msgT: 0 }; }
+            if (!map.free && !map.city) { const bk = "best." + (map.ghost ? "ghost." : "") + regK(map) + "." + map.idx + (map.rev ? "r" : ""), sp = load("split." + bk, null); race.cp = { s: cpS(C), i: 0, t: [], best: Array.isArray(sp) && sp.length === 3 && sp.every((v) => typeof v === "number" && v > 0) ? sp : null, bk, msgT: 0 }; }
             st.mode = "race"; applyPix(); clearOv();
             if (window.Chip) Chip.stop();
-            race.eng = AUD.engine(CAR_ENG[curCar().id] || "na4", 0); race.reng = AUD.engine(battle ? CAR_ENG[ai[0].carId] || "na4" : "na4", 0); AUD.loopsOn();
+            race.eng = AUD.engine(CAR_ENG[curCar().id] || "na4", 0); race.reng = AUD.engine(battle ? CAR_ENG[ai[0].carId] || "na4" : "na4", true); { const Q = world.M; AUD.loopsOn({ rain: Q.rain, wet: Q.wet, snow: Q.snow, night: Q.night, day: !Q.night, wall: map.mode === "touge" && !map.city, crowd: map.mode === "rally" && !map.ghost, city: Q.urban }); }
             bgmStart();
         }
         // ---------------------------------------------------- 매 프레임
@@ -1930,25 +1727,25 @@
         const DLV_R = [[0, "새내기"], [50000, "동네 배달원"], [200000, "단골 기사"], [600000, "베테랑"], [1500000, "서울의 전설"]], dlvRank = (w) => DLV_R.filter((a) => w >= a[0]).pop()[1], won = (n) => Math.round(n).toLocaleString("ko-KR") + "원";
         const DLV = () => { const d = load("dlv", null); return d && typeof d === "object" && isFinite(d.n) && isFinite(d.w) ? { n: d.n, w: d.w, b: d.b || 0 } : { n: 0, w: 0, b: 0 }; };
         const RP = [25, 18, 15, 12, 10, 8, 6, 4, 2, 1], cupOf = (i) => { const c = Math.floor(i / 4), v = [0, 1, 2, 3].map((k) => load("rp." + (c * 4 + k), 0) | 0), t = v.reduce((a, b) => a + b, 0); return { c, t, n: v.every((x) => x) ? (t >= 90 ? "금컵" : t >= 70 ? "은컵" : t >= 50 ? "동컵" : "컵 없음") : `${v.filter((x) => x).length}/4 완주` }; };   // 랠리 컵: 맵 4개씩 묶어 맵마다 가장 좋은 점수를 더함
-        const winKey = (m) => "win." + m.region + "." + m.idx + (m.rev ? "r" : "");
+        const winKey = (m) => "win." + regK(m) + "." + m.idx + (m.rev ? "r" : "");
         function modeTick(R, dt, hc0, v0) {   // 모드마다 다른 점수 · 알림 (내 차 속도는 건드리지 않음)
             const me = R.me, hit = R.hitCd > hc0; if (R.say && (R.say.T -= dt) <= 0) R.say = null; if (R.phase !== "go") return;
             if (R.free) {   // 배달: 부딪히면 짐이 상하고, 시간이 가면 남은 시간이 줆
                 const F = R.free, J = F.job; J.left -= dt; if (hit) { const d = Math.round(6 + Math.min(24, Math.max(0, v0 - me.v) * 1.5)); J.hp = Math.max(0, J.hp - d); F.combo = 0; say(R, `화물 -${d}%`, "#ff8aa8", 1.2); }
                 if (F.comboT > 0 && (F.comboT -= dt) <= 0) F.combo = 0;
                 for (const c of R.ai) { if (c.s < -100) { c.pds = null; continue; } const ds = c.s - me.s;   // 아슬아슬 비켜 가기
-                    if (c.pds > 0 && c.pds < 12 && ds <= 0 && me.v > 15 && (c.opp || me.v - c.v > 5) && !(c.stopT > 0)) { const gap = Math.abs(c.lat - me.lat); if (gap > 1.9 && gap < (c.bus ? 3.3 : 3)) { F.combo = Math.min(5, (F.combo || 0) + 1); F.comboT = 7; const w = 300 * F.combo; J.tip += w; say(R, `아슬아슬! +${won(w)}${F.combo > 1 ? " ×" + F.combo : ""}`, "#7fe3f0", 1.4); AUD.fx.beep(false); } }
+                    if (c.pds > 0 && c.pds < 12 && ds <= 0 && me.v > 15 && (c.opp || me.v - c.v > 5) && !(c.stopT > 0)) { const gap = Math.abs(c.lat - me.lat); if (gap > 1.9 && gap < (c.bus ? 3.3 : 3)) { F.combo = Math.min(5, (F.combo || 0) + 1); F.comboT = 7; const w = 300 * F.combo; J.tip += w; say(R, `아슬아슬! +${won(w)}${F.combo > 1 ? " ×" + F.combo : ""}`, "#7fe3f0", 1.4); AUD.fx.good(F.combo); if (c.opp && Math.random() < 0.5) AUD.fx.horn(-0.6); } }
                     c.pds = ds; }
                 return;
             }
             if (R.map.mode === "touge" && !R.map.ghost) {   // 드리프트 점수: 각도 × 속도, 벽 · 차에 부딪히면 모으던 점수를 잃음
                 const on = Math.abs(me.slip) > 0.14 && me.v > 8 && !me.fin; if (hit && R.dr > 0) { if (R.dr > 80) say(R, "드리프트 점수 날아감", "#ff8aa8", 1.2); R.dr = 0; }
                 if (on) { R.dr = (R.dr || 0) + Math.abs(me.slip) * me.v * dt * 14 * (1 + Math.min(1, (R.drT || 0) / 4)); R.drT = (R.drT || 0) + dt; R.drE = 0.7; }
-                else if (R.dr > 0 && ((R.drE -= dt) <= 0 || me.fin)) { R.drift = (R.drift || 0) + Math.round(R.dr); if (R.dr > 150) say(R, `드리프트 +${Math.round(R.dr)}`, "#ffd479", 1.4); R.dr = 0; R.drT = 0; }
+                else if (R.dr > 0 && ((R.drE -= dt) <= 0 || me.fin)) { R.drift = (R.drift || 0) + Math.round(R.dr); if (R.dr > 150) AUD.fx.good(R.dr > 600 ? 4 : 0); if (R.dr > 150) say(R, `드리프트 +${Math.round(R.dr)}`, "#ffd479", 1.4); R.dr = 0; R.drT = 0; }
             }
             if (R.ai.length && !me.fin) {
-                if (R.battle) { const g = me.s - R.ai[0].s, L = g > 4 ? 1 : g < -4 ? -1 : 0; if (L && L !== R.lead) { if (R.lead) { say(R, L > 0 ? "추월!" : "추월당했다!", L > 0 ? "#7ee0a0" : "#ff6b81", 1.8); AUD.fx.beep(false); } R.lead = L; } }
-                else { const k = 1 + R.ai.filter((c) => c.fin || c.s > me.s).length; if (k !== R.rkN) { R.rkN = k; R.rkT = 0; } else if ((R.rkT += dt) > 0.6 && k !== R.rkS) { if (R.rkS && R.t > 4) say(R, `${k}위${k < R.rkS ? "로 올라섬" : "로 밀림"}`, k < R.rkS ? "#7ee0a0" : "#ff8aa8", 1.6); R.rkS = k; } }
+                if (R.battle) { const g = me.s - R.ai[0].s, L = g > 4 ? 1 : g < -4 ? -1 : 0; if (L && L !== R.lead) { if (R.lead) { say(R, L > 0 ? "추월!" : "추월당했다!", L > 0 ? "#7ee0a0" : "#ff6b81", 1.8); if (L > 0) AUD.fx.good(2); else AUD.fx.bad(); } R.lead = L; } }
+                else { const k = 1 + R.ai.filter((c) => c.fin || c.s > me.s).length; if (k !== R.rkN) { R.rkN = k; R.rkT = 0; } else if ((R.rkT += dt) > 0.6 && k !== R.rkS) { if (R.rkS && R.t > 4 && k < R.rkS) AUD.fx.good(1); if (R.rkS && R.t > 4) say(R, `${k}위${k < R.rkS ? "로 올라섬" : "로 밀림"}`, k < R.rkS ? "#7ee0a0" : "#ff8aa8", 1.6); R.rkS = k; } }
             }
         }
         function step(dt) {
@@ -1970,7 +1767,7 @@
             const offD = Math.abs(me.lat) - (ROAD_W / 2 + 0.3), off = offD > 0, vmax = off ? Math.max(8, 14 - offD * 0.15) : me.st.vmax;   // 랠리: 코스 밖은 자유롭게 가되 멀어질수록 느려짐
             let a = thr * me.st.acc * (me.v < 12 ? me.st.launch : 1) * (1 - me.v / vmax) - brk * (me.drift ? 3 : 20) - (thr ? 0 : 1.6) - (off ? 4 : 0) - 0.0005 * me.v * me.v - Math.abs(me.slip) * 4;
             if (me.fin) a = -6;
-            if (C.rel) { const g = (at(C, me.s + 4).y - at(C, me.s - 4).y) / 8; R.grade = (R.grade || 0) + (g - (R.grade || 0)) * Math.min(1, dt * 4); if (go && me.v > 0.4) a -= 9.8 * g * Math.cos(me.yaw); }   // 자유 드라이브: 오르막은 느려지고 내리막은 빨라짐 (기록이 남는 고갯길 · 랠리는 그대로)
+            if (C.rel || C.slope) { const g = (at(C, me.s + 4).y - at(C, me.s - 4).y) / 8; R.grade = (R.grade || 0) + (g - (R.grade || 0)) * Math.min(1, dt * 4); if (go && me.v > 0.4) a -= 9.8 * g * Math.cos(me.yaw); }   // 자유 드라이브 · 고갯길: 오르막은 느려지고 내리막은 빨라짐 (랠리 · 도시 고스트는 그대로)
             me.v = clamp(me.v + a * dt, 0, Math.max(40, me.st.vmax * 1.08));
             const here = at(C, me.s), maxA = 0.5 / (1 + me.v / 9);
             const grip = (me.drift ? 17 : 12) * R.grip * me.st.grip / Math.max(1, me.v), yawRate = clamp(me.v * Math.tan(me.steer * maxA) / 2.6 * (me.drift ? 1.5 : 1), -grip, grip);   // 타이어 한계: 빠를수록 덜 돎 (드리프트가 더 잘 돎)
@@ -2007,7 +1804,7 @@
                     c.s = Math.min(sl.s, c.s + c.v * dt); continue;
                 }
                 let kmax = 0; for (let d = 0; d <= 60; d += 6) kmax = Math.max(kmax, Math.abs(at(C, c.s + d).k));
-                let vt = Math.min(c.vmax, kmax > 1e-4 ? Math.sqrt(c.kc / kmax) : 99) * paceOf(R, c); if (C.rel) vt *= clamp(1 - (at(C, c.s + 5).y - at(C, c.s - 5).y) / 10 * 1.2, 0.75, 1.12);
+                let vt = Math.min(c.vmax, kmax > 1e-4 ? Math.sqrt(c.kc / kmax) : 99) * paceOf(R, c), sg = 0; if (C.slope) { sg = clamp((at(C, c.s + 5).y - at(C, c.s - 5).y) / 10, -0.2, 0.2); vt = Math.min(c.vmax * (1 - sg * 1.2), kmax > 1e-4 ? Math.sqrt(c.kc / kmax) : 99) * paceOf(R, c); } if (C.rel) vt *= clamp(1 - (at(C, c.s + 5).y - at(C, c.s - 5).y) / 10 * 1.2, 0.75, 1.12);
                 if (c.tr) for (const o of R.all) { if (o === c || o.opp) continue; const ds = o.s - c.s, g = c.bus || o.bus ? 11 : 7; if (ds > 0 && ds < g + 5 + c.v * 1.3 && Math.abs(o.lat - c.lat) < 1.9) vt = Math.min(vt, Math.max(0, o.v + (ds - g) * 0.6)); }   // 앞차(내 차 포함)를 보고 줄임
                 else {   // 가끔 실수: 코너에서 바깥으로 밀리며 늦어짐 (쉬움일수록 자주)
                     if (c.errT > 0) { c.errT -= dt; vt *= 0.72; } else if (kmax > 1 / 50 && c.v > 11 && R.t > 6 && Math.random() < PACE.err[st.diff] * dt) { c.errT = 1.5; c.errD = -Math.sign(at(C, c.s + 12).k) || 1; }
@@ -2016,7 +1813,7 @@
                     if (Math.abs(c.s - me.s) < 90) { if (world.M.dust && c.v > 12 && Math.random() < 0.5) emitDust(c, 1); if (Math.abs(c.slip) > 0.16 && c.v > 9 && !world.M.dust) { if (Math.random() < 0.6) emitSmoke(c); if ((c.skT = (c.skT || 0) - dt) <= 0) { c.skT = 0.06; skid(c); } } }
                 }
                 c.brk = vt < c.v - 0.8;
-                c.v += clamp(vt - c.v, -14 * dt, (R.map.city ? 9 : 7.5) * dt * (1 - c.v / (R.map.city ? 62 : 40)));
+                c.v += clamp(vt - c.v, -14 * dt, Math.max(0.5 * dt, (R.map.city ? 9 : 7.5) * dt * (1 - c.v / (R.map.city ? 62 : 40)) - 9.8 * sg * dt));
                 // 앞차 피하기 (차로 바꾸기)
                 if (!c.tr) for (const o of R.all) { if (o === c) continue; const ds = o.s - c.s; if (ds > 0 && ds < 18 && Math.abs(o.lat - c.lat) < 2.6 && o.v < c.v) { const opts = (R.battle ? [0, 2] : [0, 1, 2]).filter((l) => l !== c.lane).sort((p, q) => Math.abs(p - c.lane) - Math.abs(q - c.lane)); for (const l of opts) if (!R.all.some((x) => x !== c && Math.abs(x.s - c.s) < 10 && Math.abs(x.lat - LANES[l]) < 2.4)) { c.lane = l; break; } } }
                 let tl = c.tr ? (ROAD_W >= 15 ? (c.ln ? 5.6 : 1.9) : 2.75) : R.battle ? (c.lane ? 1 : -1) * ROAD_W / 4 : LANES[c.lane];
@@ -2042,19 +1839,19 @@
             if (R.map.ghost && go) { R.recT -= dt; if (R.recT <= 0 && !me.fin) { R.recT += 0.2; R.rec.push(Math.round(me.s * 10) / 10, Math.round(me.lat * 100) / 100, Math.round((me.yaw + me.slip) * 1000) / 1000); }
                 const G = R.ghost; if (G) { const d = G.gd.d, f = Math.max(0, R.t) / (G.gd.dt || 0.1), i = Math.min(Math.floor(f), d.length / 3 - 2), t = Math.min(1, f - i), a = i * 3, b = a + 3; G.ps = G.s; G.s = d[a] + (d[b] - d[a]) * t; G.lat = d[a + 1] + (d[b + 1] - d[a + 1]) * t; G.yaw = d[a + 2] + (d[b + 2] - d[a + 2]) * t; G.v = Math.max(0, (G.s - (G.ps || G.s)) / Math.max(dt, 1e-3)); } }
             // 도착
-            if (R.cp && R.phase === "go" && R.cp.i < 3 && me.s >= R.cp.s[R.cp.i]) { const P = R.cp; P.t.push(R.t); P.i++; P.msgT = 3; AUD.fx.beep(false); }   // 체크포인트 통과: 구간 기록
+            if (R.cp && R.phase === "go" && R.cp.i < 3 && me.s >= R.cp.s[R.cp.i]) { const P = R.cp; P.t.push(R.t); P.i++; P.msgT = 3; AUD.fx.gate(); }   // 체크포인트 통과: 구간 기록
             if (R.cp && R.cp.msgT > 0) R.cp.msgT -= dt;
             for (const c of R.all) if (!R.free && !c.fin && c.s >= C.L - 12) { c.fin = R.t; c.place = R.all.filter((x) => x.fin).length; if (!c.me) c.slot = parkSlot(R, c); }
             if (me.fin && R.phase === "go") {
                 R.phase = "done"; R.rank = me.place;
                 const kmh = Math.round(C.L / me.fin * 3.6), sc = Math.max(0, R.map.ghost ? kmh * 10 : ((R.battle ? 7 : R.all.length + 1) - R.rank) * 1000 + kmh * 10); api.score(sc); const nb = api.record(sc);
-                const bk = "best." + (R.map.ghost ? "ghost." : "") + (R.map.region || R.map.mode) + "." + R.map.idx + (R.map.rev ? "r" : ""); let lost = false;   // 최고 기록 · 메달 저장 실패 여부
+                const bk = "best." + (R.map.ghost ? "ghost." : "") + regK(R.map) + "." + R.map.idx + (R.map.rev ? "r" : ""); let lost = false;   // 최고 기록 · 메달 저장 실패 여부
                 if (R.map.ghost) { const og = ghostOk(load(ghostKey(R.map), null)); R.gdiff = R.ghost ? me.fin - R.ghost.gd.t : null; { let md = 0; for (let l = 1; l <= 3; l++) if (me.fin <= simGhost(R.C, l, R.grip, ghostKey(R.map)).t) md = l; R.medal = md; } if (!og || me.fin < og.t) { R.rec.push(Math.round(me.s * 10) / 10, Math.round(me.lat * 100) / 100, 0); const sv = saveGhost(ghostKey(R.map), { t: me.fin, car: curCar().id, dt: 0.2, at: Date.now(), d: R.rec }); R.newG = sv.ok; R.saveMsg = sv.ok ? (sv.cut ? `오래된 고스트 기록 ${sv.cut}개를 지우고 저장함` : "") : "기록 저장 실패(저장 공간 부족)" + (sv.cut ? ` · 오래된 고스트 기록 ${sv.cut}개를 지웠으나 모자람` : ""); }
                     const mk = "medal." + ghostKey(R.map); if (R.medal > load(mk, 0) && !save(mk, R.medal)) lost = true; }   // 메달은 고스트 저장(옛 기록 정리) 뒤에 저장
                 if (R.cp && R.cp.t.length === 3) { const bt = load(bk, 0); if ((!bt || me.fin < bt) && !save("split." + bk, R.cp.t.map((v) => Math.round(v * 1000) / 1000))) lost = true; }   // 최고 기록일 때 구간 기록도 저장
                 { const bt = load(bk, 0); if ((!bt || me.fin < bt) && !save(bk, me.fin)) lost = true; }   // 최고 기록도 고스트 저장 뒤에
                 if (lost) R.saveMsg = (R.saveMsg ? R.saveMsg + " · " : "") + "최고 기록·메달 저장 실패(저장 공간 부족)";
-                if (R.battle) { if (R.rank === 1) { const o = load(winKey(R.map), 0) | 0; R.first = !o; if (st.diff + 1 > o) save(winKey(R.map), st.diff + 1); } R.drift = (R.drift || 0) + Math.round(R.dr || 0); R.dr = 0; const dk = "drift." + R.map.region + "." + R.map.idx + (R.map.rev ? "r" : ""); if (R.drift > (load(dk, 0) | 0)) { R.driftB = true; save(dk, R.drift); } }
+                if (R.battle) { if (R.rank === 1) { const o = load(winKey(R.map), 0) | 0; R.first = !o; if (st.diff + 1 > o) save(winKey(R.map), st.diff + 1); } R.drift = (R.drift || 0) + Math.round(R.dr || 0); R.dr = 0; const dk = "drift." + regK(R.map) + "." + R.map.idx + (R.map.rev ? "r" : ""); if (R.drift > (load(dk, 0) | 0)) { R.driftB = true; save(dk, R.drift); } }
                 else if (!R.map.ghost && R.map.mode === "rally") { R.pt = RP[R.rank - 1] || 0; if (R.pt > (load("rp." + R.map.idx, 0) | 0)) save("rp." + R.map.idx, R.pt); R.cup = cupOf(R.map.idx); }
                 if (!R.map.ghost) R.sumT = `${R.rank}위 · ${fmtT(me.fin)}` + (R.battle ? ` · 드리프트 ${R.drift.toLocaleString("ko-KR")}점${R.driftB ? " (최고)" : ""}${R.first ? " · 이 고개 첫 승리!" : ""}` : R.cup ? ` · +${R.pt}점 · 컵 ${R.cup.c + 1}: ${R.cup.t}/100점 (${R.cup.n})` : "");
                 bgmStop(); AUD.fx.jingle(R.rank); RK.sent = false;
@@ -2063,11 +1860,15 @@
             }
             if (me.s > C.L - 1) me.s = C.L - 1;
             // 소리: 내 엔진 · 가까운 상대 엔진 · 바람 · 타이어 · 벽 · 흙길
-            const g0 = R.eng.gear(); R.eng.update(me.v, me.st.vmax, me.fin ? 0 : thr, 1, dt); if (R.eng.gear() > g0 && thr) AUD.fx.shift();
+            const g0 = R.eng.gear(); R.eng.update(me.v, me.st.vmax, me.fin ? 0 : thr, 1, dt); if (R.eng.gear() > g0 && thr) AUD.fx.shift(); else if (R.eng.gear() < g0) AUD.fx.shift(true);
             let nc = null, nd = 1e9; for (const c of R.ai) { const d = Math.abs(c.s - me.s); if (d < nd) { nd = d; nc = c; } }
-            if (nc) { const acc = nc.v - (nc.pv || 0); nc.pv = nc.v; R.reng.update(nc.v, nc.vmax || 30, acc > 0.01 ? 1 : 0, 0.8 / (1 + (nd / 14) ** 2), dt); }
+            if (nc) { const acc = nc.v - (nc.pv || 0); nc.pv = nc.v; const ah = nc.s >= me.s ? 1 : -1, cl = (me.v - (nc.opp ? -nc.v : nc.v)) * ah, sp = (nc.lat - me.lat) / Math.max(2.5, nd * 0.6); R.reng.update(nc.v, nc.vmax || 30, acc > 0.01 ? 1 : 0, 0.8 / (1 + (nd / 14) ** 2), dt, clamp(sp, -0.9, 0.9), clamp(1 + cl / 210, 0.84, 1.2)); }
+            for (const c of R.ai) { if (c.s < -100) { c.wd = null; continue; } const d = c.s - me.s, rv = Math.abs(me.v - (c.opp ? -c.v : c.v)); if (c.wd && c.wd * d < 0 && Math.abs(d) < 12 && rv > 7 && Math.abs(c.lat - me.lat) < 6) AUD.fx.whoosh(clamp(rv / 38, 0.2, 1), Math.sign(c.lat - me.lat) * 0.8); c.wd = d; }   // 스쳐 지나가는 바람 소리
             R.scrapeT = (R.scrapeT || 0) - dt;
-            AUD.loopsSet(me.v, Math.abs(me.slip), R.scrapeT > 0, Math.abs(me.lat) > ROAD_W / 2 + 0.3, /dirt|gravel|sand|snow/.test(world.M.surf));
+            const rl = C.rel ? C.rel[clamp(Math.round(me.s / STEP), 0, C.n - 1)] : 0, offN = Math.abs(me.lat) > ROAD_W / 2 + 0.3; if (offN !== !!R.offP) { R.offP = offN; if (me.v > 6) AUD.fx.bump(Math.min(1, me.v / 25)); }
+            AUD.loopsSet(me.v, Math.abs(me.slip), R.scrapeT > 0, offN, /dirt|gravel|sand|snow/.test(world.M.surf), { brk, tunnel: clamp((-rl - 3.5) / 3, 0, 1), crowd: me.s < 150 ? 1 : me.s > C.L - 280 ? clamp((me.s - C.L + 280) / 120, 0, 1) : 0.05 });
+            if (!R.free && !R.finS && !me.fin && C.L > 1800 && C.L - 12 - me.s < 900) { R.finS = true; AUD.music.final(); }   // 도착 900m 앞: 마지막 후렴
+            if ((R.heatT = (R.heatT || 0) - dt) <= 0) { R.heatT = 0.5; AUD.music.heat(R.free ? (R.free.job.left < 25 ? 1 : clamp((me.v - 28) / 12, 0, 0.7)) : R.ai.length ? clamp(1.3 - nd / 30, 0, 1) : 0); }
             if (R.songT > 0) R.songT -= dt;
             if (R.shake > 0) R.shake = Math.max(0, R.shake - dt);
         }
@@ -2170,7 +1971,7 @@
                 return;
             }
             if (st.mode === "menu") {
-                const map = curMap(), E = envOf(map), C = preview(map), bk = load("best." + (map.ghost ? "ghost." : "") + (map.region || map.mode) + "." + map.idx + (map.rev ? "r" : ""), 0);
+                const map = curMap(), E = envOf(map), C = preview(map), bk = load("best." + (map.ghost ? "ghost." : "") + regK(map) + "." + map.idx + (map.rev ? "r" : ""), 0);
                 txt("3D 레이서", 12, 22, "#ffd479", 16); txt(MODE_N[st.gm], 100, 21, map.ghost && !map.city ? "#c8b0ff" : st.gm !== "rally" ? "#ff8aa8" : "#7fe3f0", 12);
                 hx.fillStyle = "#000a"; hx.fillRect(8, 30, 222, 210);
                 txt(`${(map.ghost ? map.gi : map.idx) + 1}/${MAPS[st.gm].length}  ${map.name}`, 16, 45, "#fff", 12, "left", 206);
@@ -2218,11 +2019,13 @@
             if (R.battle && R.phase !== "count" && !me.fin) { const gap = R.ai[0].s - me.s, ahead = gap < 0; txt(ahead ? `라이벌보다 ${Math.round(-gap)}m 앞` : `라이벌까지 ${Math.round(gap)}m`, W / 2, 46, ahead ? "#7ee0a0" : "#ff6b81", 11, "center"); }
             if (R.ghost && R.phase !== "count" && !me.fin) { const gap = R.ghost.s - me.s; txt(gap > 0 ? `고스트까지 ${Math.round(gap)}m` : `고스트보다 ${Math.round(-gap)}m 앞`, W / 2, 46, gap > 0 ? "#ff6b81" : "#7ee0a0", 11, "center"); } else if (R.map.ghost && !R.ghost && R.phase !== "count" && !me.fin) txt("내 기록 없음 · 이번 판이 고스트가 됨", W / 2, 46, "#cfe", 11, "center");
             if (RADIO.el) RADIO.el.muted = !!(window.Chip && Chip.isMuted && Chip.isMuted());
+            if (st.volT > 0) { st.volT -= 1 / 60; txt("♪ " + st.volS, W - 8, 122, "#cfe", 11, "right", 220); }
             if (st.radioErr > 0) { st.radioErr -= 1 / 60; txt(st.radioMsg || "라디오를 틀 수 없음", W - 8, 108, "#ff8a8a", 11, "right", 300); } else if (R.songT > 0) txt(st.snd === "radio" ? "라디오 · " + RADIO.name : "♪ " + AUD.music.name(), W - 8, 108, "#ffd479", 11, "right", 220);
             if (!R.battle && Math.abs(me.lat) > ROAD_W / 2 + 0.3 && Math.floor(R.t * 3) % 2) txt("코스 이탈 · 감속", W / 2, 138, "#ffb86b", 13, "center");
             txt(fmtT(Math.max(0, me.fin || R.t)), 10, 46, "#fff", 11);
             if (!R.free) txt(`남은 ${Math.max(0, (C.L - 12 - me.s) / 1000).toFixed(2)}km`, 10, 60, "#cfe", 11);
             if (st.view !== 2) { txt(`${Math.round(me.v * 3.6)}`, W - 96, H - 12, "#fff", 24, "right"); txt("km/h", W - 92, H - 12, "#c8c4d4", 11); }   // 속도: 오른쪽 아래 구석([☰ 메뉴] 손잡이 자리)을 피해 왼쪽으로 옮김
+            if (C.slope && !R.free && !me.fin && Math.abs(R.grade || 0) > 0.025) txt(R.grade > 0 ? `▲ 오르막 ${Math.round(R.grade * 100)}%` : `▼ 내리막 ${Math.round(-R.grade * 100)}%`, 10, 88, R.grade > 0 ? "#ffb86b" : "#7ee0a0", 11);
             if (!R.free && R.say) txt(R.say.t, W / 2, 112, R.say.col, 15, "center");
             if (R.battle) { txt(`드리프트 ${((R.drift || 0) + Math.round(R.dr || 0)).toLocaleString("ko-KR")}점`, 10, 74, R.dr > 0 ? "#ffd479" : "#b4aec6", 11); }
             else if (R.ai.length && !R.free && R.phase === "go" && !me.fin) { let f = null, b = null; for (const c of R.ai) if (!c.fin) { const d = c.s - me.s; if (d > 0 && (f == null || d < f)) f = d; if (d <= 0 && (b == null || -d < b)) b = -d; } txt([f != null ? `앞차 ${Math.round(f)}m` : "맨 앞", b != null ? `뒤차 ${Math.round(b)}m` : ""].filter(Boolean).join(" · "), 10, 74, "#ffd479", 11); }
@@ -2242,12 +2045,12 @@
             else if (R.t < 1) txt("출발!", W / 2, H / 2, "#7ee0a0", 30, "center");
             if (R.phase === "done") txt(R.map.ghost ? (R.medal ? "도착! " + MEDAL[R.medal].n : R.gdiff == null ? "도착!" : R.gdiff < 0 ? "고스트를 이겼다!" : "도착!") : `도착! ${R.rank}위`, W / 2, 90, R.rank <= 3 ? "#ffd479" : "#fff", 24, "center");
             if (R.cp && R.cp.msgT > 0 && R.cp.i) { const P = R.cp, k = P.i - 1, t = P.t[k], d = P.best ? t - P.best[k] : null; txt(`체크포인트 ${P.i}/3  ${fmtT(t)}`, W / 2, 74, "#7fc8ff", 16, "center"); if (d != null) txt(`${d <= 0 ? "-" : "+"}${Math.abs(d).toFixed(2)}초 (최고 기록 구간 대비)`, W / 2, 92, d <= 0 ? "#7ee0a0" : "#ff8aa8", 13, "center"); }
-            if (st.keyHelp) { const L = [["↑ ↓", "가속 · 브레이크"], ["← →", "핸들"], ["Space", "드리프트"], ...(R.free ? [["Z X", "갈림길 좌 · 우"]] : []), ["C", "시점"], ["R", "길 가운데로"], ["B", R.map.city ? "라디오 켬 · 끔" : "음악 켬 · 끔"], ["N", R.map.city ? "다음 방송" : "다음 곡"], ["Q", "메뉴로"], ["H", "이 설명 숨김"]];
+            if (st.keyHelp) { const L = [["↑ ↓", "가속 · 브레이크"], ["← →", "핸들"], ["Space", "드리프트"], ...(R.free ? [["Z X", "갈림길 좌 · 우"]] : []), ["C", "시점"], ["R", "길 가운데로"], ["B", R.map.city ? "라디오 · 음악 · 끔" : "음악 켬 · 끔"], ["- =", "음악 크기"], ["9 0", "효과음 크기"], ["N", R.map.city ? "다음 방송" : "다음 곡"], ["Q", "메뉴로"], ["H", "이 설명 숨김"]];
                 hx.fillStyle = "#0008"; hx.fillRect(W - 132, 113, 128, L.length * 12 + 4); L.forEach(([a, b], k) => { txt(a, W - 129, 124 + k * 12, "#ffd479", 11); txt(b, W - 7, 124 + k * 12, "#e8e4f0", 11, "right", 84); }); }
             else if (!PAD) txt("H 단축키", W - 7, 124, "#ffffff88", 11, "right");
             { const now = performance.now(); FPSM.n++; if (now - FPSM.t > 500) { FPSM.v = Math.round(FPSM.n * 1000 / (now - FPSM.t)); FPSM.n = 0; FPSM.t = now; } txt(`${FPSM.v} fps`, W / 2, H - 5, "#ffffff77", 8, "center"); }   // 화면 아래 가운데: 1초에 그리는 장 수
             drawMinimap(R);
-            if (C.real) txt(C.rel ? "© OpenStreetMap contributors · Copernicus DEM (DLR · Airbus)" : "© OpenStreetMap contributors", 6, H - 5, "#ffffffaa", 11);   // 왼쪽 아래 (오른쪽 아래는 [☰ 메뉴] 손잡이에 가려짐)
+            if (C.real) txt(C.rel ? "© OpenStreetMap contributors · Copernicus DEM (DLR · Airbus)" : "© OpenStreetMap contributors", 6, H - 5, "#ffffffaa", 11, "left", 205);   // 왼쪽 아래 (오른쪽 아래는 [☰ 메뉴] 손잡이에 가려짐)
             if (!R.free) txt(`${C.startName || "출발"} → ${C.endName || "도착"}`, W - 8, 94, "#ddd", 11, "right", 200);
             if (R.phase === "done" && R.saveMsg) txt(R.saveMsg, W / 2, 112, R.newG ? "#ffd479" : "#ff6b81", 13, "center", W - 40);
             
@@ -2370,8 +2173,10 @@
             if (k === "h") { st.keyHelp = !st.keyHelp; save("keyHelp", st.keyHelp); }
             if (k === "c") { st.view = (st.view + 1) % 3; save("view", st.view); if (race) race.camP = null; }
             if (k === "p") { st.q = (st.q + 1) % QN.length; st.qSet = true; save("q2", st.q); applyPix(); }
-            if (k === "b") { st.snd = cityNow() ? (st.snd === "radio" ? "off" : "radio") : st.snd === "music" ? "off" : "music"; if (st.snd === "radio" && !navigator.onLine) { st.snd = "off"; st.radioErr = 3; st.radioMsg = "인터넷이 안 됨 → 라디오를 틀 수 없음"; } save(sndKey(), st.snd); bgmStop(); st.note = "배경 소리: " + { music: "게임 음악", radio: "라디오 (온라인)", off: "끔" }[st.snd]; if (st.mode === "race" && race && race.phase !== "done") bgmStart(); }   // [B] 고갯길·랠리: 게임 음악 ↔ 끔 · 밤 드라이브: 라디오(온라인일 때) ↔ 끔
-            if (k === "n" && st.mode === "race" && race && race.phase !== "done") { if (st.snd === "radio") radioOn(true); else if (st.snd === "music") { AUD.music.play(st.songI); st.songI = (st.songI + 1) % SONGS.length; save("songI", st.songI); race.songT = 4; } }
+            if (k === "b") { st.snd = cityNow() ? { radio: "music", music: "off", off: "radio" }[st.snd] : st.snd === "music" ? "off" : "music"; if (st.snd === "radio" && !navigator.onLine) { st.snd = "music"; st.radioErr = 3; st.radioMsg = "인터넷이 안 됨 → 게임 음악"; } save(sndKey(), st.snd); bgmStop(); st.note = "배경 소리: " + { music: "게임 음악", radio: "라디오 (온라인)", off: "끔" }[st.snd]; if (st.mode === "race" && race && race.phase !== "done") bgmStart(); }   // [B] 고갯길·랠리: 게임 음악 ↔ 끔 · 밤 드라이브: 라디오(온라인일 때) ↔ 끔
+            if (k === "n" && st.mode === "race" && race && race.phase !== "done") { if (st.snd === "radio") radioOn(true); else if (st.snd === "music") playSong(); }
+            if (["-", "=", "9", "0"].includes(k)) { const f = k === "-" || k === "=" ? "vm" : "vs"; st[f] = clamp(st[f] + (k === "=" || k === "0" ? 1 : -1), 0, 10); save(f, st[f]); setVol(); st.volT = 1.6; st.note = st.volS = `${f === "vm" ? "음악" : "효과음"} 크기 ${st[f] * 10}%`; if (f === "vs") AUD.fx.ui(0); }
+            if (st.mode === "menu") { if (/^Arrow/.test(k)) AUD.fx.ui(0); else if (k === "Enter" || k === " ") AUD.fx.ui(1); }
             if (st.mode === "menu" && st.pk) {
                 const pk = st.pk, n = (pk.lv === 2 ? PTYPE[pk.md] : PICK[pk.lv]).o.length;
                 if (k === "ArrowUp" || k === "ArrowLeft") pk.i = (pk.i + n - 1) % n;
@@ -2401,6 +2206,7 @@
                 if (k === "r" && race && race.phase === "go") { const me = race.me; me.lat = race.free ? 1.9 : LANES[1]; me.slip = 0; me.drift = false; me.yaw = 0; me.v = Math.min(me.v, 5); }   // 길 가운데로 되돌리기
                 if (k === "q") { clearOv(); endSound(); buildMenu(); st.mode = "menu"; }
             } else if (st.mode === "error" && k === "Enter") recover();
+            menuBgm();
         }
         function setMode(m) { st.gm = m; save("gm", m); buildMenu(); }
         function setMap(i) { st.mapI[st.gm] = i; save("mapI", st.mapI); buildMenu(); if (RK.el) rkShow(curMap(), null); }
