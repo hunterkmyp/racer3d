@@ -1105,6 +1105,7 @@
             const cv = el.querySelector("canvas"), cr = cv ? cv.getBoundingClientRect() : el.getBoundingClientRect(), er = el.getBoundingClientRect(), fz = Math.max(13, Math.round(cr.height / 34));   // 게임 화면(16:9) 크기에 맞춤 · 왼쪽 코스 그림 자리
             d.style.cssText = `position:absolute;left:${Math.round(cr.left - er.left + cr.width * 0.02)}px;top:${Math.round(cr.top - er.top + cr.height * 0.3)}px;width:${Math.round(cr.width * 0.45)}px;max-height:${Math.round(cr.height * 0.58)}px;overflow:auto;z-index:4;background:rgba(10,12,24,.92);color:#fff;border-radius:12px;padding:${Math.round(fz * 0.8)}px ${fz}px;font:${fz}px/1.5 'Pretendard','Malgun Gothic',system-ui,sans-serif;box-shadow:0 4px 18px #0008;box-sizing:border-box`;
             const h = document.createElement("div"); h.style.cssText = "font-weight:800;color:#ffd479;font-size:1.1em;margin-bottom:6px"; h.textContent = "온라인 순위 · " + m.name.replace(/ \(.*\)$/, "") + (m.rev ? " (오르막)" : ""); d.appendChild(h);
+            if (send && race && race.sumT) { const q = document.createElement("div"); q.style.cssText = "margin-bottom:8px;color:#fff"; q.textContent = race.sumT; d.insertBefore(q, h); }   // 결과 글이 이 창에 가려지므로 맨 위에 함께 보여 줌
             const box = document.createElement("div"); box.textContent = "불러오는 중…"; box.style.minHeight = "40px"; d.appendChild(box);
             const msg = document.createElement("div"); msg.style.cssText = "margin-top:6px;color:#9fd;font-size:.9em"; d.appendChild(msg);
             const draw = (list, mine) => { box.textContent = ""; if (!list.length) { box.textContent = "아직 기록이 없습니다"; return; }
@@ -1676,17 +1677,19 @@
             freeJob(F, netEnd(cur)); F.nxt = freePick(F); FREE0 = F; ROAD_W = 15; ROAD_LN = 4; return netChain(F);
         }
         const JOBS = ["야식 치킨", "생일 케이크", "꽃다발", "서류 봉투", "따뜻한 국밥", "새벽 빵 상자", "수리 맡긴 라디오", "잠든 강아지 인형", "김밥 열 줄", "우산 세 개", "필름 카메라", "편지 한 통"];
-        function netDist(to) {   // 목적지 교차점까지 길 따라 거리 (교차점 24개라 단순 반복으로 충분)
-            const d = NETC.N.nodes.map(() => Infinity); d[to] = 0;
-            for (let ch = true; ch;) { ch = false; for (const e of NETC.E) { const L = e.C.L; if (d[e.a] + L < d[e.b]) { d[e.b] = d[e.a] + L; ch = true; } if (d[e.b] + L < d[e.a]) { d[e.a] = d[e.b] + L; ch = true; } } }
+        function netDist(to) {   // 목적지 교차점까지 길 따라 거리
+            const n = NETC.N.nodes.length, d = new Array(n).fill(Infinity), G = NETC.G || (NETC.G = (() => { const g = Array.from({ length: n }, () => []); for (const e of NETC.E) { g[e.a].push([e.b, e.C.L]); g[e.b].push([e.a, e.C.L]); } return g; })()), hp = [[0, to]]; d[to] = 0;   // 가까운 교차점부터 넓혀 감
+            while (hp.length) { const [w, u] = hp[0], z = hp.pop(); if (hp.length) { let i = 0; for (;;) { let c = i * 2 + 1; if (c >= hp.length) break; if (c + 1 < hp.length && hp[c + 1][0] < hp[c][0]) c++; if (hp[c][0] >= z[0]) break; hp[i] = hp[c]; i = c; } hp[i] = z; }
+                if (w > d[u]) continue; for (const [v, L] of G[u]) if (w + L < d[v]) { d[v] = w + L; let i = hp.length; hp.push(null); for (; i > 0;) { const q = (i - 1) >> 1; if (hp[q][0] <= d[v]) break; hp[i] = hp[q]; i = q; } hp[i] = [d[v], v]; } }
             return d;
         }
         function freeJob(F, from) {   // 새 배달: 길 따라 1.5km 넘게 떨어진 교차점 가운데 하나 (없으면 가장 먼 곳)
-            const d0 = netDist(from), ids = d0.map((_, i) => i).filter((i) => isFinite(d0[i]) && i !== from), far = ids.filter((i) => d0[i] > 1500);
-            const node = far.length ? far[Math.floor(Math.random() * far.length)] : ids.sort((a, b) => d0[b] - d0[a])[0];
+            // 첫 세 건은 1.5~3.5km, 그 뒤로는 2~6km (전에는 도시 끝까지라 평균 15km)
+            const d0 = netDist(from), ids = d0.map((_, i) => i).filter((i) => isFinite(d0[i]) && i !== from), [lo, hi] = F.done < 3 ? [1500, 3500] : [2000, 6000], ce = NETC.E[F.cur.id], bk = netDist(F.cur.d > 0 ? ce.a : ce.b), ok = ids.filter((i) => d0[i] > lo && d0[i] < hi), fw = ok.filter((i) => bk[i] + ce.C.L > d0[i] + 1), far = fw.length ? fw : ok;   // 유턴 없이 갈 수 있는 곳을 먼저
+            const node = far.length ? far[Math.floor(Math.random() * far.length)] : ids.sort((a, b) => Math.abs(d0[a] - hi) - Math.abs(d0[b] - hi))[0];
             const near = NETC.E.filter((e) => e.a === node || e.b === node).map((e) => e.name), nm = [...new Set(near)];
             const nd0 = NETC.N.nodes[node], lm = lmNear().map((m) => [Math.hypot(m.x - nd0[0], m.z - nd0[1]), m.name]).sort((a, b) => a[0] - b[0])[0];
-            F.job = { node, d: netDist(node), item: JOBS[Math.floor(Math.random() * JOBS.length)], name: lm && lm[0] < 350 ? `${lm[1]} 근처` : nm.length > 1 ? `${nm[0]} · ${nm[1]} 만나는 곳` : `${nm[0]} 끝` };
+            const km = d0[node] / 1000 + 0.4, lim = Math.round(25 + km * 62); F.job = { node, km, lim, left: lim, hp: 100, tip: 0, d: netDist(node), item: JOBS[Math.floor(Math.random() * JOBS.length)], name: lm && lm[0] < 350 ? `${lm[1]} 근처` : nm.length > 1 ? `${nm[0]} · ${nm[1]} 만나는 곳` : `${nm[0]} 끝` };
         }
         function freePick(F) {   // 다음 길: 길 안내(목적지까지 가장 가까운 길)에서 Z/X 로 왼쪽·오른쪽 옮긴 것
             const o = netOpts(F.cur), cost = (c) => NETC.E[c.id].C.L + F.job.d[netEnd(c)]; let g = 0; o.forEach((c, k) => { if (cost(c) < cost(o[g])) g = k; });
@@ -1705,9 +1708,12 @@
             const lanes = (sd, ln) => sd * (ROAD_W >= 15 ? (ln ? 5.6 : 1.9) : 2.75);
             for (const c of R.ai) {
                 if (c.opp) {   // 마주 오는 차 (반대 차로 = 길 왼쪽 절반): 앞쪽 멀리서 나와 내 쪽으로 옴 · 지나치면 다시 앞에서
-                    if (c.s > -100) { c.s -= c.v * dt; c.lat = lanes(-1, c.ln); if (c.s < me.s - 60 || c.s < 5) c.s = -999;
-                        if (Math.abs(c.s - me.s) < 4.2 && Math.abs(c.lat - me.lat) < 1.9) { c.s = -999; me.v *= 0.25; R.shake = 0.7; if (R.hitCd <= 0) { AUD.fx.hit(1); R.hitCd = 0.9; } } }   // 정면으로 부딪힘
-                    else if (R.phase !== "count" && Math.random() < dt * 0.8) { const p = me.s + 220 + Math.random() * 300; if (p < R.C.L - 40 && !R.ai.some((o) => o !== c && o.opp && Math.abs(o.s - p) < 22)) { c.s = p; c.v = c.vmax; c.lat = lanes(-1, c.ln); } }
+                    if (c.s > -100) {
+                        let vt = c.vmax; for (const o of R.ai) if (o !== c && o.opp && o.ln === c.ln && o.s > -100) { const g = c.s - o.s; if (g > 0 && g < 8 + c.v * 1.3) vt = Math.min(vt, Math.max(0, o.v + (g - 7) * 0.6)); }
+                        if (c.stopT > 0) { c.stopT -= dt; vt = 0; c.v = 0; if (c.stopT <= 0 && Math.abs(c.s - me.s) < 9 && Math.abs(c.lat - me.lat) < 2) c.s = -999; }   // 부딪히면 멈춰 섬 · 길을 안 비켜 주면 잠시 뒤 사라짐
+                        c.brk = vt < c.v - 0.8; c.v += clamp(vt - c.v, -14 * dt, 5 * dt); if (c.s > -100) c.s -= c.v * dt; c.lat = lanes(-1, c.ln); if (c.s < me.s - 60 || c.s < 5) c.s = -999;
+                        if (c.s > -100 && Math.abs(c.s - me.s) < 4.3 && Math.abs(c.lat - me.lat) < 1.9) { const sg = c.s >= me.s ? 1 : -1; if (sg > 0 && me.v > 2) { if (R.hitCd <= 0) { AUD.fx.hit(1); R.hitCd = 0.9; R.shake = 0.7; } me.v *= 0.1; } me.s = c.s - sg * 4.3; if (!(c.stopT > 0)) c.stopT = 2.5; c.v = 0; me.yaw = 0; me.lat += (me.lat < 1.9 ? 3.5 : -3.5) * dt; } }   // 정면으로 부딪힘
+                    else if (R.phase !== "count" && Math.random() < dt * 0.8) { const p = me.s + 220 + Math.random() * 300; if (p < R.C.L - 40 && !R.ai.some((o) => o !== c && o.opp && Math.abs(o.s - p) < 22)) { c.s = p; c.v = c.vmax; c.stopT = 0; c.lat = lanes(-1, c.ln); } }
                     continue;
                 }
                 // 같은 방향 차: 뒤로 80m 넘게 처지거나 이어진 길 끝에 닿으면 앞쪽 멀리(150~450m)에서 다시 나옴
@@ -1717,7 +1723,8 @@
             if (me.s > F.sB + 8) {   // 다음 길로 넘어감: 새 코스는 다음 길 시작점(sB)부터
                 const nd = netEnd(F.cur); me.s -= F.sB; for (const c of R.ai) if (c.s > -100) c.s -= F.sB;
                 F.cur = F.nxt; F.t0 = F.T; F.off = 0; F.lock = false; F.msgT = 3;
-                if (nd === F.job.node) { F.done++; F.jobT = 4; F.last = F.job.item; AUD.fx.beep(true); freeJob(F, netEnd(F.cur)); }   // 목적지 교차점을 지남 → 배달 끝, 다음 배달
+                if (nd === F.job.node) { F.done++; F.jobT = 5; const J = F.job, late = J.left < 0, base = 3000 + J.km * 1000, pay = Math.round((base * (late ? 0.5 : 1) + (late ? 0 : J.left * 50)) * J.hp / 100 / 100) * 100 + J.tip, V = DLV();
+                    F.last = J.item; F.pay = pay; F.why = `${late ? "늦음 · 요금 절반" : `${Math.round(J.left)}초 남김`} · 화물 ${J.hp}%${J.tip ? " · 팁 " + won(J.tip) : ""}`; F.sum = (F.sum || 0) + pay; const r0 = dlvRank(V.w); V.n++; V.w += pay; V.b = Math.max(V.b, F.done); save("dlv", V); F.up = dlvRank(V.w) !== r0 ? dlvRank(V.w) : ""; AUD.fx.beep(true); freeJob(F, netEnd(F.cur)); }   // 목적지 교차점을 지남 → 배달 끝, 다음 배달
                 F.nxt = freePick(F); R.C = netChain(F);
             }
         }
@@ -1727,9 +1734,10 @@
             txt(E[F.cur.id].name, 10, 30, "#ffd479", 18); txt(`${clock} · 달린 거리 ${(F.dist / 1000).toFixed(2)}km`, 10, 60, "#cfe", 11);
             const left = J.d[netEnd(F.cur)] + Math.max(0, F.sJ - me.s);
             txt(`배달 ${F.done + 1} · ${J.item} · ${(left / 1000).toFixed(1)}km`, 10, 76, "#ff9ad0", 11, "left", 165); txt(J.name.length > 13 ? `→ ${J.name.slice(0, 12)}…` : `→ ${J.name}`, 10, 90, "#ff9ad0", 10);
-            { const w = carWorld(me); let b = null; for (const m of lmNear()) { const d = Math.hypot(m.x - w.x, m.z - w.z); if (d < 300 && (!b || d < b[0])) b = [d, m]; } if (b) txt(`근처: ${b[1].name} ${Math.round(b[0] / 10) * 10}m`, 10, 104, "#9fd8ff", 10); }
-            if (F.jobT > 0) txt(`배달 완료! (${F.last}) · 지금까지 ${F.done}건`, W / 2, 70, "#7ee0a0", 16, "center");
-            else if (F.msgT > 0) txt(E[F.cur.id].name, W / 2, 70, "#ffd479", 16, "center");
+            { const l = Math.ceil(J.left); txt(l >= 0 ? `남은 시간 ${Math.floor(l / 60)}:${String(l % 60).padStart(2, "0")}` : "늦음 · 요금 절반", 10, 104, l < 0 ? "#ff6b81" : l < 20 ? "#ffb86b" : "#fff", 11); txt(`화물 ${J.hp}%`, 108, 104, J.hp > 70 ? "#7ee0a0" : J.hp > 35 ? "#ffb86b" : "#ff6b81", 11); }
+            { const w = carWorld(me); let b = null; for (const m of lmNear()) { const d = Math.hypot(m.x - w.x, m.z - w.z); if (d < 300 && (!b || d < b[0])) b = [d, m]; } if (b) txt(`근처: ${b[1].name} ${Math.round(b[0] / 10) * 10}m`, 10, 118, "#9fd8ff", 10); }
+            if (F.jobT > 0) { txt(`배달 완료! ${F.last} +${won(F.pay)}`, 284, 58, "#7ee0a0", 15, "center", 225); txt(F.why + (F.up ? ` · 등급 상승: ${F.up}` : ""), 284, 74, F.up ? "#ffd479" : "#cfe", 11, "center", 225); }
+            else if (R.say) txt(R.say.t, 284, 70, R.say.col, 14, "center", 225); else if (F.msgT > 0) txt(E[F.cur.id].name, W / 2, 70, "#ffd479", 16, "center");
             if (o.length > 0) {
                 const d = Math.max(0, Math.round(F.sJ - me.s)), lab = (c) => (same(c, F.guide) ? "★ " : "") + (c.id === F.cur.id ? "↩ 유턴" : (c.ang < -0.45 ? "◀ " : c.ang > 0.45 ? "▶ " : "▲ ") + E[c.id].name);
                 txt(`갈림길 ${d}m${F.lock ? " · 결정" : PAD ? " · ◀길 / 길▶ 단추" : " · [Z]◀ ▶[X] 길 바꾸기"}`, 296, 92, "#fff", 10, "center");
@@ -1738,9 +1746,11 @@
         }
         function freeMap(R, tr) {   // 미니맵: 도로망 전체 + 지금 길 · 고른 다음 길 · 배달 목적지
             const F = R.free;
-            for (const e of NETC.E) { hx.strokeStyle = e.id === F.cur.id ? "#ffd479" : e.id === F.nxt.id ? "#7ee0a0" : "#ddd8"; hx.lineWidth = e.id === F.cur.id || e.id === F.nxt.id ? 2.5 : 1.5; hx.beginPath(); for (let i = 0; i < e.pts.length; i += 3) { const [x, y] = tr(e.pts[i][0], e.pts[i][1]); i ? hx.lineTo(x, y) : hx.moveTo(x, y); } hx.stroke(); }
+            const mx0 = R.me.wx, mz0 = R.me.wz;
+            for (const e of NETC.E) { const b = e.bb || (e.bb = e.pts.reduce((q, p) => [Math.min(q[0], p[0]), Math.min(q[1], p[1]), Math.max(q[2], p[0]), Math.max(q[3], p[1])], [1e9, 1e9, -1e9, -1e9])); if (b[0] > mx0 + 620 || b[2] < mx0 - 620 || b[1] > mz0 + 620 || b[3] < mz0 - 620) continue; hx.strokeStyle = e.id === F.cur.id ? "#ffd479" : e.id === F.nxt.id ? "#7ee0a0" : "#ddd8"; hx.lineWidth = e.id === F.cur.id || e.id === F.nxt.id ? 2.5 : 1.5; hx.beginPath(); for (let i = 0; i < e.pts.length; i += 3) { const [x, y] = tr(e.pts[i][0], e.pts[i][1]); i ? hx.lineTo(x, y) : hx.moveTo(x, y); } hx.stroke(); }
             for (const m of lmNear()) { const [mx, my] = tr(m.x, m.z); hx.fillStyle = { s: "#6aa8ff", l: "#e0a060", p: "#70d090", h: "#70d0d8" }[m.kind]; hx.fillRect(mx - 1, my - 1, 2.5, 2.5); }
-            const nd = NETC.N.nodes[F.job.node], [x, y] = tr(nd[0], nd[1]); hx.fillStyle = "#ff5ab0"; hx.fillRect(x - 3, y - 3, 6, 6); hx.strokeStyle = "#fff"; hx.lineWidth = 1; hx.strokeRect(x - 3, y - 3, 6, 6);
+            const nd = NETC.N.nodes[F.job.node]; let [x, y] = tr(nd[0], nd[1]); { const cx = W - 44, cy = 44, l = Math.hypot(x - cx, y - cy); if (l > 31) { x = cx + (x - cx) / l * 31; y = cy + (y - cy) / l * 31; } }   // 지도 밖이면 테두리에 방향만
+            hx.fillStyle = "#ff5ab0"; hx.fillRect(x - 3, y - 3, 6, 6); hx.strokeStyle = "#fff"; hx.lineWidth = 1; hx.strokeRect(x - 3, y - 3, 6, 6);
         }
         const busGeo = {};
         function mkBus(col) {   // 시내버스: 모서리 둥근 차체 · 유리 띠 · 흰 줄 · 노선 표시 · 문 · 거울 (길이 10m)
@@ -1773,7 +1783,7 @@
             else if (!map.ghost) {
                 for (let k = 0; k < 9; k++) {   // 랠리: 9대 + 나 = 10대, 2대씩 5줄, 나는 맨 뒤
                     const row = Math.floor(k / 2), lane = k % 2 ? 0 : 2;
-                    ai.push({ s: START_S - 2 - row * 9, lat: lane ? 2.6 : -2.6, lane, v: 0, vmax: (26 + d * 3 + rnd() * 3.5) * DF.v, kc: (14 + d * 4 + rnd() * 2) * gr * DF.k, mesh: cloneCar(pool[(k * 2 + 1) % pool.length]), fin: 0, think: rnd() });
+                    ai.push({ s: START_S - 2 - row * 9, lat: lane ? 2.6 : -2.6, lane, v: 0, vmax: (26 + d * 3 + rnd() * 3.5) * DF.v, kc: (14 + d * 4 + rnd() * 2) * gr * DF.k, mesh: cloneCar(pool[(k * 2 + 1) % pool.length]), fin: 0, think: rnd(), g0: (4 - k) * 17 });
                 }
                 me.lat = -2.6; me.s = START_S - 2 - 4 * 9;
             }
@@ -1833,7 +1843,38 @@
             if (!best) best = { id: -1, s: R.C.L - 1.5, lat: clamp(c.lat, -half, half) };   // 칸이 모자람 (10대까지는 생기지 않음)
             used[best.id] = 1; return best;
         }
+        // 상대 차 속도 맞춤: 내 차와 너무 벌어지면 조금 늦추거나 당김 (g = 목표 간격 m, + 앞 · amp = 최대 비율 · w = 이만큼 벌어지면 최대)
+        const PACE = { b: [{ g: -30, amp: 0.15 }, { g: 0, amp: 0.1 }, { g: 25, amp: 0.13 }], r: [{ g: -45, amp: 0.1 }, { g: 0, amp: 0.1 }, { g: 35, amp: 0.1 }], err: [0.05, 0.025, 0.01] };
+        const paceOf = (R, c) => { if (c.tr || R.me.fin) return 1; const P = PACE[R.battle ? "b" : "r"][st.diff]; return 1 - clamp((c.s - R.me.s - P.g - (c.g0 || 0)) / (R.battle ? 80 : 130), -1, 1) * P.amp; };
+        const say = (R, t, col, sec) => { R.say = { t, col: col || "#ffd479", T: sec || 2 }; };   // 화면 가운데 짧은 알림
+        const DLV_R = [[0, "새내기"], [50000, "동네 배달원"], [200000, "단골 기사"], [600000, "베테랑"], [1500000, "서울의 전설"]], dlvRank = (w) => DLV_R.filter((a) => w >= a[0]).pop()[1], won = (n) => Math.round(n).toLocaleString("ko-KR") + "원";
+        const DLV = () => { const d = load("dlv", null); return d && typeof d === "object" && isFinite(d.n) && isFinite(d.w) ? { n: d.n, w: d.w, b: d.b || 0 } : { n: 0, w: 0, b: 0 }; };
+        const RP = [25, 18, 15, 12, 10, 8, 6, 4, 2, 1], cupOf = (i) => { const c = Math.floor(i / 4), v = [0, 1, 2, 3].map((k) => load("rp." + (c * 4 + k), 0) | 0), t = v.reduce((a, b) => a + b, 0); return { c, t, n: v.every((x) => x) ? (t >= 90 ? "금컵" : t >= 70 ? "은컵" : t >= 50 ? "동컵" : "컵 없음") : `${v.filter((x) => x).length}/4 완주` }; };   // 랠리 컵: 맵 4개씩 묶어 맵마다 가장 좋은 점수를 더함
+        const winKey = (m) => "win." + m.region + "." + m.idx + (m.rev ? "r" : "");
+        function modeTick(R, dt, hc0, v0) {   // 모드마다 다른 점수 · 알림 (내 차 속도는 건드리지 않음)
+            const me = R.me, hit = R.hitCd > hc0; if (R.say && (R.say.T -= dt) <= 0) R.say = null; if (R.phase !== "go") return;
+            if (R.free) {   // 배달: 부딪히면 짐이 상하고, 시간이 가면 남은 시간이 줆
+                const F = R.free, J = F.job; J.left -= dt; if (hit) { const d = Math.round(6 + Math.min(24, Math.max(0, v0 - me.v) * 1.5)); J.hp = Math.max(0, J.hp - d); F.combo = 0; say(R, `화물 -${d}%`, "#ff8aa8", 1.2); }
+                if (F.comboT > 0 && (F.comboT -= dt) <= 0) F.combo = 0;
+                for (const c of R.ai) { if (c.s < -100) { c.pds = null; continue; } const ds = c.s - me.s;   // 아슬아슬 비켜 가기
+                    if (c.pds > 0 && c.pds < 12 && ds <= 0 && me.v > 15 && (c.opp || me.v - c.v > 5) && !(c.stopT > 0)) { const gap = Math.abs(c.lat - me.lat); if (gap > 1.9 && gap < (c.bus ? 3.3 : 3)) { F.combo = Math.min(5, (F.combo || 0) + 1); F.comboT = 7; const w = 300 * F.combo; J.tip += w; say(R, `아슬아슬! +${won(w)}${F.combo > 1 ? " ×" + F.combo : ""}`, "#7fe3f0", 1.4); AUD.fx.beep(false); } }
+                    c.pds = ds; }
+                return;
+            }
+            if (R.map.mode === "touge" && !R.map.ghost) {   // 드리프트 점수: 각도 × 속도, 벽 · 차에 부딪히면 모으던 점수를 잃음
+                const on = Math.abs(me.slip) > 0.14 && me.v > 8 && !me.fin; if (hit && R.dr > 0) { if (R.dr > 80) say(R, "드리프트 점수 날아감", "#ff8aa8", 1.2); R.dr = 0; }
+                if (on) { R.dr = (R.dr || 0) + Math.abs(me.slip) * me.v * dt * 14 * (1 + Math.min(1, (R.drT || 0) / 4)); R.drT = (R.drT || 0) + dt; R.drE = 0.7; }
+                else if (R.dr > 0 && ((R.drE -= dt) <= 0 || me.fin)) { R.drift = (R.drift || 0) + Math.round(R.dr); if (R.dr > 150) say(R, `드리프트 +${Math.round(R.dr)}`, "#ffd479", 1.4); R.dr = 0; R.drT = 0; }
+            }
+            if (R.ai.length && !me.fin) {
+                if (R.battle) { const g = me.s - R.ai[0].s, L = g > 4 ? 1 : g < -4 ? -1 : 0; if (L && L !== R.lead) { if (R.lead) { say(R, L > 0 ? "추월!" : "추월당했다!", L > 0 ? "#7ee0a0" : "#ff6b81", 1.8); AUD.fx.beep(false); } R.lead = L; } }
+                else { const k = 1 + R.ai.filter((c) => c.fin || c.s > me.s).length; if (k !== R.rkN) { R.rkN = k; R.rkT = 0; } else if ((R.rkT += dt) > 0.6 && k !== R.rkS) { if (R.rkS && R.t > 4) say(R, `${k}위${k < R.rkS ? "로 올라섬" : "로 밀림"}`, k < R.rkS ? "#7ee0a0" : "#ff8aa8", 1.6); R.rkS = k; } }
+            }
+        }
         function step(dt) {
+            const hc0 = race.hitCd > 0 ? Math.max(0, race.hitCd - dt) : 0, v0 = race.me.v; step0(dt); if (race) modeTick(race, dt, hc0, v0);
+        }
+        function step0(dt) {
             const R = race, C = R.C, me = R.me; R.t += dt; if (R.hitCd > 0) R.hitCd -= dt;
             // 출발 신호: 화면에 3·2·1 이 뜨는 순간마다 짧은 음, 출발 때는 출발음만
             if (R.phase === "count") { const b = Math.ceil(-R.t); if (b < R.beep && b >= 1) { R.beep = b; AUD.fx.beep(false); } if (R.t >= 0) { R.phase = "go"; AUD.fx.beep(true); } }
@@ -1885,11 +1926,21 @@
                     c.s = Math.min(sl.s, c.s + c.v * dt); continue;
                 }
                 let kmax = 0; for (let d = 0; d <= 60; d += 6) kmax = Math.max(kmax, Math.abs(at(C, c.s + d).k));
-                const vt = Math.min(c.vmax, kmax > 1e-4 ? Math.sqrt(c.kc / kmax) : 99);
+                let vt = Math.min(c.vmax, kmax > 1e-4 ? Math.sqrt(c.kc / kmax) : 99) * paceOf(R, c);
+                if (c.tr) for (const o of R.all) { if (o === c || o.opp) continue; const ds = o.s - c.s, g = c.bus || o.bus ? 11 : 7; if (ds > 0 && ds < g + 5 + c.v * 1.3 && Math.abs(o.lat - c.lat) < 1.9) vt = Math.min(vt, Math.max(0, o.v + (ds - g) * 0.6)); }   // 앞차(내 차 포함)를 보고 줄임
+                else {   // 가끔 실수: 코너에서 바깥으로 밀리며 늦어짐 (쉬움일수록 자주)
+                    if (c.errT > 0) { c.errT -= dt; vt *= 0.72; } else if (kmax > 1 / 50 && c.v > 11 && R.t > 6 && Math.random() < PACE.err[st.diff] * dt) { c.errT = 1.5; c.errD = -Math.sign(at(C, c.s + 12).k) || 1; }
+                    const kh = at(C, c.s).k, ld = c.v * c.v * Math.abs(kh) / c.kc, sl = ld > 0.5 || c.errT > 0 ? Math.sign(kh) * Math.min(0.42, Math.max(0, ld - 0.35) * (world.M.dust ? 0.75 : 0.5) + (c.errT > 0 ? 0.15 : 0)) : 0;
+                    c.yaw = 0; c.slip = (c.slip || 0) + (sl - (c.slip || 0)) * Math.min(1, dt * 4);   // 코너에서 뒤가 미끄러짐 (보이는 것만)
+                    if (Math.abs(c.s - me.s) < 90) { if (world.M.dust && c.v > 12 && Math.random() < 0.5) emitDust(c, 1); if (Math.abs(c.slip) > 0.16 && c.v > 9 && !world.M.dust) { if (Math.random() < 0.6) emitSmoke(c); if ((c.skT = (c.skT || 0) - dt) <= 0) { c.skT = 0.06; skid(c); } } }
+                }
+                c.brk = vt < c.v - 0.8;
                 c.v += clamp(vt - c.v, -14 * dt, (R.map.city ? 9 : 7.5) * dt * (1 - c.v / (R.map.city ? 62 : 40)));
                 // 앞차 피하기 (차로 바꾸기)
                 if (!c.tr) for (const o of R.all) { if (o === c) continue; const ds = o.s - c.s; if (ds > 0 && ds < 18 && Math.abs(o.lat - c.lat) < 2.6 && o.v < c.v) { const opts = (R.battle ? [0, 2] : [0, 1, 2]).filter((l) => l !== c.lane).sort((p, q) => Math.abs(p - c.lane) - Math.abs(q - c.lane)); for (const l of opts) if (!R.all.some((x) => x !== c && Math.abs(x.s - c.s) < 10 && Math.abs(x.lat - LANES[l]) < 2.4)) { c.lane = l; break; } } }
-                const tl = c.tr ? (ROAD_W >= 15 ? (c.ln ? 5.6 : 1.9) : 2.75) : R.battle ? (c.lane ? 1 : -1) * ROAD_W / 4 : LANES[c.lane]; c.dl = clamp(tl - c.lat, -2.4 * dt, 2.4 * dt); c.lat += c.dl;
+                let tl = c.tr ? (ROAD_W >= 15 ? (c.ln ? 5.6 : 1.9) : 2.75) : R.battle ? (c.lane ? 1 : -1) * ROAD_W / 4 : LANES[c.lane];
+                if (!c.tr) { const hf = ROAD_W / 2 - 1.3, cl = !R.all.some((o) => o !== c && !o.fin && Math.abs(o.s - c.s) < 13), kk = at(C, c.s + 4 + c.v * 0.5).k; if (cl) tl = clamp((R.battle ? 0 : tl * 0.5) + clamp(kk * 110, -2.6, 2.6), -hf, hf); if (c.errT > 0) tl = c.errD * hf; }   // 둘레에 차가 없으면 코너 안쪽으로 파고듦
+ c.dl = clamp(tl - c.lat, -2.4 * dt, 2.4 * dt); c.lat += c.dl;
                 c.s += c.v * dt;
             }
             // 부딪힘 (s·lat 공간)
@@ -1922,9 +1973,12 @@
                 if (R.cp && R.cp.t.length === 3) { const bt = load(bk, 0); if ((!bt || me.fin < bt) && !save("split." + bk, R.cp.t.map((v) => Math.round(v * 1000) / 1000))) lost = true; }   // 최고 기록일 때 구간 기록도 저장
                 { const bt = load(bk, 0); if ((!bt || me.fin < bt) && !save(bk, me.fin)) lost = true; }   // 최고 기록도 고스트 저장 뒤에
                 if (lost) R.saveMsg = (R.saveMsg ? R.saveMsg + " · " : "") + "최고 기록·메달 저장 실패(저장 공간 부족)";
+                if (R.battle) { if (R.rank === 1) { const o = load(winKey(R.map), 0) | 0; R.first = !o; if (st.diff + 1 > o) save(winKey(R.map), st.diff + 1); } R.drift = (R.drift || 0) + Math.round(R.dr || 0); R.dr = 0; const dk = "drift." + R.map.region + "." + R.map.idx + (R.map.rev ? "r" : ""); if (R.drift > (load(dk, 0) | 0)) { R.driftB = true; save(dk, R.drift); } }
+                else if (!R.map.ghost && R.map.mode === "rally") { R.pt = RP[R.rank - 1] || 0; if (R.pt > (load("rp." + R.map.idx, 0) | 0)) save("rp." + R.map.idx, R.pt); R.cup = cupOf(R.map.idx); }
+                if (!R.map.ghost) R.sumT = `${R.rank}위 · ${fmtT(me.fin)}` + (R.battle ? ` · 드리프트 ${R.drift.toLocaleString("ko-KR")}점${R.driftB ? " (최고)" : ""}${R.first ? " · 이 고개 첫 승리!" : ""}` : R.cup ? ` · +${R.pt}점 · 컵 ${R.cup.c + 1}: ${R.cup.t}/100점 (${R.cup.n})` : "");
                 bgmStop(); AUD.fx.jingle(R.rank); RK.sent = false;
                 setTimeout(() => { if (alive && race === R && R.phase === "done") rkShow(R.map, { t: me.fin, car: curCar().id }); }, 1300);   // 온라인 순위 + 기록 올리기
-                setTimeout(() => { if (alive && race === R) api.over(R.map.ghost ? `${fmtT(me.fin)} · ${R.medal ? MEDAL[R.medal].n : "메달 없음"}${R.gdiff == null ? "" : R.gdiff < 0 ? ` · 고스트보다 ${(-R.gdiff).toFixed(2)}초 빠름` : ` · 고스트보다 ${R.gdiff.toFixed(2)}초 느림`}${R.newG ? " · 내 최고 기록 저장" : ""}${R.saveMsg ? " · " + R.saveMsg : ""}  (Enter: 메뉴)` : `${R.rank}위 · ${fmtT(me.fin)} · 평균 ${kmh}km/h${nb ? " · 최고 점수!" : ""}${R.saveMsg ? " · " + R.saveMsg : ""}  (Enter: 메뉴)`, R.rank <= 3); }, 1200);
+                setTimeout(() => { if (alive && race === R) api.over(R.map.ghost ? `${fmtT(me.fin)} · ${R.medal ? MEDAL[R.medal].n : "메달 없음"}${R.gdiff == null ? "" : R.gdiff < 0 ? ` · 고스트보다 ${(-R.gdiff).toFixed(2)}초 빠름` : ` · 고스트보다 ${R.gdiff.toFixed(2)}초 느림`}${R.newG ? " · 내 최고 기록 저장" : ""}${R.saveMsg ? " · " + R.saveMsg : ""}  (Enter: 메뉴)` : `${R.rank}위 · ${fmtT(me.fin)} · 평균 ${kmh}km/h${R.battle ? ` · 드리프트 ${R.drift.toLocaleString("ko-KR")}점${R.driftB ? "(최고)" : ""}` : R.cup ? ` · +${R.pt}점 · 컵 ${R.cup.c + 1}: ${R.cup.t}/100점 (${R.cup.n})` : ""}${nb ? " · 최고 점수!" : ""}${R.saveMsg ? " · " + R.saveMsg : ""}  (Enter: 메뉴)`, R.rank <= 3); }, 1200);
             }
             if (me.s > C.L - 1) me.s = C.L - 1;
             // 소리: 내 엔진 · 가까운 상대 엔진 · 바람 · 타이어 · 벽 · 흙길
@@ -1960,14 +2014,14 @@
         function place(dt) {
             const R = race, C = R.C;
             for (const c of R.all) {
-                const w = carWorld(c), yaw = c.me ? c.yaw + c.slip : c.opp ? Math.PI : Math.atan2(c.dl || 0, Math.max(0.01, c.v * dt));
+                const w = carWorld(c), yaw = c.me ? c.yaw + c.slip : c.opp ? Math.PI : Math.atan2(c.dl || 0, Math.max(0.6 * dt, c.v * dt)) * (c.v > 1 ? 1 : 0) + (c.slip || 0);
                 const hd = w.th + yaw, ahead = at(C, c.s + 2), behind = at(C, c.s - 2), pitch = Math.atan2(ahead.y - behind.y, 4);
                 c.mesh.position.set(w.x, w.y, w.z); c.mesh.rotation.set(0, 0, 0); c.mesh.rotation.y = Math.PI / 2 - hd; c.mesh.rotateX(-pitch);
                 for (const wh of c.mesh.userData.wheels) wh.rotation.x += c.v * dt / 0.35;
                 if (c.me && c.mesh.userData.steer) { const a = clamp(-(c.steer * 0.42) + c.slip * 0.6, -0.55, 0.55); for (const w2 of c.mesh.userData.steer) w2.rotation.y += (a - w2.rotation.y) * Math.min(1, dt * 12); }   // 앞바퀴가 핸들 방향으로 꺾임 (미끄러질 때는 반대로)
                 if (!c.mesh.userData.hq) for (const b of c.mesh.userData.tail.children) { if (b.userData.z0 == null) b.userData.z0 = b.position.z; const L = 1; b.scale.z = L; b.position.z = b.userData.z0 - (L - 1) * 0.02; }   // 미등 잔상은 빛 번짐이 대신함
-                c.mesh.userData.tail.material.color.setHex(c.me && (keys.ArrowDown || keys.s) ? 0xff4050 : world.M.night ? 0xc01020 : 0x701018); if (st.q) c.mesh.userData.tail.material.color.multiplyScalar(c.me && (keys.ArrowDown || keys.s) ? 5 : world.M.night ? 2.6 : 1);
-                c.wx = w.x; c.wz = w.z; c.hd = c.me ? hd - c.slip : hd;
+                const bk = c.me ? keys.ArrowDown || keys.s : c.brk; c.mesh.userData.tail.material.color.setHex(bk ? 0xff4050 : world.M.night ? 0xc01020 : 0x701018); if (st.q) c.mesh.userData.tail.material.color.multiplyScalar(bk ? 5 : world.M.night ? 2.6 : 1);
+                c.wx = w.x; c.wz = w.z; c.hd = hd - (c.slip || 0);
             }
             if (R.ghost) { const G = R.ghost, w = carWorld(G), hd = w.th + G.yaw, ah = at(C, G.s + 2), bh = at(C, G.s - 2); G.mesh.position.set(w.x, w.y, w.z); G.mesh.rotation.set(0, 0, 0); G.mesh.rotation.y = Math.PI / 2 - hd; G.mesh.rotateX(-Math.atan2(ah.y - bh.y, 4)); for (const wh of G.mesh.userData.wheels) wh.rotation.x += G.v * dt / 0.35; G.mesh.visible = R.t > 0 && Math.hypot(w.x - cam.position.x, w.z - cam.position.z) > 3.4; }
             const me = R.me, shk = Math.min(1, (me.v / 32) ** 2) * 0.05 + R.shake * 0.35, rs = () => (Math.random() - 0.5) * shk, w = { x: me.mesh.position.x, y: me.mesh.position.y, z: me.mesh.position.z }, dx = Math.cos(me.hd), dz = Math.sin(me.hd);
@@ -2039,14 +2093,19 @@
                 hx.fillStyle = "#000a"; hx.fillRect(8, 30, 222, 210);
                 txt(`${(map.ghost ? map.gi : map.idx) + 1}/${MAPS[st.gm].length}  ${map.name}`, 16, 45, "#fff", 12, "left", 206);
                 const NC = map.free && netCourses();
-                if (NC) { let L = 0; for (const e of NC.E) L += e.C.L; txt(`실제 도로 · 길 ${new Set(NC.E.map((e) => e.name)).size}개 · ${(L / 1000).toFixed(1)}km 이어짐 · 평지`, 16, 59, "#9fe0b0", 11, "left", 206); txt("갈림길에서 길을 골라 자유롭게 달리기", 16, 72, "#ffd479", 11, "left", 206); }
+                if (NC) { let L = 0; for (const e of NC.E) L += e.C.L; txt(`실제 도로 · 길 ${new Set(NC.E.map((e) => e.name)).size}개 · ${(L / 1000).toFixed(1)}km 이어짐 · 평지`, 16, 59, "#9fe0b0", 11, "left", 206); txt("제한 시간 안에 짐을 안 다치게 배달", 16, 72, "#ffd479", 11, "left", 206); { const V = DLV(); txt(V.n ? `${dlvRank(V.w)} · 배달 ${V.n}건 · ${won(V.w)}` : "아직 배달 기록 없음", 16, 85, "#ff9ad0", 11, "left", 206); } }
                 else if (!C.real && map.road) txt("실제 도로 자료 준비 중 · 지금은 임시 코스", 16, 59, "#ffb86b", 11, "left", 206); else if (C.real) { const drop = Math.round(C.y[0] - Math.min(...C.y)); const rw = window.R3D_ROADS[map.road] || {}; txt(`실제 도로 · ${(C.L / 1000).toFixed(1)}km · 높이차 ${drop}m · ${E.name}`, 16, 59, "#cfe", 11, "left", 206); if (rw.w) txt(`길 폭 ${rw.w}m · ${rw.ln ? rw.ln + "차로" : "차로 수 자료 없음(2차로로 계산)"}${rw.ow ? " · 일방통행" : ""}`, 16, 85, "#9fd", 11, "left", 206); if (map.note) txt(map.note, 16, 221, "#ffb86b", 11, "left", 206); txt("© OpenStreetMap contributors · Open-Meteo", 16, 234, "#b4aec6", 11, "left", 206); } else txt(`${E.name}${E.name.includes("길") ? "" : " · " + SURF_N[E.surf]} · ${(map.len / 1000).toFixed(1)}km`, 16, 59, "#cfe", 11, "left", 206);
                 if (!NC) txt("어려움 " + "★".repeat(1 + Math.round(map.d * 4)) + "☆".repeat(4 - Math.round(map.d * 4)), 16, 72, "#ffd479", 11);
                 if (!NC) txt(bk ? `최고 기록 ${fmtT(bk)}` : "최고 기록 없음", 222, 72, "#b4aec6", 11, "right", 100);
+                if (!map.ghost && !map.free && map.mode === "touge") { const w = load(winKey(map), 0) | 0, L = MAPS[st.gm], n = L.filter((m) => load(winKey({ ...m, rev: false }), 0) | 0 || load(winKey({ ...m, rev: true }), 0) | 0).length; txt((w ? `이김 (${DIFF[clamp(w - 1, 0, 2)].n})` : "아직 못 이김") + ` · 이긴 고개 ${n}/${L.length}`, 16, 98, w ? "#7ee0a0" : "#b4aec6", 11, "left", 206); }
+                if (!map.ghost && map.mode === "rally") { const c = cupOf(map.idx), p = load("rp." + map.idx, 0) | 0; txt(`컵 ${c.c + 1} (${c.c * 4 + 1}~${c.c * 4 + 4}번 맵) ${c.t}/100점 · ${c.n}`, 16, 85, "#7fe3f0", 11, "left", 206); txt(p ? `이 맵 가장 좋은 점수 ${p}점` : "이 맵 점수 없음 (1위 25점)", 16, 98, "#b4aec6", 11, "left", 206); }
                 // 코스 모양 미리보기 (출발 초록 · 도착 흰색)
                 if (NC) { let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity; for (const e of NC.E) for (const p of e.pts) { x0 = Math.min(x0, p[0]); z0 = Math.min(z0, p[1]); x1 = Math.max(x1, p[0]); z1 = Math.max(z1, p[1]); }
-                    const sc = Math.min(196 / (x1 - x0 || 1), 150 / (z1 - z0 || 1)), ox = 119 - (x0 + x1) / 2 * sc, oz = 160 - (z0 + z1) / 2 * sc;
-                    for (const e of NC.E) { hx.strokeStyle = e.id === netFe(map) ? "#7ee0a0" : "#d8d8d8"; hx.lineWidth = e.id === netFe(map) ? 2.5 : 1.2; hx.beginPath(); e.pts.forEach((p, i) => (i % 3 && i < e.pts.length - 1 ? 0 : i ? hx.lineTo(ox + p[0] * sc, oz + p[1] * sc) : hx.moveTo(ox + p[0] * sc, oz + p[1] * sc))); hx.stroke(); }
+                    const sc = Math.min(196 / (x1 - x0 || 1), 130 / (z1 - z0 || 1)), ox = 119 - (x0 + x1) / 2 * sc, oz = 170 - (z0 + z1) / 2 * sc;
+                    const mk = netFe(map) + ":" + HK; if (!NC.pic || NC.pic.k !== mk) { const cv = document.createElement("canvas"); cv.width = W * HK; cv.height = H * HK; const g2 = cv.getContext("2d"); g2.scale(HK, HK);
+                    for (const e of NC.E) { g2.strokeStyle = e.id === netFe(map) ? "#7ee0a0" : "#d8d8d8"; g2.lineWidth = e.id === netFe(map) ? 2.5 : 1.2; g2.beginPath(); e.pts.forEach((p, i) => (i % 3 && i < e.pts.length - 1 ? 0 : i ? g2.lineTo(ox + p[0] * sc, oz + p[1] * sc) : g2.moveTo(ox + p[0] * sc, oz + p[1] * sc))); g2.stroke(); }
+                    NC.pic = { k: mk, cv }; }
+                    hx.drawImage(NC.pic.cv, 0, 0, W, H);
                     const a = NC.E[netFe(map)].pts[0]; hx.fillStyle = "#7ee0a0"; hx.fillRect(ox + a[0] * sc - 3, oz + a[1] * sc - 3, 6, 6); }
                 else { let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity; for (const p of C.pts) { x0 = Math.min(x0, p[0]); z0 = Math.min(z0, p[1]); x1 = Math.max(x1, p[0]); z1 = Math.max(z1, p[1]); }
                     const sc = Math.min(196 / (x1 - x0 || 1), 92 / (z1 - z0 || 1)), ox = 119 - (x0 + x1) / 2 * sc, oz = 157 - (z0 + z1) / 2 * sc;
@@ -2082,6 +2141,9 @@
             txt(fmtT(Math.max(0, me.fin || R.t)), 10, 46, "#fff", 11);
             if (!R.free) txt(`남은 ${Math.max(0, (C.L - 12 - me.s) / 1000).toFixed(2)}km`, 10, 60, "#cfe", 11);
             if (st.view !== 2) { txt(`${Math.round(me.v * 3.6)}`, W - 96, H - 12, "#fff", 24, "right"); txt("km/h", W - 92, H - 12, "#c8c4d4", 11); }   // 속도: 오른쪽 아래 구석([☰ 메뉴] 손잡이 자리)을 피해 왼쪽으로 옮김
+            if (!R.free && R.say) txt(R.say.t, W / 2, 112, R.say.col, 15, "center");
+            if (R.battle) { txt(`드리프트 ${((R.drift || 0) + Math.round(R.dr || 0)).toLocaleString("ko-KR")}점`, 10, 74, R.dr > 0 ? "#ffd479" : "#b4aec6", 11); }
+            else if (R.ai.length && !R.free && R.phase === "go" && !me.fin) { let f = null, b = null; for (const c of R.ai) if (!c.fin) { const d = c.s - me.s; if (d > 0 && (f == null || d < f)) f = d; if (d <= 0 && (b == null || -d < b)) b = -d; } txt([f != null ? `앞차 ${Math.round(f)}m` : "맨 앞", b != null ? `뒤차 ${Math.round(b)}m` : ""].filter(Boolean).join(" · "), 10, 74, "#ffd479", 11); }
             // 코너 안내 (페이스노트)
             const pn = pacenote(C, me.s);
             if (pn.g && !me.fin && R.phase !== "count") {
@@ -2254,7 +2316,7 @@
                 if (k === "Enter" || k === " ") { st.note = ""; newRace().catch((er) => { st.mode = "error"; st.err = String(er.message || er); }); }
             } else if (st.mode === "race") {
                 if (k === "Enter" && race && race.phase === "done") { clearOv(); endSound(); buildMenu(); st.mode = "menu"; }
-                if (k === "r" && race && race.phase === "go") { const me = race.me; me.lat = LANES[1]; me.yaw = 0; me.v = Math.min(me.v, 5); }   // 길 가운데로 되돌리기
+                if (k === "r" && race && race.phase === "go") { const me = race.me; me.lat = race.free ? 1.9 : LANES[1]; me.slip = 0; me.drift = false; me.yaw = 0; me.v = Math.min(me.v, 5); }   // 길 가운데로 되돌리기
                 if (k === "q") { clearOv(); endSound(); buildMenu(); st.mode = "menu"; }
             } else if (st.mode === "error" && k === "Enter") recover();
         }
