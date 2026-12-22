@@ -129,7 +129,8 @@ window.R3D_SOUND = (ENG) => {
     // ================================================================ 계속 나는 소리: 바람 · 노면 · 타이어 · 벽 긁힘 · 흙길 · 브레이크 + 주변(비 · 풀벌레 · 새 · 관중)
     let loops = null;
     function loopsOn(E) {   // E: { rain, wet, snow, night, day, wall, crowd, city } 코스 분위기
-        if (!ctx() || loops) return; E = E || {}; const t = ac.currentTime, mk = (type, f, q, to) => { const s = noiseSrc(t), b = filt(type, f, q), g = G(0); s.connect(b); b.connect(g); g.connect(to || fxg); return { s, b, g }; };
+        if (!ctx() || loops) return; E = E || {}; for (const k of ["crunch", "glass", "crowd", "crash", "snare", "tamb", "hat", "scrub", "squeal"]) smp(k);   // 달리는 도중 처음 쓸 때 멈칫하지 않게 미리 만듦
+        const t = ac.currentTime, mk = (type, f, q, to) => { const s = noiseSrc(t), b = filt(type, f, q), g = G(0); s.connect(b); b.connect(g); g.connect(to || fxg); return { s, b, g }; };
         const sc = { g: G(0), s: noiseSrc(t) }; for (const [f, q, a] of [[180, 1, 1.2], [950, 5, 0.6], [2300, 7, 0.5], [4200, 6, 0.3]]) { const b = filt("bandpass", f, q), bg = G(a); sc.s.connect(b); b.connect(bg); bg.connect(sc.g); } sc.g.connect(fxg);
         loops = { E, wind: mk("bandpass", 600, 0.4), gust: mk("bandpass", 1700, 0.7), roll: mk("lowpass", 150, 0.8), hum: mk("bandpass", 320, 1.6), gravel: mk("lowpass", 300, 1), stones: mk("bandpass", 2600, 1.4), wet: mk("bandpass", 5200, 0.6), brake: mk("bandpass", 2900, 9), squeal: loopS(fxg, "squeal"), scrub: loopS(fxg, "scrub"), scrape: sc, amb: [], ph: 0 };
         const A = (k, v, sp) => { const l = loopS(amb, k); l.g.gain.setTargetAtTime(v, t, 0.8); l.v = v; l.sp = sp; l.k = k; loops.amb.push(l); };   // sp: 빨리 달리면 묻히는 정도
