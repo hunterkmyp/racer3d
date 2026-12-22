@@ -66,3 +66,6 @@
 
 ## 차 모델 v3 (v73)
 - `cars3.js`: 차 20대는 곡면을 계산으로 만든 새 디자인 (받아 온 모델 없음 · 실제 차종 · 이름 · 상표 아님). 옛 모델 파일 `cars_hq.js`는 이제 쓰지 않음.
+
+## v75 추가
+- `terrain3d.js`: 서울 땅 높이판(50m 칸)과 산 터널 132개의 자리. 높이는 Copernicus DEM GLO-30 에서 건물 높이를 걷어 내고 길을 따라 다듬은 것 — © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved · 2026-12-22 받음. 터널 자리: © OpenStreetMap contributors (ODbL)

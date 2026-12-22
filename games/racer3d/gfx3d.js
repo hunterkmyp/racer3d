@@ -89,17 +89,17 @@ window.R3D_GFX = function (T, renderer) {
     }
     // 먼 건물 상자: 층 · 창문을 계산으로 새김 (밤에는 집집마다 다르게 불이 켜짐)
     function boxWin(m, night) {
-        return inject(m, "bwin" + (night ? "n" : "d"), {
-            color: `vec3 wn = normalize(vWN); float wall = step(abs(wn.y), .5); vec2 wc = vec2(dot(vWP.xz, vec2(-wn.z, wn.x)), vWP.y); vec2 cl = wc / vec2(2.7, 3.1), fw = fwidth(cl); vec2 id = floor(cl), f = fract(cl);
+        return inject(m, "bwin" + (night ? "n" : "d"), { vh: "attribute float aB; varying float vB;\n", vb: "vB = aB;", fh: "varying float vB;\n",   // aB = 건물이 선 땅 높이
+            color: `vec3 wn = normalize(vWN); float wall = step(abs(wn.y), .5); vec2 wc = vec2(dot(vWP.xz, vec2(-wn.z, wn.x)), (vWP.y - vB)); vec2 cl = wc / vec2(2.7, 3.1), fw = fwidth(cl); vec2 id = floor(cl), f = fract(cl);
               float kF = clamp(1.35 - max(fw.x, fw.y) * 1.9, 0., 1.), hs = h21(floor(wc.xx / 41.) + floor(wn.xz * 7. + .37)), wd = mix(.27, .4, hs);
-              vec2 e = clamp((vec2(wd, .3) - abs(f - vec2(.5, .55))) / max(fw, vec2(.001)) + .5, 0., 1.); float win = mix(wd * 1.2, e.x * e.y, kF) * wall * step(3.1, vWP.y);
+              vec2 e = clamp((vec2(wd, .3) - abs(f - vec2(.5, .55))) / max(fw, vec2(.001)) + .5, 0., 1.); float win = mix(wd * 1.2, e.x * e.y, kF) * wall * step(3.1, (vWP.y - vB));
               float bn = NX(vec2(wc.x / 37., wc.y / 29.) + hs).r, st = NX(vec2(wc.x / 4.1, wc.y / 41.)).r;
               diffuseColor.rgb *= mix(.72 + .4 * NX(vWP.xz / 13.).r, (.74 + .4 * bn) * (1. - .2 * smoothstep(.55, .85, st)), wall); diffuseColor.rgb *= 1. - .16 * wall * kF * smoothstep(.06, .0, f.y);
-              diffuseColor.rgb *= mix(1., .62 + .38 * smoothstep(0., 3.4, vWP.y), wall);
-              float sh1 = wall * step(vWP.y, 2.7) * step(.12, f.x) * step(.5, vWP.y); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.035, .04, .05), sh1 * .75 * kF);
+              diffuseColor.rgb *= mix(1., .62 + .38 * smoothstep(0., 3.4, (vWP.y - vB)), wall);
+              float sh1 = wall * step((vWP.y - vB), 2.7) * step(.12, f.x) * step(.5, (vWP.y - vB)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.035, .04, .05), sh1 * .75 * kF);
               diffuseColor.rgb = mix(diffuseColor.rgb, ${night ? "vec3(.02,.025,.035)" : "vec3(.07,.095,.125)"}, win * .92);`,
             rough: "roughnessFactor = mix(roughnessFactor, .12, win * kF);", metal: "metalnessFactor = mix(metalnessFactor, .35, win * kF);",
-            emi: night ? "totalEmissiveRadiance += diffuseColor.rgb * (vec3(1., .6, .32) * .34 * exp(-vWP.y / 9.) + vec3(.1, .09, .16) * .5) * wall; float on = h21(id + floor(wn.xz * 9. + .37) * 17.); vec3 lt = mix(vec3(1., .66, .32), vec3(.75, .88, 1.), step(.8, fract(on * 37.))); totalEmissiveRadiance += lt * win * mix(.12, step(.8, on), kF) * (.18 + .75 * pow(fract(on * 91.), 1.6)); totalEmissiveRadiance += vec3(1., .72, .42) * sh1 * kF * step(.6, h21(id + 3.)) * .5;" : "" });
+            emi: night ? "totalEmissiveRadiance += diffuseColor.rgb * (vec3(1., .6, .32) * .34 * exp(-(vWP.y - vB) / 9.) + vec3(.1, .09, .16) * .5) * wall; float on = h21(id + floor(wn.xz * 9. + .37) * 17.); vec3 lt = mix(vec3(1., .66, .32), vec3(.75, .88, 1.), step(.8, fract(on * 37.))); totalEmissiveRadiance += lt * win * mix(.12, step(.8, on), kF) * (.18 + .75 * pow(fract(on * 91.), 1.6)); totalEmissiveRadiance += vec3(1., .72, .42) * sh1 * kF * step(.6, h21(id + 3.)) * .5;" : "" });
     }
     // 실사 건물 그림(facMat): 어두운 유리 칸이 하늘을 비춤
     const GLASS = { rough: "float gl0 = (1. - smoothstep(.1, .26, LUM(sampledDiffuseColor.rgb))) * step(.5, 1. - vFac.z) * smoothstep(.0, .06, sampledDiffuseColor.b + .06 - sampledDiffuseColor.r * .8); roughnessFactor = mix(roughnessFactor, .1, gl0);", metal: "metalnessFactor = mix(metalnessFactor, .5, gl0); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.2, .24, .29), gl0 * .6);" };
