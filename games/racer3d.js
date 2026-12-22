@@ -1,6 +1,7 @@
 // games/racer3d.js — 3D 레이서: three.js 로 그리는 3D 레이싱 (차 뒤 시점 · 운전석 시점)
-//   모드: 고갯길(한국 20 · 일본 20) · 랠리 20맵 · 밤 드라이브(서울 서울 25개 구 실제 도로) × 겨루기 / 고스트 타임어택
+//   모드: 고갯길(한국 20 · 일본 20) · 랠리 20맵 · 밤 드라이브(서울 25개 구 실제 도로) × 겨루기 / 고스트 타임어택
 //   코스: 고갯길·밤 드라이브는 games/racer3d/roads3d.js 의 실제 도로 자료 (도로·건물 © OpenStreetMap contributors · 표고 Open-Meteo), 랠리는 씨앗으로 만든 코스. 달리는 데 인터넷이 필요 없다.
+//   그래픽(하늘 · 길 · 나무 · 창문 무늬 · 후처리): games/racer3d/gfx3d.js (직접 만듦 · 꼭 있어야 함)
 //   그래픽 라이브러리: games/racer3d/three3d.js (three.js 0.170.0, MIT) · 차 모델: games/racer3d/cars_hq.js (Blender 로 만든 새 디자인 20대) — 처음 열 때 불러옴
 //   인터넷: 사용자가 [B] 로 라디오를 고를 때만 Radio Browser 공개 목록과 방송 주소에 접속 (그 밖에는 없음)
 "use strict";
@@ -51,13 +52,13 @@
     const MODE_N = { jp: "고갯길 · 일본 · 라이벌 배틀 (1:1)", kr: "고갯길 · 한국 · 라이벌 배틀 (1:1)", gjp: "고갯길 · 일본 · 고스트 타임어택", gkr: "고갯길 · 한국 · 고스트 타임어택", rally: "랠리 · 10대 레이스", grally: "랠리 · 고스트 타임어택", city: "밤 드라이브 · 자유 드라이브 (서울 25개 구)", gcity: "밤 드라이브 · 고스트 타임어택" }, MODES = ["kr", "gkr", "jp", "gjp", "rally", "grally", "city", "gcity"];
     // 시작 메뉴: 모드 → (고갯길) 지역 → 방식
     const PICK = [
-        { t: "모드 고르기", o: [["고갯길", "실제 고갯길 · 한국 20개 · 일본 20개"], ["랠리", "흙길 · 눈길 20맵"], ["밤 드라이브", "서울 서울 25개 구 실제 도로 · 자유 드라이브"]] },
+        { t: "모드 고르기", o: [["고갯길", "실제 고갯길 · 한국 20개 · 일본 20개"], ["랠리", "흙길 · 눈길 20맵"], ["밤 드라이브", "서울 25개 구 실제 도로 · 자유 드라이브"]] },
         { t: "고갯길 · 지역 고르기", o: [["한국 고갯길", "미시령 · 한계령 · 대관령 등 20개"], ["일본 고갯길", "하루나 · 아카기 · 이로하자카 등 20개"]] },
     ];
     const PTYPE = [   // 방식 고르기 (모드마다): [이름, 설명, 겨루는 방식인가]
         { t: "고갯길 · 방식 고르기", o: [["라이벌 배틀", "상대 차 1대와 1:1 · 난이도를 고름", 1], ["고스트 타임어택", "혼자 달리기 · 내 기록이나 메달 고스트와 겨룸"]] },
         { t: "랠리 · 방식 고르기", o: [["10대 레이스", "9대와 함께 출발 · 난이도를 고름", 1], ["고스트 타임어택", "혼자 달리기 · 내 기록이나 메달 고스트와 겨룸"]] },
-        { t: "밤 드라이브 · 방식 고르기", o: [["자유 드라이브", "서울 25개 구 전체 · 도시고속도로 · 작은 길 포함 도로 223개 + 동네 골목을 이어 자유롭게 · 갈림길에서 길을 고름"], ["고스트 타임어택", "혼자 달리기 · 내 기록이나 메달 고스트와 겨룸"]] },
+        { t: "밤 드라이브 · 방식 고르기", o: [["자유 드라이브", "서울 25개 구 전체 · 도시고속도로 · 작은 길 포함 도로 541개를 이어 자유롭게 · 갈림길에서 길을 고름"], ["고스트 타임어택", "혼자 달리기 · 내 기록이나 메달 고스트와 겨룸"]] },
     ];
     const GRIP = { touge: 12, tougeSnow: 9, tarmac: 12, dirt: 10.5, gravel: 10, sand: 9.5, snow: 8.5 };
     const SURF_N = { touge: "포장길", tougeSnow: "눈 덮인 포장길", tarmac: "포장길", dirt: "흙길", gravel: "자갈길", sand: "모래길", snow: "눈길" };
@@ -214,8 +215,8 @@
     function loadScript(src) { return new Promise((ok, bad) => { const s = document.createElement("script"); s.src = src; s.onload = ok; s.onerror = () => bad(new Error(src + " 를 불러오지 못했습니다.")); document.head.appendChild(s); }); }
     let libP = null;
     function lib() {
-        if (window.R3D_THREE && window.R3D_ROADS && window.R3D_CARS_HQ) return Promise.resolve();
-        if (!libP) libP = (window.R3D_THREE ? Promise.resolve() : loadScript(BASE + "racer3d/three3d.js")).then(() => (window.R3D_ROADS ? 0 : loadScript(BASE + "racer3d/roads3d.js"))).then(() => (window.R3D_ALLEY ? 0 : loadScript(BASE + "racer3d/alley3d.js").catch(() => 0))).then(() => (window.R3D_BG ? 0 : loadScript(BASE + "racer3d/bg3d.js").catch(() => 0))).then(() => (window.R3D_CARS_HQ ? 0 : loadScript(BASE + "racer3d/cars_hq.js").catch(() => 0))).then(() => (window.R3D_CITY ? 0 : loadScript(BASE + "racer3d/city3d.js").catch(() => 0)));   // 고급 차 모델은 없어도 됨
+        if (window.R3D_THREE && window.R3D_GFX && window.R3D_ROADS && window.R3D_CARS_HQ) return Promise.resolve();
+        if (!libP) libP = (window.R3D_THREE ? Promise.resolve() : loadScript(BASE + "racer3d/three3d.js")).then(() => (window.R3D_GFX ? 0 : loadScript(BASE + "racer3d/gfx3d.js"))).then(() => (window.R3D_ROADS ? 0 : loadScript(BASE + "racer3d/roads3d.js"))).then(() => (window.R3D_ALLEY ? 0 : loadScript(BASE + "racer3d/alley3d.js").catch(() => 0))).then(() => (window.R3D_BG ? 0 : loadScript(BASE + "racer3d/bg3d.js").catch(() => 0))).then(() => (window.R3D_CARS_HQ ? 0 : loadScript(BASE + "racer3d/cars_hq.js").catch(() => 0))).then(() => (window.R3D_CITY ? 0 : loadScript(BASE + "racer3d/city3d.js").catch(() => 0)));   // 고급 차 모델은 없어도 됨
         return libP;
     }
     const WX = [null, "t_day", "t_dawn", "t_dusk", "t_night", "t_rain", "t_fog", "t_snow"];   // 고갯길 시간·날씨 고르기 (0 = 코스 기본)
@@ -511,6 +512,13 @@
             g.fillStyle = "rgba(225,225,215,1)"; g.fillRect(0, 0, w, 22); g.fillStyle = "rgba(80,80,72,.7)"; g.fillRect(0, 22, w, 4);   // 위 턱
             for (let x = 0; x < w; x += 128) for (let k = 0; k < 6; k++) { g.fillStyle = "rgba(70,70,60,.35)"; g.fillRect(x + 20 + R() * 90, 30 + R() * 200, 2, 10 + R() * 40); }   // 물 흐른 자국
         });
+    }
+    function rockGeo(T) {   // 바위: 모난 덩어리
+        const g = new T.IcosahedronGeometry(0.5, 2), p = g.attributes.position, v = new T.Vector3(), C = [[0.7, 0.5, 0.3], [-0.6, 0.65, 0.35], [0.2, 0.75, -0.6], [-0.5, 0.1, -0.8], [0.9, -0.1, -0.35], [0.1, 0.2, 0.95], [-0.95, -0.05, 0.1]].map((a) => new T.Vector3(...a).normalize());
+        for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i); C.forEach((c, k) => { const d = v.dot(c), m = 0.36 + (k % 3) * 0.035; if (d > m) v.addScaledVector(c, m - d); }); v.multiplyScalar(1 + 0.05 * Math.sin(v.x * 17 + v.z * 23) * Math.sin(v.y * 19)); p.setXYZ(i, v.x, v.y, v.z); } g.computeVertexNormals(); return g;
+    }
+    function mtGeo(T) {   // 먼 산: 골이 진 봉우리 (고깔 대신)
+        const g = new T.ConeGeometry(1, 1, 28, 9), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), r = Math.hypot(x, z), a = Math.atan2(z, x), f = y + 0.5; if (r < 1e-4) continue; const k = 1 + 0.2 * Math.sin(a * 5 + f * 4) * (1 - f) + 0.11 * Math.sin(a * 11 + 1.3 - f * 7) + 0.07 * Math.sin(a * 17 + f * 13); p.setX(i, x * k); p.setZ(i, z * k); p.setY(i, y + 0.05 * Math.sin(a * 7 + f * 9) * (1 - f)); } g.computeVertexNormals(); return g;
     }
     // 하늘 반사판 (위: 하늘색 · 가운데: 지평선 안개색 · 아래: 땅색 · 해 쪽 밝은 점)
     function makeEnv(T, renderer, M) {
@@ -903,11 +911,12 @@
         wrap.appendChild(glc); wrap.appendChild(fxc); wrap.appendChild(hud); el.appendChild(wrap);
         const elBg = el.style.background; el.style.background = "#000";   // 무대에 꽉 채우고(16:9 유지) 남는 곳은 검게 — 닫을 때 되돌림
         let HK = 2;   // 글씨(HUD) 캔버스 배율: 화면에 보이는 크기 그대로 (3D 화질 P 와 따로) — 좌표는 늘 480×270 기준
+        let refit = null;   // 창 크기가 바뀌면 3D 그리는 크기도 맞춤
         const fit = () => {
             const k = Math.max(0.25, Math.min(el.clientWidth / W, el.clientHeight / H)), cw = Math.max(1, Math.floor(W * k)), ch = Math.max(1, Math.floor(H * k));
             wrap.style.width = cw + "px"; wrap.style.height = ch + "px";
             const hw = Math.round(clamp(cw * Math.min(2, window.devicePixelRatio || 1), W * 2, 2880)), hh = Math.round(hw * H / W);
-            if (hud.width !== hw || hud.height !== hh) { hud.width = hw; hud.height = hh; } HK = hud.width / W;
+            if (hud.width !== hw || hud.height !== hh) { hud.width = hw; hud.height = hh; } HK = hud.width / W; if (refit) refit();
         };
         fit(); const ro = new ResizeObserver(fit); ro.observe(el);
         const hx = hud.getContext("2d");
@@ -959,13 +968,13 @@
         function radioOff() { if (RADIO.el) { const a = RADIO.el; RADIO.el = null; stopEl(a); } }
         const bgmStart = () => { if (st.snd === "music") { AUD.music.play(st.songI); st.songI = (st.songI + 1) % SONGS.length; save("songI", st.songI); if (race) race.songT = 4; } else if (st.snd === "radio") radioOn(false); };
         const bgmStop = () => { AUD.music.stop(); RADIO.gen++; RADIO.again = false; radioOff(); };   // gen: 기다리던 라디오 시도를 무효로 함
-        const st = { keyHelp: load("keyHelp", true) !== false, sndM: ((v) => (v === "music" || v === "off" ? v : v === "radio" ? "music" : null))(load("snd", "")) || (load("music", true) ? "music" : "off"), sndC: load("sndC", "radio") === "off" ? "off" : "radio", radioErr: 0, songI: clamp(load("songI", 0) | 0, 0, SONGS.length - 1), q: clamp(load("q", 1) | 0, 0, 3), diff: clamp(load("diff", 1) | 0, 0, 2), wx: clamp(load("wx", 0) | 0, 0, WX.length - 1), paint: clamp(load("paint", 0) | 0, 0, PAINT.length - 1), gsel: clamp(load("gsel", 0) | 0, 0, 3), rn: !!load("rn", false), gfx: 1, mode: "load", gm: MODES.includes(load("gm", "kr")) ? load("gm", "kr") : "kr", pk: { lv: 0, i: 0 }, up: !!load("up", false), cwx: clamp(load("cwx", 0) | 0, 0, 3), mapI: (() => { const o = load("mapI", {}), r = {}; for (const g of Object.keys(MAPS)) { const v = o && typeof o === "object" ? o[g] : 0, n = MAPS[g].length; r[g] = typeof v === "number" && isFinite(v) ? ((Math.floor(v) % n) + n) % n : 0; } return r; })(), carId: Object.assign({ jp: "j_hayate", kr: "k_hanul", gjp: "j_hayate", gkr: "k_hanul", rally: "j_fujin", grally: "j_fujin", city: "j_tsuba", gcity: "j_tsuba" }, load("carId", {})), car: load("car", 0), view: clamp(load("view", 0) | 0, 0, 2), music: load("music", true), msg: "그래픽 불러오는 중...", err: "" };
+        const st = { keyHelp: load("keyHelp", true) !== false, sndM: ((v) => (v === "music" || v === "off" ? v : v === "radio" ? "music" : null))(load("snd", "")) || (load("music", true) ? "music" : "off"), sndC: load("sndC", "radio") === "off" ? "off" : "radio", radioErr: 0, songI: clamp(load("songI", 0) | 0, 0, SONGS.length - 1), q: clamp(load("q2", window.matchMedia && matchMedia("(pointer: coarse)").matches ? 1 : 2) | 0, 0, 3), qSet: load("q2", null) != null, diff: clamp(load("diff", 1) | 0, 0, 2), wx: clamp(load("wx", 0) | 0, 0, WX.length - 1), paint: clamp(load("paint", 0) | 0, 0, PAINT.length - 1), gsel: clamp(load("gsel", 0) | 0, 0, 3), rn: !!load("rn", false), gfx: 1, mode: "load", gm: MODES.includes(load("gm", "kr")) ? load("gm", "kr") : "kr", pk: { lv: 0, i: 0 }, up: !!load("up", false), cwx: clamp(load("cwx", 0) | 0, 0, 3), mapI: (() => { const o = load("mapI", {}), r = {}; for (const g of Object.keys(MAPS)) { const v = o && typeof o === "object" ? o[g] : 0, n = MAPS[g].length; r[g] = typeof v === "number" && isFinite(v) ? ((Math.floor(v) % n) + n) % n : 0; } return r; })(), carId: Object.assign({ jp: "j_hayate", kr: "k_hanul", gjp: "j_hayate", gkr: "k_hanul", rally: "j_fujin", grally: "j_fujin", city: "j_tsuba", gcity: "j_tsuba" }, load("carId", {})), car: load("car", 0), view: clamp(load("view", 0) | 0, 0, 2), music: load("music", true), msg: "그래픽 불러오는 중...", err: "" };
         const cityNow = () => !!((st.mode === "race" && race ? race.map : curMap()) || {}).city;   // 밤 드라이브: 라디오만 · 고갯길·랠리: 게임 음악만
         Object.defineProperty(st, "snd", { get: () => (cityNow() ? st.sndC : st.sndM), set: (v) => { if (cityNow()) st.sndC = v === "radio" ? "radio" : "off"; else st.sndM = v === "music" ? "music" : "off"; } });
         const sndKey = () => (cityNow() ? "sndC" : "snd");
         const keys = {}; let raf = 0, alive = true, last = 0, dead = false, glLost = false;   // dead: loop 가 오류로 멈춤 · glLost: WebGL 연결 끊김
         const AUD = makeAudio();
-        let T, renderer, scene, cam, carProto = {}, world = null, race = null, menu = null;
+        let T, GX, renderer, scene, cam, carProto = {}, world = null, race = null, menu = null;
         api.status("3D 레이서");
 
         lib().then(() => {
@@ -973,13 +982,21 @@
             T = window.R3D_THREE.THREE;
             try { renderer = new T.WebGLRenderer({ canvas: glc, antialias: false, powerPreference: "high-performance" }); }
             catch (e) { st.mode = "error"; st.err = "3D 그래픽(WebGL)을 켤 수 없습니다: " + e.message; return; }
-            renderer.setPixelRatio(1); applyPix();
-            return loadCars();
+            renderer.setPixelRatio(1); GX = window.R3D_GFX(T, renderer); applyPix();
+            refit = () => { try { if (alive && !glLost) applyPix(); } catch { /* 무시 */ } }; return loadCars();
         }).then(() => { if (!alive || st.mode === "error") return; buildMenu(); st.mode = "menu"; }).catch((e) => { st.mode = "error"; st.err = String(e.message || e); });
         raf = requestAnimationFrame(loop);
 
-        const QN = ["굵은 픽셀", "보통 (480)", "선명 (960)", "아주 선명 (1440)"], QK = [0.6, 1, 2, 3];
-        function applyPix() { if (!renderer) return; const k = QK[st.q] || 1; renderer.setSize(Math.round(W * k), Math.round(H * k), false); glc.style.imageRendering = k >= 2 ? "auto" : "pixelated"; }   // 화질: 그리는 해상도 (P 로 바꿈)
+        const QN = ["굵은 픽셀", "가볍게", "선명", "최고"];
+        function applyPix() {   // 화질 (P): 0 굵은 픽셀 · 1 화면 크기의 80%까지 · 2 화면 크기 그대로 + 틈 그늘 · 3 화면보다 촘촘히(1.5배) + 큰 그림자
+            if (!renderer) return; const q = st.q, cw = wrap.clientWidth || W * 2, dpr = Math.min(window.devicePixelRatio || 1, q === 1 ? 1.5 : 2);
+            const w = q === 0 ? W * 0.6 : clamp(cw * dpr * (q === 1 ? 0.8 : q === 3 ? 1.5 : 1), W, q === 1 ? 1440 : q === 2 ? 2560 : 3840), pw = Math.round(w), ph = Math.round(w * H / W);
+            if (glc.width !== pw || glc.height !== ph) renderer.setSize(pw, ph, false); glc.style.imageRendering = q ? "auto" : "pixelated"; GX.size(pw, ph, q);
+            if (world && world.sun && world.sun.castShadow) { const S = SHQ[q]; if (world.sun.shadow.mapSize.x !== S[0]) { world.sun.shadow.mapSize.set(S[0], S[0]); if (world.sun.shadow.map) { world.sun.shadow.map.dispose(); world.sun.shadow.map = null; } const c2 = world.sun.shadow.camera; c2.left = c2.bottom = -S[1]; c2.right = c2.top = S[1]; c2.updateProjectionMatrix(); } }
+        }
+        const SHQ = [[1024, 28], [2048, 40], [4096, 75], [4096, 95]];   // 그림자 그림 크기 · 반지름(m)
+        let slow = 0, slowN = 0;   // 느린 기기: 화질을 고른 적이 없으면 스스로 한 단계 낮춤
+        function autoQ(dt) { if (st.qSet || st.q < 1 || dt > 0.2 || document.hidden) return; slow += dt; if (++slowN < 150) return; const f = slowN / slow; slow = slowN = 0; if (f < 38 && race && race.t > 3) { st.q--; applyPix(); st.qMsg = 4; } }
         // 차 원본: 필요한 차만 그때 풀어 냄 (gzip 으로 줄인 glb → Blender 모델). 모델 파일이 없으면 코드로 만든 차로 대신함
         const carWait = {};
         // 도시 꾸밈 자료 (city3d.js · 없어도 됨): Blender 로 구운 건물 겉면 그림 4종 + 길가 소품 모형
@@ -996,25 +1013,27 @@
             return cityP;
         }
         function facMat(k, night, neon, noShop) {   // noShop: 산비탈 집 (1층 가게 없이 위층 그림만) · 건물 겉면: 건물 크기에 맞춰 그림을 반복 (8m × 6m 한 장 · 1층은 가게 그림) · 창문 불은 칸마다 따로 켜짐
-            const F = CITY.fac[k], m = new T.MeshStandardMaterial({ map: F.u, emissiveMap: F.ue, emissive: 0xffffff, emissiveIntensity: night ? 1 : 0.12, roughness: 0.85 });
+            const F = CITY.fac[k], m = new T.MeshStandardMaterial({ map: F.u, emissiveMap: F.ue, emissive: 0xffffff, emissiveIntensity: night ? 1.1 : 0.04, roughness: 0.85 });
             m.onBeforeCompile = (sh) => {
-                sh.uniforms.gMap = { value: F.g }; sh.uniforms.gEm = { value: F.ge }; sh.uniforms.uNeon = { value: neon ? 1 : 0 }; sh.uniforms.uLit = { value: neon ? 0.45 : 0.3 }; sh.uniforms.uOff = { value: noShop ? 12 : 0 };
+                sh.uniforms.gMap = { value: F.g }; sh.uniforms.gEm = { value: F.ge }; sh.uniforms.uNeon = { value: neon ? 1 : 0 }; sh.uniforms.uLit = { value: neon ? 0.34 : 0.26 }; sh.uniforms.uOff = { value: noShop ? 12 : 0 };
                 sh.vertexShader = "varying vec3 vFac; varying vec2 vSeed;\n" + sh.vertexShader.replace("#include <uv_vertex>", `#include <uv_vertex>
                     vec3 fsc = vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz));
                     float along = abs(normal.x) > 0.5 ? fsc.z : fsc.x;
-                    vFac = vec3(uv.x * max(1.0, floor(along / 8.0 + 0.5)), uv.y * fsc.y - 1.0, normal.y > 0.5 ? 1.0 : 0.0); vSeed = floor(instanceMatrix[3].xz);`);
+                    vFac = vec3(uv.x * max(1.0, floor(along / 8.0 + 0.5)), uv.y * fsc.y - 1.0, normal.y > 0.5 ? 1.0 : 0.0); vSeed = mod(floor(instanceMatrix[3].xz), 97.0);`);
                 sh.fragmentShader = "varying vec3 vFac; varying vec2 vSeed; uniform sampler2D gMap; uniform sampler2D gEm; uniform float uNeon; uniform float uLit; uniform float uOff;\n" + sh.fragmentShader
                     .replace("#include <map_fragment>", `float mh = vFac.y + uOff; vec2 tu = vec2(vFac.x, mh < 3.0 ? mh / 3.0 : (mh - 3.0) / 6.0);
                     vec4 sampledDiffuseColor = mh < 3.0 ? texture2D(gMap, tu) : texture2D(map, tu);
                     if (vFac.z > 0.5) sampledDiffuseColor = vec4(0.30, 0.31, 0.33, 1.0);
                     diffuseColor *= sampledDiffuseColor;`)
                     .replace("#include <emissivemap_fragment>", `vec4 emc = mh < 3.0 ? texture2D(gEm, tu) : texture2D(emissiveMap, tu);
-                    float h1 = fract(sin(dot(floor(vec2(vFac.x * 2.0, (mh - 3.0) / 3.0)) + vSeed, vec2(12.9898, 78.233))) * 43758.5453);
-                    float isWin = step(0.85, min(emc.r, min(emc.g, emc.b))) * step(3.0, mh);
-                    vec3 tint = mix(vec3(1.0, 0.86, 0.62), 0.55 + 0.45 * cos(6.2832 * (h1 * 7.0 + vec3(0.0, 0.33, 0.67))), uNeon);
+                    float h1 = fract(sin(dot(floor(vec2(vFac.x * 2.0, (mh - 3.0) / 3.0)) + floor(vSeed + 0.5), vec2(12.9898, 78.233))) * 43758.5453);
+                    float isWin = smoothstep(0.5, 0.9, min(emc.r, min(emc.g, emc.b))) * step(3.0, mh);
+                    vec3 tint = mix(vec3(1.0, 0.86, 0.62), 0.55 + 0.45 * cos(6.2832 * (h1 * 7.0 + vec3(0.0, 0.33, 0.67))), uNeon * 0.8 * step(0.8, fract(h1 * 53.0))) * (0.35 + 0.65 * fract(h1 * 29.0));
                     emc.rgb *= mix(vec3(1.0), tint * step(h1, uLit), isWin);
-                    if (vFac.z > 0.5) emc.rgb = vec3(0.0);
-                    totalEmissiveRadiance *= emc.rgb;`);
+                    if (vFac.z > 0.5) emc.rgb = vec3(0.0); if (uLit > 0.0 && emissive.r > 0.5) emc.rgb += diffuseColor.rgb * vec3(1.0, 0.6, 0.32) * 0.3 * exp(-max(vFac.y, 0.0) / 9.0) * (1.0 - vFac.z);
+                    totalEmissiveRadiance *= emc.rgb;`)
+                    .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\n" + GX.GLASS.rough).replace("#include <metalnessmap_fragment>", "#include <metalnessmap_fragment>\n" + GX.GLASS.metal);
+                sh.fragmentShader = sh.fragmentShader.replace("void main() {", "#define LUM(c) dot(c, vec3(.3,.59,.11))\nvoid main() {");
             };
             m.customProgramCacheKey = () => "r3dfac" + k + (neon ? "n" : "") + (noShop ? "s" : ""); return m;
         }
@@ -1126,11 +1145,11 @@
             disposeWorld(); st.mode = st.mode === "race" ? "menu" : st.mode; applyPix(); renderer.toneMapping = st.gfx ? T.ACESFilmicToneMapping : T.NoToneMapping;
             const M = envOf(curMap());
             scene = new T.Scene(); scene.background = new T.Color(M.sky); scene.fog = new T.Fog(M.fog, 10, 60);
-            scene.add(new T.HemisphereLight(0xffffff, 0x404050, 1.5)); const sun = new T.DirectionalLight(0xffffff, 2.2); sun.position.set(-5, 8, 4); scene.add(sun);   // 차 고르는 화면은 늘 밝게
+            scene.add(new T.HemisphereLight(0xffffff, 0x404050, 0.35)); const sun = new T.DirectionalLight(0xffffff, 1.6); sun.position.set(-1, 9, 5); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.radius = 6; sun.shadow.bias = -0.0005; sun.shadow.normalBias = 0.02; { const c2 = sun.shadow.camera; c2.left = c2.bottom = -7; c2.right = c2.top = 7; c2.far = 30; sun.target.position.set(4, 0, 0); scene.add(sun.target); } scene.add(sun);   // 차 고르는 화면은 늘 밝게
             const fl = new T.Mesh(new T.CylinderGeometry(7, 7, 0.3, 24), new T.MeshLambertMaterial({ color: M.night ? 0x2a2f45 : 0x55606a })); fl.position.y = -0.15; scene.add(fl);
             cam = new T.PerspectiveCamera(40, W / H, 0.1, 200); cam.position.set(2.4, 2.3, 9.5); cam.lookAt(2.4, 0.2, 0);
-            { const E = makeEnv(T, renderer, { ...M, sky: 0x9ab8d8, fog: 0xc8d0d8, grass: 0x404048, night: false }); scene.environment = E.env; scene.userData.envRT = E.rt; }
-            if (st.gfx) { fl.material = new T.MeshStandardMaterial({ color: 0x50545c, roughness: 0.6, metalness: 0.2 }); }
+            { const E = GX.studio(); scene.environment = E.env; scene.userData.envRT = E.rt; scene.background = new T.Color(0x0c0e14); scene.fog = null; }
+            if (st.gfx) { fl.material = new T.MeshStandardMaterial({ color: 0x1a1c22, roughness: 0.28, metalness: 0.3 }); fl.position.x = 4.3; fl.scale.set(0.62, 1, 0.62); fl.receiveShadow = true; }
             menu = { car: new T.Group(), a: 0.6 }; scene.add(menu.car); setCarMenu();
             world = { menuOnly: true };
         }
@@ -1159,17 +1178,21 @@
             const M = map.free ? { ...envOf(map), water: 0 } : envOf(map), rnd = rngOf(map.seed * 7 + 3), TXC = {};
             CITY_RD = !!map.city; NEON = !!(map.free && M.night); if (NEON) { M.sky = 0x150a30; M.fog = 0x2e1a4a; }   // 보랏빛 밤하늘
             const world3 = {}; const REAL = !!st.gfx, Mat = (o) => (REAL ? new T.MeshStandardMaterial({ roughness: 0.95, ...o }) : new T.MeshLambertMaterial(o));
-            scene = new T.Scene(); scene.background = new T.Color(M.sky); scene.fog = new T.Fog(M.fog, M.fogN, M.fogF);
+            scene = new T.Scene(); scene.background = new T.Color(M.sky); if (M.urban && !M.night) { M.fogN = 60; M.fogF = 760; M.grass = 0x77746a; } else if (M.urban) { M.grass = 0x3c3d40; if (!M.rain) M.fogF = 620; } else if (!M.night && M.fogF >= 300) M.fogF *= 1.35;
+            if (!M.night && !M.snow && M.fogF >= 250) { const mx = (a, b, k) => new T.Color(a).lerp(new T.Color(b), k).getHex(), warm = M.low && ((M.sky >> 16) & 255) > (M.sky & 255) + 40;   // 낮 하늘은 더 파랗게 · 노을은 위쪽을 푸르게 (화면 전체가 한 색이 되지 않게)
+                if (warm) { M.sky = mx(M.sky, 0x4a72c0, 0.72); M.fog = mx(M.fog, 0xd9b9a6, 0.5); M.hemi = [mx(M.hemi[0], 0xb8c4e8, 0.6), M.hemi[1], M.hemi[2]]; } else if ((M.sky & 255) > ((M.sky >> 16) & 255)) { M.sky = mx(M.sky, 0x2f7ae0, 0.5); M.fog = mx(M.fog, 0xb9d2ee, 0.4); } }
+            scene.fog = new T.Fog(M.fog, M.fogN, M.fogF);
             renderer.toneMapping = st.gfx ? T.ACESFilmicToneMapping : T.NoToneMapping; renderer.shadowMap.enabled = !!st.gfx;
-            const skyT = new T.CanvasTexture(skyTex(M)); skyT.colorSpace = T.SRGBColorSpace;
-            const sky = new T.Mesh(new T.SphereGeometry(700, 32, 16), new T.MeshBasicMaterial({ map: skyT, side: T.BackSide, fog: false, depthWrite: false, toneMapped: false })); sky.renderOrder = -1; sky.frustumCulled = false; sky.visible = !!st.gfx; scene.add(sky);
-            scene.add(new T.HemisphereLight(M.hemi[0], M.hemi[1], M.hemi[2] * (REAL ? (M.night ? 0.95 : 0.5) : 1)));
-            const sun = new T.DirectionalLight(M.sun, (M.night && REAL ? Math.max(M.sunI, M.moon || 0.55) : M.sunI) * (REAL ? (M.night ? 0.9 : 0.95) : 1));   // 밤: 달빛 (해가 실제로 켜진 뒤 밝기 맞춤: 1.6 → 낮 0.95 · 밤 0.9)
-            sun.position.set(M.low ? -60 : -30, M.low ? 18 : 80, 40); scene.add(sun); scene.add(sun.target);
-            { const E = makeEnv(T, renderer, M); scene.environment = E.env; scene.userData.envRT = E.rt; scene.environmentIntensity = M.night ? 0.4 : 0.7; }   // 반사판 (Blender 차는 실사 재질이라 픽셀풍에서도 씀)
-            if (REAL) { sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); const sc2 = sun.shadow.camera; sc2.left = -28; sc2.right = 28; sc2.top = 28; sc2.bottom = -28; sc2.near = 1; sc2.far = 260; sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.03; }
-            const sunOff = sun.position.clone().normalize().multiplyScalar(90);
-            cam = new T.PerspectiveCamera(70, W / H, 0.3, 900);
+            if (M.night && !M.urban && !M.rain && !M.snow && M.fogF > 150) { M.fog = 0x0e1524; M.sky = 0x060a18; M.fogF *= 1.6; M.sunI = 0.5; scene.fog.color.setHex(M.fog); scene.fog.far = M.fogF; }
+            const sunP = M.night ? new T.Vector3(-55, 50, 62) : M.low ? new T.Vector3(-60, M.urban ? 34 : 24, 40) : new T.Vector3(-38, 72, 40), SK = GX.sky(M, sunP), sky = SK.mesh; scene.add(sky);
+            world3.look = { exp: M.night ? 1.0 : M.urban ? 1.12 : 1.02, bloom: M.night ? 0.13 : 0.05, thr: M.night ? 0.9 : 1.9, vig: M.night ? 0.42 : 0.22, sat: M.night ? 1.12 : 1.06, ao: M.night ? 0.7 : 0.95 };
+            scene.add(new T.HemisphereLight(M.hemi[0], M.hemi[1], M.hemi[2] * (M.night ? 0.8 : 0.35)));
+            const sun = new T.DirectionalLight(M.sun, (M.night && REAL ? Math.max(M.sunI, M.moon || 0.55) : M.sunI) * (REAL ? (M.night ? 0.9 : 1.9) : 1));   // 밤: 달빛 (해가 실제로 켜진 뒤 밝기 맞춤: 1.6 → 낮 0.95 · 밤 0.9)
+            sun.position.copy(sunP); scene.add(sun); scene.add(sun.target);
+            scene.environment = SK.env; scene.userData.envRT = SK.rt; scene.environmentIntensity = M.night ? 0.65 : 0.75;   // 반사판 (Blender 차는 실사 재질이라 픽셀풍에서도 씀)
+            if (REAL) { sun.castShadow = true; const S = SHQ[st.q]; sun.shadow.mapSize.set(S[0], S[0]); const sc2 = sun.shadow.camera; sc2.left = sc2.bottom = -S[1]; sc2.right = sc2.top = S[1]; sc2.near = 1; sc2.far = 460; sun.shadow.bias = -0.0003; sun.shadow.normalBias = 0.1; }
+            const sunOff = sun.position.clone().normalize().multiplyScalar(240);
+            cam = new T.PerspectiveCamera(70, W / H, 0.3, 1400);
             const tileAdd = (m, far) => {   // 큰 덩어리를 1km 칸으로 나눠 넣고 먼 칸은 안 그림
                 const g = m.geometry, I = g.index ? g.index.array : null; if (!I) { scene.add(m); return; }
                 const A = Object.entries(g.attributes), P = g.attributes.position.array, TL = new Map();
@@ -1202,7 +1225,8 @@
                 for (let i = 0; i < n; i++) { const a = pt(i, -ROAD_W / 2, 0.02), b = pt(i, ROAD_W / 2, 0.02); pos.push(...a, ...b); const v = i * STEP / 14; uv.push(0, v, 1, v); if (i) { const q = i * 2; idx.push(q - 2, q, q - 1, q - 1, q, q + 1); } }
                 const g = new T.BufferGeometry(); g.setAttribute("position", new T.Float32BufferAttribute(pos, 3)); g.setAttribute("uv", new T.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals();
                 const tx = TXC.r || (TXC.r = new T.CanvasTexture(roadTex(M.surf))); tx.wrapS = tx.wrapT = T.RepeatWrapping; tx.magFilter = T.NearestFilter; tx.colorSpace = T.SRGBColorSpace;
-                if (REAL) { const at2 = TXC["a" + ROAD_LN] || (TXC["a" + ROAD_LN] = new T.CanvasTexture(asphaltTex(M.surf, M.touge))); at2.wrapS = at2.wrapT = T.RepeatWrapping; at2.colorSpace = T.SRGBColorSpace; at2.anisotropy = 8; const rm = new T.Mesh(g, new T.MeshStandardMaterial({ map: at2, roughness: M.wet ? 0.22 : 0.88, metalness: 0, side: T.DoubleSide })); rm.receiveShadow = true; scene.add(rm); }
+                if (/^(touge|tarmac)$/.test(M.surf)) { GX.roadAttr(g, n, STEP, ROAD_W); const rk = "rd" + ROAD_LN + (!CITY_RD && ROAD_OW ? "w" : ""), rm = new T.Mesh(g, TXC[rk] || (TXC[rk] = GX.road({ city: CITY_RD, lanes: ROAD_LN, ow: !CITY_RD && (ROAD_OW || !M.touge), wet: M.wet, night: M.night }))); rm.receiveShadow = true; scene.add(rm); }
+                else if (REAL) { const at2 = TXC["a" + ROAD_LN] || (TXC["a" + ROAD_LN] = new T.CanvasTexture(asphaltTex(M.surf, M.touge))); at2.wrapS = at2.wrapT = T.RepeatWrapping; at2.colorSpace = T.SRGBColorSpace; at2.anisotropy = 8; const rm = new T.Mesh(g, TXC.rl || (TXC.rl = GX.concrete(new T.MeshStandardMaterial({ map: at2, side: T.DoubleSide })))); rm.receiveShadow = true; scene.add(rm); }
                 else scene.add(new T.Mesh(g, M.wet ? new T.MeshPhongMaterial({ map: tx, shininess: 90, specular: 0x8899aa, side: T.DoubleSide }) : Mat({ map: tx, side: T.DoubleSide })));
             }
             // 땅 높이 (길 기준, off>0 오른쪽): 마디 사이를 곧게 이음 — 땅 그물과 배경 그림이 같은 높이를 씀
@@ -1237,7 +1261,7 @@
                 }
                 for (let t = 0; t < idx.length; t += 3) { const a = idx[t] * 3, b = idx[t + 1] * 3, c = idx[t + 2] * 3, ny = (pos[b + 2] - pos[a + 2]) * (pos[c] - pos[a]) - (pos[b] - pos[a]) * (pos[c + 2] - pos[a + 2]); if (ny < 0) { const q = idx[t + 1]; idx[t + 1] = idx[t + 2]; idx[t + 2] = q; } }   // 접힌 세모(옆 여유로 당겨진 곳)도 위를 보게 — 밤에 새까만 땅 조각이 생기던 것
                 const g = new T.BufferGeometry(); g.setAttribute("position", new T.Float32BufferAttribute(pos, 3)); g.setAttribute("color", new T.Float32BufferAttribute(cols, 3)); g.setIndex(idx); g.computeVertexNormals();
-                { const gm2 = new T.Mesh(g, Mat({ vertexColors: true, side: T.DoubleSide })); gm2.receiveShadow = true; scene.add(gm2); }
+                { const gm2 = new T.Mesh(g, TXC.gnd || (TXC.gnd = GX.ground(Mat({ vertexColors: true, side: T.DoubleSide }), M))); gm2.receiveShadow = true; scene.add(gm2); }
                 if (oN) {   // 지하차도: 깊은 곳(5m 넘게 내려간 곳)은 위를 덮는 판 + 안쪽 벽 위 등 줄
                     const hw = ROAD_W / 2, RP = [], RI = [], LP2 = [], LI2 = []; let pr = -1, pl = -1;
                     const at3 = (i, off, y) => { const p = C.pts[i], th = C.th[i]; return [p[0] - Math.sin(th) * off, y, p[1] + Math.cos(th) * off]; };
@@ -1246,20 +1270,20 @@
                         if (pr >= 0) RI.push(pr, b, pr + 1, pr + 1, b, b + 1, pr + 2, pr + 3, b + 2, pr + 3, b + 3, b + 2); pr = b;
                         const l = LP2.length / 3; for (const sd of [-1, 1]) LP2.push(...at3(i, sd * (hw - 0.2), -0.5), ...at3(i, sd * (hw - 0.55), -0.5));
                         if (pl >= 0) for (const q of [0, 2]) LI2.push(pl + q, l + q, pl + q + 1, pl + q + 1, l + q, l + q + 1); pl = l; }
-                    const WP = [], WI = []; for (const sd of [-1, 1]) { let pw = -1; for (let i = 0; i < n; i++) { if (C.y[i] > -0.3) { pw = -1; continue; } const b = WP.length / 3; WP.push(...at3(i, sd * (hw + 0.3), C.y[i] - 0.05), ...at3(i, sd * (hw + 0.3), 0.15)); if (pw >= 0) WI.push(pw, b, pw + 1, pw + 1, b, b + 1); pw = b; } }   // 내려간 길 양옆 옹벽
-                    if (WI.length) { const wg2 = new T.BufferGeometry(); wg2.setAttribute("position", new T.Float32BufferAttribute(WP, 3)); wg2.setIndex(WI); wg2.computeVertexNormals(); const wm3 = new T.Mesh(wg2, Mat({ color: M.night ? 0x55575c : 0xa8a8a2, side: T.DoubleSide })); wm3.receiveShadow = true; scene.add(wm3); }
-                    if (RI.length) { const rg = new T.BufferGeometry(); rg.setAttribute("position", new T.Float32BufferAttribute(RP, 3)); rg.setIndex(RI); rg.computeVertexNormals(); const rm = new T.Mesh(rg, Mat({ color: M.night ? 0x3a3c40 : 0x8a8c88, side: T.DoubleSide })); rm.castShadow = true; rm.receiveShadow = true; scene.add(rm);
-                        const lg = new T.BufferGeometry(); lg.setAttribute("position", new T.Float32BufferAttribute(LP2, 3)); lg.setIndex(LI2); scene.add(new T.Mesh(lg, new T.MeshBasicMaterial({ color: 0xffd88a, side: T.DoubleSide, toneMapped: false }))); }
+                    const WP = [], WI = [], WA = []; for (const sd of [-1, 1]) { let pw = -1; for (let i = 0; i < n; i++) { if (C.y[i] > -0.3) { pw = -1; continue; } const b = WP.length / 3; WP.push(...at3(i, sd * (hw + 0.3), C.y[i] - 0.05), ...at3(i, sd * (hw + 0.3), 0.15)); WA.push(i * STEP, 0, i * STEP, 0.2 - C.y[i]); if (pw >= 0) WI.push(pw, b, pw + 1, pw + 1, b, b + 1); pw = b; } }   // 내려간 길 양옆 옹벽
+                    if (WI.length) { const wg2 = new T.BufferGeometry(); wg2.setAttribute("position", new T.Float32BufferAttribute(WP, 3)); wg2.setAttribute("aW", new T.Float32BufferAttribute(WA, 2)); wg2.setIndex(WI); wg2.computeVertexNormals(); const wm3 = new T.Mesh(wg2, TXC.tun || (TXC.tun = GX.tunnel(Mat({ color: 0xffffff, side: T.DoubleSide, emissive: 0xffd9a0, emissiveIntensity: 0.03 })))); wm3.receiveShadow = true; scene.add(wm3); }
+                    if (RI.length) { const rg = new T.BufferGeometry(); rg.setAttribute("position", new T.Float32BufferAttribute(RP, 3)); rg.setIndex(RI); rg.computeVertexNormals(); const rm = new T.Mesh(rg, TXC.trf || (TXC.trf = GX.concrete(Mat({ color: 0x77787a, side: T.DoubleSide, emissive: 0xffd9a0, emissiveIntensity: 0.03 })))); rm.castShadow = true; rm.receiveShadow = true; scene.add(rm);
+                        const lg = new T.BufferGeometry(); lg.setAttribute("position", new T.Float32BufferAttribute(LP2, 3)); lg.setIndex(LI2); scene.add(new T.Mesh(lg, new T.MeshBasicMaterial({ color: new T.Color(0xffd88a).multiplyScalar(3), side: T.DoubleSide, toneMapped: false }))); }
                 }
                 let my = Infinity; for (let i = 0; i < n; i++) my = Math.min(my, C.y[i]);
-                if (o.first) { const base = new T.Mesh(new T.PlaneGeometry(o.net ? 30000 : 8000, o.net ? 30000 : 8000), o.net ? Mat({ color: gc }) : Mat({ color: M.water ? wc : gc.clone().offsetHSL(0, 0, -0.05) })); base.rotation.x = -Math.PI / 2; base.position.y = my - (o.net ? 0.1 : M.urban ? 3.3 : M.touge ? 160 : M.water ? 2.6 : 4); (o.root || scene).add(base); }
+                if (o.first) { const base = new T.Mesh(new T.PlaneGeometry(o.net ? 30000 : 8000, o.net ? 30000 : 8000), o.net ? GX.ground(Mat({ color: gc }), M) : Mat({ color: M.water ? wc : gc.clone().offsetHSL(0, 0, -0.05) })); base.rotation.x = -Math.PI / 2; base.position.y = my - (o.net ? 0.1 : M.urban ? 3.3 : M.touge ? 160 : M.water ? 2.6 : 4); (o.root || scene).add(base); }
             }
             if (M.touge && !o.net) {
                 // 왼쪽 바위벽 (울퉁불퉁)
                 const pos = [], cols = [], idx = [], c0 = new T.Color(0x5a5248);
                 for (let i = 0; i < n; i++) { const j1 = Math.sin(i * 1.7) * 0.4 + Math.sin(i * 0.37) * 0.6; const lw = C.lim[0][i], wk = clamp((lw - ROAD_W / 2 - 0.6) / 4, 0.15, 1); for (const [o, dy] of M.urban && M.water === -1 ? [[-ROAD_W / 2 - 1.0, -0.4], [-ROAD_W / 2 - 1.02, 0.85], [-ROAD_W / 2 - 1.3, 0.9]] : M.urban ? [[-ROAD_W / 2 - 1.0, -0.4], [-ROAD_W / 2 - 1.02, 3.4], [-ROAD_W / 2 - 0.5, 5.2]] : [[-ROAD_W / 2 - 1.0, -0.4], [-Math.min(lw, ROAD_W / 2 + 1.6 + j1 * 0.5), 3.5 * wk], [-Math.min(lw, ROAD_W / 2 + 3.2 + j1), 9 * wk]]) { pos.push(...pt(i, o, dy)); const c = c0.clone().offsetHSL(0, 0, (rnd() - 0.5) * 0.1 + dy * 0.004); cols.push(c.r, c.g, c.b); } if (i) for (let k = 0; k < 2; k++) { const a = (i - 1) * 3 + k, c = i * 3 + k; idx.push(a, a + 1, c, a + 1, c + 1, c); } }
                 const g = new T.BufferGeometry(); g.setAttribute("position", new T.Float32BufferAttribute(pos, 3)); g.setAttribute("color", new T.Float32BufferAttribute(cols, 3)); g.setIndex(idx); g.computeVertexNormals();
-                if (REAL) { const uv = []; for (let i = 0; i < n; i++) for (const v of M.urban ? [0, 0.65, 1] : [0, 0.4, 1]) uv.push(i * STEP / (M.urban ? 12 : 10), v); g.setAttribute("uv", new T.Float32BufferAttribute(uv, 2)); const wt = new T.CanvasTexture(M.urban && M.water !== -1 ? soundTex() : wallTex()); wt.wrapS = T.RepeatWrapping; wt.colorSpace = T.SRGBColorSpace; wt.anisotropy = 8; const wm2 = new T.Mesh(g, new T.MeshStandardMaterial({ map: wt, roughness: 0.92, side: T.DoubleSide })); wm2.receiveShadow = true; scene.add(wm2); }   // 콘크리트 옹벽
+                if (REAL) { const uv = []; for (let i = 0; i < n; i++) for (const v of M.urban ? [0, 0.65, 1] : [0, 0.4, 1]) uv.push(i * STEP / (M.urban ? 12 : 10), v); g.setAttribute("uv", new T.Float32BufferAttribute(uv, 2)); const wt = new T.CanvasTexture(M.urban && M.water !== -1 ? soundTex() : wallTex()); wt.wrapS = T.RepeatWrapping; wt.colorSpace = T.SRGBColorSpace; wt.anisotropy = 8; const wm2 = new T.Mesh(g, GX.concrete(new T.MeshStandardMaterial({ map: wt, color: 0xd8d8d4, side: T.DoubleSide }))); wm2.receiveShadow = true; scene.add(wm2); }   // 콘크리트 옹벽
                 else scene.add(new T.Mesh(g, new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide })));
                 // 오른쪽 가드레일 (기둥 + 띠 두 줄) · 기둥마다 주황 반사판
                 const rp = [], ri = [];
@@ -1290,13 +1314,13 @@
                 const D = ATL.defs, SET = SETS[M.set], pos = [], uv = [], nor = [], idx = [];
                 const pick = (w) => { let tot = 0; for (const v of Object.values(w)) tot += v; let r = rnd() * tot; for (const [k, v] of Object.entries(w)) { r -= v; if (r <= 0) return k; } return Object.keys(w)[0]; };
                 // 나무 · 바위 · 덤불은 3D 로우폴리 (한 종류를 한 번에 그림), 나머지 작은 것은 그림판
-                const K3 = { pine: { g: "cone", th: 0.25, cy: 0.62, cs: [0.5, 0.8], cols: [0x24522c, 0x33703a, 0x2a6030] }, pineSnow: { g: "cone", th: 0.25, cy: 0.62, cs: [0.5, 0.8], cols: [0xdfe8f2, 0xc8d4e8, 0x9ab0a8] },
-                    oak: { g: "ico", th: 0.45, cy: 0.68, cs: [0.62, 0.6], cols: [0x2f6e34, 0x45903e, 0x3a8038] }, autumn: { g: "ico", th: 0.45, cy: 0.68, cs: [0.62, 0.6], cols: [0xc04a1a, 0xe8762a, 0xf8a83a, 0x8a2e14] }, cherry: { g: "ico", th: 0.45, cy: 0.68, cs: [0.66, 0.58], cols: [0xe898b0, 0xf8c0d4, 0xf0a8c0] },
-                    jungle: { g: "ico", th: 0.4, cy: 0.66, cs: [0.75, 0.66], cols: [0x1e602a, 0x2e7e34, 0x185024] }, birch: { g: "ico", th: 0.55, cy: 0.76, cs: [0.45, 0.48], cols: [0x9aaa2a, 0xc8d040], tcol: 0xe8e8e0 }, dead: { g: null, th: 0.9, tr: 1.6, cols: [0] },
-                    palm: { g: "ico", th: 0.86, cy: 0.9, cs: [0.6, 0.16], cols: [0x2a7020, 0x3a8a2a], tcol: 0x8a6a3a }, cactus: { g: "cyl", th: 0, cy: 0.5, cs: [0.28, 1], cols: [0x2a6a2a, 0x3a8a3a] },
-                    rock: { g: "dode", th: 0, cy: 0.35, cs: [1.2, 0.8], cols: [0x6a6a74, 0x55555e, 0x7c7c86] }, pebble: { g: "dode", th: 0, cy: 0.3, cs: [1.2, 0.8], cols: [0x6a6a74, 0x8a8a96] }, bush: { g: "ico", th: 0, cy: 0.42, cs: [1.3, 0.95], cols: [0x1e4a22, 0x2c6a2e, 0x44883c] }, hay: { g: "cyl", th: 0, cy: 0.5, cs: [1, 1], cols: [0xd8b040, 0xb0882a] },
-                    grass: { g: "cone", th: 0, cy: 0.45, cs: [0.9, 0.9], cols: [0x3a7a2a, 0x4a8a34, 0x5a9a3a] }, reeds: { g: "cone", th: 0, cy: 0.5, cs: [0.3, 1], cols: [0x6a7a3a, 0x8a8a4a] }, flowers: { g: "ico", th: 0, cy: 0.7, cs: [0.55, 0.55], cols: [0xff6080, 0xffe040, 0xffffff, 0xc080ff, 0xff9a40] }, tent: { g: "roof", th: 0, cy: 0.5, cs: [1.7, 1], cols: [0xe03030, 0xf4f4f4, 0x3060d0, 0xf0c030] } };
-                const inst = o.net && world3.NI ? world3.NI : { trunk: [], cone: [], ico: [], dode: [], cyl: [], box: [], roof: [], glow: [], mount: [] }, m4 = new T.Matrix4(), q4 = new T.Quaternion(), yAx = new T.Vector3(0, 1, 0);
+                const K3 = { pine: { g: "needle", th: 0.25, cy: 0.62, cs: [0.5, 0.8], cols: [0x24522c, 0x33703a, 0x2a6030] }, pineSnow: { g: "needle", th: 0.25, cy: 0.62, cs: [0.5, 0.8], cols: [0xdfe8f2, 0xc8d4e8, 0x9ab0a8] },
+                    oak: { g: "leaf", th: 0.45, cy: 0.68, cs: [0.72, 0.7], cols: [0x2f6e34, 0x45903e, 0x3a8038] }, autumn: { g: "leaf", th: 0.45, cy: 0.68, cs: [0.72, 0.7], cols: [0xa8522a, 0xc07a34, 0xc89a48, 0x8a4326, 0x8f8a3e] }, cherry: { g: "leaf", th: 0.45, cy: 0.68, cs: [0.66, 0.58], cols: [0xe898b0, 0xf8c0d4, 0xf0a8c0] },
+                    jungle: { g: "leaf", th: 0.4, cy: 0.66, cs: [0.75, 0.66], cols: [0x1e602a, 0x2e7e34, 0x185024] }, birch: { g: "leaf", th: 0.55, cy: 0.76, cs: [0.45, 0.48], cols: [0x9aaa2a, 0xc8d040], tcol: 0xe8e8e0 }, dead: { g: null, th: 0.9, tr: 1.6, cols: [0] },
+                    palm: { g: "leaf", th: 0.86, cy: 0.9, cs: [0.6, 0.16], cols: [0x2a7020, 0x3a8a2a], tcol: 0x8a6a3a }, cactus: { g: "cyl", th: 0, cy: 0.5, cs: [0.28, 1], cols: [0x2a6a2a, 0x3a8a3a] },
+                    rock: { g: "dode", th: 0, cy: 0.35, cs: [1.2, 0.8], cols: [0x6a6a74, 0x55555e, 0x7c7c86] }, pebble: { g: "dode", th: 0, cy: 0.3, cs: [1.2, 0.8], cols: [0x6a6a74, 0x8a8a96] }, bush: { g: "leaf", th: 0, cy: 0.42, cs: [1.3, 0.95], cols: [0x1e4a22, 0x2c6a2e, 0x44883c] }, hay: { g: "cyl", th: 0, cy: 0.5, cs: [1, 1], cols: [0xd8b040, 0xb0882a] },
+                    grass: { g: "tuft", th: 0, cy: 0.45, cs: [0.9, 0.9], cols: [0x3a7a2a, 0x4a8a34, 0x5a9a3a] }, reeds: { g: "tuft", th: 0, cy: 0.5, cs: [0.3, 1], cols: [0x6a7a3a, 0x8a8a4a] }, flowers: { g: "ico", th: 0, cy: 0.7, cs: [0.55, 0.55], cols: [0xff6080, 0xffe040, 0xffffff, 0xc080ff, 0xff9a40] }, tent: { g: "roof", th: 0, cy: 0.5, cs: [1.7, 1], cols: [0xe03030, 0xf4f4f4, 0x3060d0, 0xf0c030] } };
+                const inst = o.net && world3.NI ? world3.NI : { trunk: [], leaf: [], needle: [], tuft: [], cone: [], ico: [], dode: [], cyl: [], box: [], roof: [], glow: [], mount: [] }, m4 = new T.Matrix4(), q4 = new T.Quaternion(), yAx = new T.Vector3(0, 1, 0);
                 if (o.net) world3.NI = inst;   // 자유 드라이브: 길 35구간의 물체를 한데 모아 마지막에 한 번만 묶음 (그리기 요청 줄이기)
                 const put3 = (k, p, h) => {
                     const sn = M.snow && !/Snow|rock|pebble/.test(k.name || "") && rnd() < 0.5;
@@ -1363,11 +1387,11 @@
                 if (M.night || M.urban) for (let i = 8; i < n - 4; i += M.urban ? 6 : M.touge ? 8 : 10) {   // 가로등 (밤): 기둥 + 팔 + 등 — 빛은 가까운 3개만 실제로 켬
                     const off = ROAD_W / 2 + 1.3; if (C.lim[1][i] < off + 0.6) continue; const p = pt(i, off, 0), nx = -Math.sin(C.th[i]), nz = Math.cos(C.th[i]), q = yawQ(i);
                     { const o1 = ROAD_W / 2 + 1.5, o0 = o1 - Math.min(13, ROAD_W + 2), b = pool.pos.length / 3; pool.pos.push(...pt(i - 1, o0, 0.05), ...pt(i - 1, o1, 0.05), ...pt(i + 1, o1, 0.05), ...pt(i + 1, o0, 0.05)); pool.uv.push(0, 0, 1, 0, 1, 1, 0, 1); pool.idx.push(b, b + 1, b + 2, b, b + 2, b + 3); }   // 길 위에 깔리는 빛 (미리 그린 빛 무늬)
-                    pushI("trunk", p[0], p[1] + 3.5, p[2], qI, 0.07, 7, 0.07, 0x70747c); pushI("box", p[0] - nx * 1.2, p[1] + 7, p[2] - nz * 1.2, q, 0.08, 0.08, 2.4, 0x70747c); pushI("glow", p[0] - nx * 2.3, p[1] + 6.92, p[2] - nz * 2.3, q, 0.3, 0.1, 0.6, 0xffe0a0);
+                    pushI("trunk", p[0], p[1] + 3.5, p[2], qI, 0.07, 7, 0.07, 0x70747c); pushI("box", p[0] - nx * 1.2, p[1] + 7, p[2] - nz * 1.2, q, 0.08, 0.08, 2.4, 0x70747c); pushI("glow", p[0] - nx * 2.3, p[1] + 6.92, p[2] - nz * 2.3, q, 0.3, 0.1, 0.6, M.night ? 0xffe0a0 : 0xb8bcc0);
                     lamps.push({ s: i * STEP, x: p[0] - nx * 2.3, y: p[1] + 6.8, z: p[2] - nz * 2.3, th: C.th[i], rx: p[0] - nx * 6, rz: p[2] - nz * 6 });
                 }
-                if (lamps.length) { const hg = new T.BufferGeometry(); hg.setAttribute("position", new T.Float32BufferAttribute(lamps.flatMap((l) => [l.x, l.y, l.z]), 3)); const ht = new T.CanvasTexture(cvs(64, 64, (g2) => { const gr = g2.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, "rgba(255,240,200,1)"); gr.addColorStop(0.25, "rgba(255,200,120,.5)"); gr.addColorStop(1, "rgba(255,180,90,0)"); g2.fillStyle = gr; g2.fillRect(0, 0, 64, 64); }));
-                    scene.add(new T.Points(hg, new T.PointsMaterial({ map: ht, size: 7, transparent: true, depthWrite: false, blending: T.AdditiveBlending, toneMapped: false })));
+                if (lamps.length && M.night) { const hg = new T.BufferGeometry(); hg.setAttribute("position", new T.Float32BufferAttribute(lamps.flatMap((l) => [l.x, l.y, l.z]), 3)); const ht = new T.CanvasTexture(cvs(64, 64, (g2) => { const gr = g2.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, "rgba(255,240,200,1)"); gr.addColorStop(0.1, "rgba(255,215,150,.5)"); gr.addColorStop(0.3, "rgba(255,200,120,.14)"); gr.addColorStop(0.6, "rgba(255,190,110,.035)"); gr.addColorStop(1, "rgba(255,180,90,0)"); g2.fillStyle = gr; g2.fillRect(0, 0, 64, 64); }));
+                    scene.add(new T.Points(hg, new T.PointsMaterial({ map: ht, size: 3.4, transparent: true, depthWrite: false, blending: T.AdditiveBlending, toneMapped: false })));
                     { const pg = new T.BufferGeometry(); pg.setAttribute("position", new T.Float32BufferAttribute(pool.pos, 3)); pg.setAttribute("uv", new T.Float32BufferAttribute(pool.uv, 2)); pg.setIndex(pool.idx);
                       const ptx = new T.CanvasTexture(cvs(64, 64, (g2) => { const gr = g2.createRadialGradient(46, 32, 0, 40, 32, 34); gr.addColorStop(0, "rgba(255,190,110,.55)"); gr.addColorStop(0.5, "rgba(255,170,90,.2)"); gr.addColorStop(1, "rgba(255,160,80,0)"); g2.fillStyle = gr; g2.fillRect(0, 0, 64, 64); }));
                       const pm = new T.Mesh(pg, new T.MeshBasicMaterial({ map: ptx, transparent: true, depthWrite: false, blending: T.AdditiveBlending, side: T.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2 })); pm.renderOrder = 2; scene.add(pm); }
@@ -1380,7 +1404,7 @@
                     else if (M.touge && M.night) for (let i = 12; i < n - 6; i += 7) {   // 고갯길 밤: 낭떠러지 쪽 산비탈 마을 (창문 불빛)
                         if (rnd() > 0.3) continue; const w = 12 + rnd() * 14, dp = 9 + rnd() * 3, off = 30 + rnd() * 45; if (off + w > C.lim[1][i] - 4) continue; const g0 = gy(i, off), up = 3 + Math.floor(rnd() * 5) * 2.9, hh = -g0 + up + 6, p = pt(i, off, 0);
                         list[Math.floor(rnd() * 2)].push(new T.Matrix4().compose(new T.Vector3(p[0], p[1] + g0 - 6 + hh / 2, p[2]), new T.Quaternion().setFromAxisAngle(yAx, -C.th[i] + (rnd() < 0.4 ? Math.PI / 2 : 0)), new T.Vector3(dp, hh, w))); }
-                    list.forEach((L, k) => { if (!L.length) return; let bm; if (FACN === 4) bm = TXC["f" + k] || (TXC["f" + k] = facMat(k, M.night, NEON, !M.urban)); else { const t1 = new T.CanvasTexture(aptTex(31 + k * 17, false)), t2 = new T.CanvasTexture(aptTex(31 + k * 17, true)); t1.colorSpace = t2.colorSpace = T.SRGBColorSpace; bm = new T.MeshStandardMaterial({ map: t1, emissiveMap: t2, emissive: 0xffffff, emissiveIntensity: 0.9, roughness: 0.9 }); } const im = new T.InstancedMesh(AG, bm, L.length); L.forEach((mx, j) => im.setMatrixAt(j, mx)); scene.add(im); ATL.count = (ATL.count || 0) + L.length; });
+                    list.forEach((L, k) => { if (!L.length) return; let bm; if (FACN === 4) bm = TXC["f" + k] || (TXC["f" + k] = facMat(k, M.night, NEON, !M.urban)); else { const t1 = new T.CanvasTexture(aptTex(31 + k * 17, false)), t2 = new T.CanvasTexture(aptTex(31 + k * 17, true)); t1.colorSpace = t2.colorSpace = T.SRGBColorSpace; bm = new T.MeshStandardMaterial({ map: t1, emissiveMap: t2, emissive: 0xffffff, emissiveIntensity: 0.9, roughness: 0.9 }); } const im = new T.InstancedMesh(AG, bm, L.length); L.forEach((mx, j) => im.setMatrixAt(j, mx)); im.computeBoundingSphere(); im.castShadow = st.q > 1; im.receiveShadow = true; scene.add(im); ATL.count = (ATL.count || 0) + L.length; });
                     if (M.touge) {   // 속도 제한 표지판 · (도시) 초록 안내판
                     const stx = new T.CanvasTexture(signTex(M.urban ? 80 : ROAD_W >= 8 ? 60 : 40)); stx.colorSpace = T.SRGBColorSpace; const sm = new T.MeshBasicMaterial({ map: stx, toneMapped: false, color: M.night ? 0xb0b0b0 : 0xffffff });
                     const quad = (u0, u1, w, h) => { const g2 = new T.PlaneGeometry(w, h), uvA = g2.attributes.uv; for (let k = 0; k < 4; k++) uvA.setX(k, u0 + uvA.getX(k) * (u1 - u0)); return g2; }, gS = quad(0, 1 / 3, 1.1, 1.1), gG = quad(1 / 3, 1, 7, 3.5);
@@ -1411,7 +1435,7 @@
                         for (let i = e0 + 2; i <= n - 1 - e0; i += 5) { const y = C.y[i] - 1.1; if (y < 1.2) continue; const c = Math.cos(C.th[i]), sn = Math.sin(C.th[i]), x = C.pts[i][0], z = C.pts[i][1], hl = hw * 0.5, ha = 0.9, b0 = wp.length / 3;   // 기둥 (30m 마다)
                             for (const yy of [0, y]) for (const [u, v] of [[-ha, -hl], [ha, -hl], [ha, hl], [-ha, hl]]) wp.push(x + c * u - sn * v, yy, z + sn * u + c * v);
                             for (let q = 0; q < 4; q++) { const a = b0 + q, b = b0 + (q + 1) % 4; wi.push(a, b, a + 4, b, b + 4, a + 4); } }
-                        if (wi.length) { const g = new T.BufferGeometry(); g.setAttribute("position", new T.Float32BufferAttribute(wp, 3)); g.setIndex(wi); g.computeVertexNormals(); const wm2 = new T.Mesh(g, Mat({ color: M.night ? 0x6c6e72 : 0xb4b4ae, side: T.DoubleSide })); wm2.receiveShadow = true; scene.add(wm2); }
+                        if (wi.length) { const g = new T.BufferGeometry(); g.setAttribute("position", new T.Float32BufferAttribute(wp, 3)); g.setIndex(wi); g.computeVertexNormals(); const wm2 = new T.Mesh(g, TXC.bar || (TXC.bar = GX.concrete(Mat({ color: 0xaeaea8, side: T.DoubleSide })))); wm2.castShadow = true; wm2.receiveShadow = true; scene.add(wm2); }
                         for (let i = e0; i < n - e0; i++) if (i % 9 === 4) put("pole", i, i % 18 === 4 ? 1 : -1, C.y[i] > 0.05 ? hw + 0.6 : hw + 1.7);
                     } else if (M.urban) {
                         for (let i = e0; i < n - e0; i++) {
@@ -1436,11 +1460,11 @@
                         }
                     }
                 }
-                const G3 = { box: new T.BoxGeometry(1, 1, 1), roof: new T.ConeGeometry(0.707, 1, 4).rotateY(Math.PI / 4), glow: new T.BoxGeometry(1, 1, 1), mount: new T.ConeGeometry(1, 1, 6), trunk: new T.CylinderGeometry(1, 1.3, 1, 5), cone: new T.ConeGeometry(0.5, 1, 7), ico: new T.IcosahedronGeometry(0.5, 0), dode: new T.DodecahedronGeometry(0.5, 0), cyl: new T.CylinderGeometry(0.5, 0.5, 1, 8) };
+                const G3 = { box: new T.BoxGeometry(1, 1, 1), roof: new T.ConeGeometry(0.707, 1, 4).rotateY(Math.PI / 4), glow: new T.BoxGeometry(1, 1, 1), mount: mtGeo(T), trunk: new T.CylinderGeometry(1, 1.3, 1, 5), cone: new T.ConeGeometry(0.5, 1, 7), ico: new T.IcosahedronGeometry(0.5, 0), dode: rockGeo(T), cyl: new T.CylinderGeometry(0.5, 0.5, 1, 12) }; for (const k of ["leaf", "needle", "tuft"]) if (inst[k] && inst[k].length) G3[k] = GX.geo(k).clone();
                 if (CITY) Object.assign(G3, CITY.G);
-                if (!o.net || o.last) for (const [k, L0] of Object.entries(inst)) { if (!L0.length) continue; const lit = k.endsWith("_lit"), mat = k === "glow" || lit ? new T.MeshBasicMaterial({ toneMapped: false, vertexColors: lit }) : new T.MeshStandardMaterial({ flatShading: true, roughness: k.startsWith("p_") ? 0.7 : 0.95, vertexColors: k.startsWith("p_") }), CELL = k === "mount" ? 1e9 : 300, cells = new Map(), v = new T.Vector3();   // 같은 모양은 한 번에(인스턴싱) · 300m 구역으로 나눠 시야 밖은 빼기 (먼 산은 한 덩어리)
+                if (!o.net || o.last) for (const [k, L0] of Object.entries(inst)) { if (!L0.length) continue; const lit = k.endsWith("_lit"), leafy = k === "leaf" || k === "needle" || k === "tuft", mat = leafy ? TXC["lf" + k] || (TXC["lf" + k] = GX.leafMat(k)) : k === "glow" || lit ? new T.MeshBasicMaterial({ toneMapped: false, vertexColors: lit, color: new T.Color(1, 1, 1).multiplyScalar(M.night ? 3.2 : lit ? 1 : 0.7) }) : k === "mount" ? GX.ground(new T.MeshStandardMaterial({ roughness: 1 }), M) : k === "dode" ? GX.concrete(new T.MeshStandardMaterial({ roughness: 1 })) : new T.MeshStandardMaterial({ flatShading: true, roughness: k.startsWith("p_") ? 0.7 : 0.95, vertexColors: k.startsWith("p_") }), CELL = k === "mount" ? 1e9 : 300, cells = new Map(), v = new T.Vector3();   // 같은 모양은 한 번에(인스턴싱) · 300m 구역으로 나눠 시야 밖은 빼기 (먼 산은 한 덩어리)
                     for (const e of L0) { v.setFromMatrixPosition(e[0]); const key = Math.floor(v.x / CELL) + "," + Math.floor(v.z / CELL); if (!cells.has(key)) cells.set(key, []); cells.get(key).push(e); }
-                    for (const L of cells.values()) { const im = new T.InstancedMesh(G3[k], mat, L.length), c = new T.Color(); L.forEach(([mx, hex], j) => { im.setMatrixAt(j, mx); im.setColorAt(j, c.setHex(hex)); }); im.computeBoundingSphere(); im.castShadow = k !== "trunk" && k !== "glow" && k !== "mount" && !k.startsWith("p_"); im.receiveShadow = true; scene.add(im); if (o.net) (world3.cull || (world3.cull = [])).push([im, k === "p_fence" ? 240 : k.startsWith("p_") ? 330 : 0]); }
+                    for (const L of cells.values()) { const im = new T.InstancedMesh(G3[k], mat, L.length), c = new T.Color(); L.forEach(([mx, hex], j) => { im.setMatrixAt(j, mx); im.setColorAt(j, c.setHex(hex)); }); im.computeBoundingSphere(); im.castShadow = k !== "tuft" && k !== "glow" && k !== "mount" && k !== "p_fence" && !lit; im.receiveShadow = true; scene.add(im); if (o.net) (world3.cull || (world3.cull = [])).push([im, k === "p_fence" ? 240 : k.startsWith("p_") ? 330 : 0]); }
                     ATL.count += L0.length; }
             }
             // 커브 표지판 (급한 굽이 바깥쪽 갈매기 무늬) — 모든 분위기, 밤에는 빛남
@@ -1490,7 +1514,7 @@
                 ROAD_W = 15; ROAD_LN = 4;
                 {   // 보도 (길 양쪽 3.3m 띠 · 보도블록 무늬) + 교차로 (아스팔트 덮개 · 횡단보도 · 정지선)
                     const flat = (P, U, I, tex, color, y, order) => { if (!P.length) return; for (let t = 0; t < I.length; t += 3) { const a = I[t] * 3, b = I[t + 1] * 3, c = I[t + 2] * 3; if ((P[b + 2] - P[a + 2]) * (P[c] - P[a]) - (P[b] - P[a]) * (P[c + 2] - P[a + 2]) < 0) { const q = I[t + 1]; I[t + 1] = I[t + 2]; I[t + 2] = q; } }   // 세모가 모두 위를 보게
-                        const mat = new T.MeshStandardMaterial({ map: tex || null, color, roughness: 0.95, transparent: !!(tex && tex.userData.alpha), polygonOffset: true, polygonOffsetFactor: -order, polygonOffsetUnits: -order }), TL = new Map();   // 1km 칸으로 나눠 먼 칸은 안 그림
+                        const mat = tex === "road" ? GX.road({ plain: true, wet: M.wet, mat: { polygonOffset: true, polygonOffsetFactor: -order, polygonOffsetUnits: -order } }) : new T.MeshStandardMaterial({ map: tex || null, color, roughness: 0.95, transparent: !!(tex && tex.userData.alpha), polygonOffset: true, polygonOffsetFactor: -order, polygonOffsetUnits: -order }), TL = new Map();   // 1km 칸으로 나눠 먼 칸은 안 그림
                         for (let t = 0; t < I.length; t += 3) { const k = Math.floor(P[I[t] * 3] / 1000) + "," + Math.floor(P[I[t] * 3 + 2] / 1000); if (!TL.has(k)) TL.set(k, { m: new Map(), p: [], u: [], i: [] }); const B = TL.get(k); for (let q = 0; q < 3; q++) { const v = I[t + q]; let w = B.m.get(v); if (w === undefined) { w = B.p.length / 3; B.m.set(v, w); B.p.push(P[v * 3], P[v * 3 + 1], P[v * 3 + 2]); if (U) B.u.push(U[v * 2], U[v * 2 + 1]); } B.i.push(w); } }
                         for (const B of TL.values()) { const g = new T.BufferGeometry(); g.setAttribute("position", new T.Float32BufferAttribute(B.p, 3)); if (U) g.setAttribute("uv", new T.Float32BufferAttribute(B.u, 2)); g.setIndex(B.i); g.setAttribute("normal", new T.Float32BufferAttribute(new Float32Array(B.p.length).map((_, k) => (k % 3 === 1 ? 1 : 0)), 3)); g.computeBoundingSphere(); const m = new T.Mesh(g, mat); m.receiveShadow = true; m.renderOrder = order; scene.add(m); (world3.cull || (world3.cull = [])).push([m, 1500]); } };
                     const walkT = new T.CanvasTexture(cvs(64, 64, (g) => { g.fillStyle = "#9c988e"; g.fillRect(0, 0, 64, 64); const R2 = rngOf(909); for (let y = 0; y < 64; y += 8) for (let x = 0; x < 64; x += 8) { const v = 140 + R2() * 34 | 0; g.fillStyle = `rgb(${v},${v - 3},${v - 10})`; g.fillRect(x + ((y / 8) % 2 ? 4 : 0) % 64, y, 7, 7); } g.fillStyle = "#c8c6c0"; g.fillRect(0, 0, 5, 64); })); walkT.wrapS = walkT.wrapT = T.RepeatWrapping; walkT.colorSpace = T.SRGBColorSpace; walkT.anisotropy = 4; walkT.userData = {};
@@ -1504,14 +1528,14 @@
                             const k = q4(ZP, at2(13, -w, 0.075), at2(13, w, 0.075), at2(17.5, w, 0.075), at2(17.5, -w, 0.075)); ZU.push(0, 0, w / 2, 0, w / 2, 1, 0, 1); ZI.push(k, k + 1, k + 2, k, k + 2, k + 3);
                             const o0 = dir > 0 ? -w : 0.3, o1 = dir > 0 ? -0.3 : w, k2 = q4(LP, at2(19, o0, 0.075), at2(19, o1, 0.075), at2(19.9, o1, 0.075), at2(19.9, o0, 0.075)); LI.push(k2, k2 + 1, k2 + 2, k2, k2 + 2, k2 + 3); } }
                     NETC.N.nodes.forEach((nd, id) => { if (deg[id] < 3) return; const k = AP.length / 3, R2 = 11.5; AP.push(nd[0], 0.06, nd[1]); for (let a = 0; a < 20; a++) AP.push(nd[0] + Math.cos(a / 20 * 6.2832) * R2, 0.06, nd[1] + Math.sin(a / 20 * 6.2832) * R2); for (let a = 0; a < 20; a++) AI.push(k, k + 1 + (a + 1) % 20, k + 1 + a); });   // 교차로 가운데: 겹친 차선 · 중앙선을 아스팔트로 덮음
-                    flat(SP, SU, SI, walkT, 0xffffff, 0, 1); flat(AP, null, AI, null, 0x54565c, 0, 2); flat(ZP, ZU, ZI, zebT, 0xffffff, 0, 3); flat(LP, null, LI, null, 0xe8e8e4, 0, 3);
+                    flat(SP, SU, SI, walkT, 0xffffff, 0, 1); flat(AP, null, AI, "road", 0, 0, 2); flat(ZP, ZU, ZI, zebT, 0xc8c8c4, 0, 3); flat(LP, null, LI, null, 0xc8c8c4, 0, 3);
                 }
                 const boards = (L0, hwid, y0, y1, offAdd, legs) => {   // 길가 글자 판: 같은 글자는 그림 한 칸을 같이 씀 (그림 한 장에 모음)
-                    if (!L0.length) return; const keyOf2 = (m) => m.col + m.t, uniq = [...new Map(L0.map((m) => [keyOf2(m), m])).values()], slot = new Map(uniq.map((m, k) => [keyOf2(m), k])), L = uniq, rows = Math.ceil(L.length / 4), cv = cvs(1024, rows * 64, (g) => { g.textAlign = "center"; g.textBaseline = "middle"; L.forEach((m, k) => { const x = (k % 4) * 256, y = Math.floor(k / 4) * 64; g.fillStyle = m.col; g.fillRect(x, y, 256, 64); g.strokeStyle = "#fff"; g.lineWidth = 3; g.strokeRect(x + 4, y + 4, 248, 56); g.fillStyle = "#fff"; const t = m.t; let fs = 30; g.font = `bold ${fs}px sans-serif`; while (g.measureText(t).width > 236 && fs > 12) { fs -= 2; g.font = `bold ${fs}px sans-serif`; } g.fillText(t, x + 128, y + 34); }); });
+                    if (!L0.length) return; const keyOf2 = (m) => m.col + m.t, uniq = [...new Map(L0.map((m) => [keyOf2(m), m])).values()], slot = new Map(uniq.map((m, k) => [keyOf2(m), k])), L = uniq, NC2 = Math.min(16, Math.max(4, L.length)), rows = Math.ceil(L.length / NC2), cv = cvs(NC2 * 192, rows * 48, (g) => { g.scale(0.75, 0.75); g.textAlign = "center"; g.textBaseline = "middle"; L.forEach((m, k) => { const x = (k % NC2) * 256, y = Math.floor(k / NC2) * 64; g.fillStyle = m.col; g.fillRect(x, y, 256, 64); g.strokeStyle = "#fff"; g.lineWidth = 3; g.strokeRect(x + 4, y + 4, 248, 56); g.fillStyle = "#fff"; const t = m.t; let fs = 30; g.font = `bold ${fs}px sans-serif`; while (g.measureText(t).width > 236 && fs > 12) { fs -= 2; g.font = `bold ${fs}px sans-serif`; } g.fillText(t, x + 128, y + 34); }); });
                     const P = [], U = [], I = [], PP = [], PI = [];
                     L0.forEach((m) => { const k = slot.get(keyOf2(m)), C2 = NETC.E[m.e].C; let i = clamp(m.i, 8, C2.n - 9), tries = 0; while (USED[m.e + ":" + m.sd + ":" + i] && tries++ < 6) i = Math.min(C2.n - 9, i + 3); if (USED[m.e + ":" + m.sd + ":" + i]) return; USED[m.e + ":" + m.sd + ":" + i] = 1;
-                        const p = C2.pts[i], th = C2.th[i], nx = -Math.sin(th) * m.sd, nz = Math.cos(th) * m.sd, off = NETC.E[m.e].w / 2 + offAdd, cx = p[0] + nx * off, cz = p[1] + nz * off, u0 = (k % 4) / 4, v1 = 1 - Math.floor(k / 4) / rows, v0 = v1 - 1 / rows;
-                        for (const f of [1, -1]) { const b = P.length / 3, ax = nx * hwid * f, az = nz * hwid * f, ex = Math.cos(th) * 0.06 * f, ez = Math.sin(th) * 0.06 * f; P.push(cx - ax + ex, y0, cz - az + ez, cx + ax + ex, y0, cz + az + ez, cx + ax + ex, y1, cz + az + ez, cx - ax + ex, y1, cz - az + ez); U.push(u0 + 0.25, v0, u0, v0, u0, v1, u0 + 0.25, v1); I.push(b, b + 1, b + 2, b, b + 2, b + 3); }
+                        const p = C2.pts[i], th = C2.th[i], nx = -Math.sin(th) * m.sd, nz = Math.cos(th) * m.sd, off = NETC.E[m.e].w / 2 + offAdd, cx = p[0] + nx * off, cz = p[1] + nz * off, u0 = (k % NC2) / NC2, v1 = 1 - Math.floor(k / NC2) / rows, v0 = v1 - 1 / rows;
+                        for (const f of [1, -1]) { const b = P.length / 3, ax = nx * hwid * f, az = nz * hwid * f, ex = Math.cos(th) * 0.06 * f, ez = Math.sin(th) * 0.06 * f; P.push(cx - ax + ex, y0, cz - az + ez, cx + ax + ex, y0, cz + az + ez, cx + ax + ex, y1, cz + az + ez, cx - ax + ex, y1, cz - az + ez); U.push(u0 + 1 / NC2, v0, u0, v0, u0, v1, u0 + 1 / NC2, v1); I.push(b, b + 1, b + 2, b, b + 2, b + 3); }
                         for (const q of legs) { const b = PP.length / 3, x = cx + nx * q, z = cz + nz * q, w = 0.06; PP.push(x - w, 0, z - w, x + w, 0, z - w, x + w, 0, z + w, x - w, 0, z + w, x - w, y0, z - w, x + w, y0, z - w, x + w, y0, z + w, x - w, y0, z + w); PI.push(b, b + 1, b + 5, b, b + 5, b + 4, b + 1, b + 2, b + 6, b + 1, b + 6, b + 5, b + 2, b + 3, b + 7, b + 2, b + 7, b + 6, b + 3, b, b + 4, b + 3, b + 4, b + 7); } });
                     const tx = new T.CanvasTexture(cv); tx.colorSpace = T.SRGBColorSpace; tx.anisotropy = 8;
                     const g = new T.BufferGeometry(); g.setAttribute("position", new T.Float32BufferAttribute(P, 3)); g.setAttribute("uv", new T.Float32BufferAttribute(U, 2)); g.setIndex(I); const sm = new T.Mesh(g, new T.MeshBasicMaterial({ map: tx, side: T.DoubleSide, toneMapped: false })); sm.frustumCulled = false; scene.add(sm);
@@ -1527,7 +1551,7 @@
                         for (let q = 0; q < 4; q++) { const r = (q + 1) % 4; if (v[q]) P.push(C[q]); if (v[q] !== v[r]) P.push([(C[q][0] + C[r][0]) / 2, (C[q][1] + C[r][1]) / 2]); }
                         for (let t = 1; t + 1 < P.length; t++) wp.push(P[0][0], 0, P[0][1], P[t + 1][0], 0, P[t + 1][1], P[t][0], 0, P[t][1]);
                     }
-                    const wMat = new T.MeshStandardMaterial({ color: M.night ? 0x0c1a2c : 0x4a86b8, roughness: M.night ? 0.12 : 0.45, metalness: M.night ? 0.15 : 0 }), TL = new Map();   // 1km 칸으로 나눠 화면 밖 · 먼 물은 안 그림
+                    const wMat = GX.water(new T.MeshStandardMaterial({ color: M.night ? 0x060d16 : 0x1c3a48, roughness: 0.07, metalness: 0.35 }), M.night), TL = new Map();   // 1km 칸으로 나눠 화면 밖 · 먼 물은 안 그림
                     for (let t = 0; t < wp.length; t += 9) { const key = Math.floor(wp[t] / 1000) + "," + Math.floor(wp[t + 2] / 1000); if (!TL.has(key)) TL.set(key, []); const L = TL.get(key); for (let q = 0; q < 9; q++) L.push(wp[t + q]); }
                     let wm = null; for (const L of TL.values()) { const wg = new T.BufferGeometry(); wg.setAttribute("position", new T.Float32BufferAttribute(L, 3)); wg.setAttribute("normal", new T.Float32BufferAttribute(new Float32Array(L.length).map((_, k) => (k % 3 === 1 ? 1 : 0)), 3)); wg.computeBoundingSphere(); wm = new T.Mesh(wg, wMat); wm.position.y = -0.05; wm.receiveShadow = true; scene.add(wm); (world3.cull || (world3.cull = [])).push([wm, 2400]); }
                 }
@@ -1559,8 +1583,8 @@
                 }
                 if (window.R3D_ALLEY || window.R3D_BG) {   // 동네 골목 · 동네 건물 (OSM · 보이기만 함): 1km 칸을 차 가까이 갈 때 만들고 멀어지면 지움 (처음에 전부 만들지 않음)
                     const RT = world3.root || scene, AL = window.R3D_ALLEY || {}, BG = window.R3D_BG || {};
-                    const am = new T.MeshStandardMaterial({ color: M.night ? 0x2a2c30 : 0x5c5f64, roughness: 0.95, side: T.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
-                    const bm = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, side: T.DoubleSide }), PAL = [0xd8d2c4, 0xc9b9a0, 0xb8bcc2, 0xe2ddd2, 0xa89c8c, 0xcfd6dc].map((c) => new T.Color(c)), dk = M.night ? 0.25 : 1;
+                    const am = GX.road({ plain: true, wet: M.wet, mat: { polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 } });
+                    const bm = GX.boxWin(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, side: T.DoubleSide }), M.night), PAL = [0xd8d2c4, 0xc9b9a0, 0xb8bcc2, 0xe2ddd2, 0xa89c8c, 0xcfd6dc].map((c) => new T.Color(c)), dk = M.night ? 0.6 : 1;
                     const mkAlley = (key) => { if (!AL[key]) return null; const P = [], I = [];
                         for (const w of AL[key].split(";")) { const big = w[0] === "t", tk = (big ? w.slice(1) : w).split(" "), hw = big ? 3.5 : 2.6; let x = 0, z = 0; const Q = tk.map((t, i) => { const [a, b] = t.split(",").map(Number); if (i) { x += a; z += b; } else { x = a; z = b; } return [x, z]; });
                             for (let i = 0; i < Q.length - 1; i++) { const [x0, z0] = Q[i], [x1, z1] = Q[i + 1], L = Math.hypot(x1 - x0, z1 - z0) || 1, nx = -(z1 - z0) / L * hw, nz = (x1 - x0) / L * hw, v = P.length / 3;
@@ -1573,7 +1597,7 @@
                             for (let k = 0; k < 4; k++) { const A = cn[k], B = cn[(k + 1) % 4], v = P.length / 3, f = (k % 2 ? 0.82 : 0.95) * dk; P.push(A[0], 0, A[1], B[0], 0, B[1], B[0], h, B[1], A[0], h, A[1]); for (let q = 0; q < 4; q++) C.push(col.r * f, col.g * f, col.b * f); I.push(v, v + 2, v + 1, v, v + 3, v + 2); }
                             const v = P.length / 3; for (const [x, z] of cn) { P.push(x, h, z); C.push(col.r * 0.75 * dk, col.g * 0.75 * dk, col.b * 0.75 * dk); } I.push(v, v + 2, v + 1, v, v + 3, v + 2); }
                         const g = new T.BufferGeometry(); g.setAttribute("position", new T.Float32BufferAttribute(P, 3)); g.setAttribute("color", new T.Float32BufferAttribute(C, 3)); g.setIndex(I); g.computeVertexNormals(); g.computeBoundingSphere();
-                        const m = new T.Mesh(g, bm); m.userData.far = 800; return m; };
+                        const m = new T.Mesh(g, bm); m.userData.far = 800; m.castShadow = st.q > 1; m.receiveShadow = true; return m; };
                     const LT = new Map(), cull = world3.cull || (world3.cull = []), dC = (kx, kz, x, z) => Math.hypot(Math.max(kx * 1000 - x, 0, x - kx * 1000 - 1000), Math.max(kz * 1000 - z, 0, z - kz * 1000 - 1000));
                     const tiles = (x, z, max) => { const tx = Math.floor(x / 1000), tz = Math.floor(z / 1000); let n = 0;
                         for (let dx = -1; dx <= 1 && n < max; dx++) for (let dz = -1; dz <= 1 && n < max; dz++) { const key = (tx + dx) + "," + (tz + dz); if (LT.has(key) || dC(tx + dx, tz + dz, x, z) > 950) continue; const ms = [mkAlley(key), mkBg(key)].filter(Boolean); for (const m of ms) { RT.add(m); cull.push([m, m.userData.far]); } LT.set(key, ms); n++; }
@@ -1584,8 +1608,8 @@
                 const USED = {};
                 boards(lmNear().map((m) => ({ ...m, t: m.name + (m.d > 60 ? `  ${Math.round(m.d / 10) * 10}m` : ""), col: { s: "#2a6ad8", l: "#a8642a", p: "#2a8a4a", h: "#22909a" }[m.kind] })), 2.2, 3.3, 4.4, 2.6, [-1.8, 1.8]);   // 이름난 곳 안내판 (역 · 유적 · 공원 · 병원 등 · OSM)
                 {   // 가게 건물: 실제 가게 자리(OSM)에 1층짜리 가게를 세움 — 앞면에 간판 · 진열창 · 문 (이름은 지어낸 것, 실제 상표 아님)
-                    const L0 = shopNear(), keyOf2 = (m) => m.col + m.t, uniq = [...new Map(L0.map((m) => [keyOf2(m), m])).values()], slot = new Map(uniq.map((m, k) => [keyOf2(m), k])), rows = Math.ceil(uniq.length / 4);
-                    const draw = (em) => cvs(1024, rows * 128, (g) => { g.textAlign = "center"; g.textBaseline = "middle"; uniq.forEach((m, k) => { const x = (k % 4) * 256, y = Math.floor(k / 4) * 128;
+                    const L0 = shopNear(), keyOf2 = (m) => m.col + m.t, uniq = [...new Map(L0.map((m) => [keyOf2(m), m])).values()], slot = new Map(uniq.map((m, k) => [keyOf2(m), k])), NCOL = 16, rows = Math.ceil(uniq.length / NCOL);
+                    const draw = (em) => cvs(NCOL * (em ? 96 : 192), rows * (em ? 48 : 96), (g) => { g.scale(em ? 0.375 : 0.75, em ? 0.375 : 0.75); g.textAlign = "center"; g.textBaseline = "middle"; uniq.forEach((m, k) => { const x = (k % NCOL) * 256, y = Math.floor(k / NCOL) * 128;
                         g.fillStyle = em ? "#000" : "#d6d1c6"; g.fillRect(x, y, 256, 128); g.fillStyle = m.col; g.fillRect(x + 4, y + 6, 248, 36);
                         g.fillStyle = "#fff"; const t = m.t; let fs = 28; g.font = `bold ${fs}px sans-serif`; while (g.measureText(t).width > 232 && fs > 12) { fs -= 2; g.font = `bold ${fs}px sans-serif`; } g.fillText(t, x + 128, y + 25);
                         if (!em) { g.fillStyle = "rgba(0,0,0,.25)"; g.fillRect(x + 4, y + 42, 248, 5); g.fillStyle = "#2a2e36"; g.fillRect(x + 10, y + 52, 168, 70); g.fillRect(x + 186, y + 50, 58, 76); g.fillStyle = "#8a8478"; g.fillRect(x, y + 122, 256, 6); }
@@ -1599,8 +1623,8 @@
                         const f0 = m.front < 0 ? hw2 + 6.5 : Math.max(hw2 + 3.8, m.slab ? m.front - m.dp : m.front), f1 = f0 + m.dp, i = clamp(Math.floor(sc / STEP), 0, C2.n - 2), tt = sc / STEP - i;
                         if (C2.lim[sdI][i] < f1 + 2) continue; take(key, sc - W2, sc + W2);
                         const px = C2.pts[i][0] + (C2.pts[i + 1][0] - C2.pts[i][0]) * tt, pz = C2.pts[i][1] + (C2.pts[i + 1][1] - C2.pts[i][1]) * tt, th = C2.th[i], nx = -Math.sin(th) * m.sd, nz = Math.cos(th) * m.sd, ux = -nz, uz = nx;   // n = 길에서 멀어지는 쪽 · u = 길에서 가게를 볼 때 오른쪽
-                        const k = slot.get(keyOf2(m)), u0 = (k % 4) / 4, v1 = 1 - Math.floor(k / 4) / rows, v0 = v1 - 1 / rows, vb0 = v1 - (42 / 128) / rows, vb1 = v1 - (5 / 128) / rows, pt2 = (a, d, y) => [px + ux * a + nx * d, y, pz + uz * a + nz * d];
-                        const face = (a0, a1, d, y0, y1, band) => { const q = quad(P, pt2(a0, d, y0), pt2(a1, d, y0), pt2(a1, d, y1), pt2(a0, d, y1)); U.push(u0, band ? vb0 : v0, u0 + 0.25, band ? vb0 : v0, u0 + 0.25, band ? vb1 : v1, u0, band ? vb1 : v1); I.push(q, q + 1, q + 2, q, q + 2, q + 3); };   // 가게 앞면 그림 (band = 간판 띠만)
+                        const k = slot.get(keyOf2(m)), u0 = (k % NCOL) / NCOL, v1 = 1 - Math.floor(k / NCOL) / rows, v0 = v1 - 1 / rows, vb0 = v1 - (42 / 128) / rows, vb1 = v1 - (5 / 128) / rows, pt2 = (a, d, y) => [px + ux * a + nx * d, y, pz + uz * a + nz * d];
+                        const face = (a0, a1, d, y0, y1, band) => { const q = quad(P, pt2(a0, d, y0), pt2(a1, d, y0), pt2(a1, d, y1), pt2(a0, d, y1)); U.push(u0, band ? vb0 : v0, u0 + 1 / NCOL, band ? vb0 : v0, u0 + 1 / NCOL, band ? vb1 : v1, u0, band ? vb1 : v1); I.push(q, q + 1, q + 2, q, q + 2, q + 3); };   // 가게 앞면 그림 (band = 간판 띠만)
                         const wallq = (A, B, y0, y1) => { const q = quad(WP, [A[0], y0, A[2]], [B[0], y0, B[2]], [B[0], y1, B[2]], [A[0], y1, A[2]]), L = Math.hypot(B[0] - A[0], B[2] - A[2]) / 16, h = (y1 - y0) / 6.4; WU.push(0, 0, L, 0, L, h, 0, h); WI.push(q, q + 1, q + 2, q, q + 2, q + 3); };   // 창문 있는 벽 (16m × 6.4m 무늬 반복)
                         const plain = (a, b2, c, d) => { const q = quad(BP, a, b2, c, d); BI.push(q, q + 1, q + 2, q, q + 2, q + 3); };
                         const box = (a0, a1, d0, d1, y0, y1, win) => { const c = [pt2(a0, d0, 0), pt2(a1, d0, 0), pt2(a1, d1, 0), pt2(a0, d1, 0)]; for (let e = 0; e < 4; e++) { const A = c[e], B = c[(e + 1) % 4]; if (win) wallq(A, B, y0, y1); else plain([A[0], y0, A[2]], [B[0], y0, B[2]], [B[0], y1, B[2]], [A[0], y1, A[2]]); } plain(pt2(a0, d0, y1), pt2(a1, d0, y1), pt2(a1, d1, y1), pt2(a0, d1, y1)); };
@@ -1724,15 +1748,22 @@
             for (const m of lmNear()) { const [mx, my] = tr(m.x, m.z); hx.fillStyle = { s: "#6aa8ff", l: "#e0a060", p: "#70d090", h: "#70d0d8" }[m.kind]; hx.fillRect(mx - 1, my - 1, 2.5, 2.5); }
             const nd = NETC.N.nodes[F.job.node], [x, y] = tr(nd[0], nd[1]); hx.fillStyle = "#ff5ab0"; hx.fillRect(x - 3, y - 3, 6, 6); hx.strokeStyle = "#fff"; hx.lineWidth = 1; hx.strokeRect(x - 3, y - 3, 6, 6);
         }
-        function mkBus(col) {   // 시내버스 (상자 모형): 길이 10m · 창문 띠는 밤에 빛남
-            const g = new T.Group(), body = new T.MeshLambertMaterial({ color: col }), dark = new T.MeshLambertMaterial({ color: 0x15171c }), win = new T.MeshBasicMaterial({ color: 0xffe9b0, toneMapped: false }), hl = new T.MeshBasicMaterial({ color: 0xfff6d8, toneMapped: false });
+        const busGeo = {};
+        function mkBus(col) {   // 시내버스: 모서리 둥근 차체 · 유리 띠 · 흰 줄 · 노선 표시 · 문 · 거울 (길이 10m)
+            const night = world.M.night, g = new T.Group(), S = (o) => new T.MeshStandardMaterial(o), body = S({ color: col, roughness: 0.32, metalness: 0.1 }), white = S({ color: 0xe6e8ea, roughness: 0.4 }), dark = S({ color: 0x121418, roughness: 0.8 }), glass = S({ color: 0x0c1118, roughness: 0.08, metalness: 0.4 }), rim = S({ color: 0xb8bcc4, roughness: 0.35, metalness: 0.8 });
+            const win = night ? new T.MeshBasicMaterial({ color: new T.Color(0xffdca0).multiplyScalar(0.55) }) : glass, sign = new T.MeshBasicMaterial({ color: new T.Color(0xffa030).multiplyScalar(night ? 1.6 : 0.9) }), hl = new T.MeshBasicMaterial({ color: new T.Color(0xfff6d8).multiplyScalar(night ? 5 : 1) });
             const B = (w, h, d, m, x, y, z) => { const b = new T.Mesh(new T.BoxGeometry(w, h, d), m); b.position.set(x, y, z); g.add(b); return b; };
-            B(2.5, 1.25, 10, body, 0, 1.05, 0); B(2.5, 0.5, 10, body, 0, 3.0, 0); B(2.42, 1.15, 9.9, dark, 0, 2.2, 0);
-            for (const sd of [-1, 1]) for (let k = 0; k < 6; k++) B(0.04, 0.8, 1.25, win, sd * 1.24, 2.25, -3.9 + k * 1.55);
-            B(2.1, 0.9, 0.04, win, 0, 2.25, 4.98); for (const sd of [-1, 1]) B(0.34, 0.2, 0.04, hl, sd * 0.85, 0.75, 5.02);
-            const wg = new T.CylinderGeometry(0.5, 0.5, 0.32, 10).rotateZ(Math.PI / 2), wheels = []; for (const sd of [-1, 1]) for (const z of [3.2, -2.9]) { const w = new T.Mesh(wg, dark); w.position.set(sd * 1.12, 0.5, z); g.add(w); wheels.push(w); }
-            const tl = new T.Group(), tm = new T.MeshBasicMaterial({ color: 0xff2030 }); tm.userData.cl = true; for (const sd of [-1, 1]) { const b = new T.Mesh(new T.BoxGeometry(0.4, 0.22, 0.04), tm); b.position.set(sd * 0.95, 0.95, -5.02); tl.add(b); } tl.material = tm; g.add(tl);
-            g.traverse((o) => { if (o.isMesh) o.castShadow = true; }); g.userData = { wheels, tail: tl }; return g;
+            const slab = (key, w, y0, y1, r, len, m) => { const G = busGeo[key] || (busGeo[key] = (() => { const a = w / 2, s2 = new T.Shape(); s2.moveTo(-a, y0); s2.lineTo(a, y0); s2.lineTo(a, y1 - r); s2.quadraticCurveTo(a, y1, a - r, y1); s2.lineTo(-a + r, y1); s2.quadraticCurveTo(-a, y1, -a, y1 - r); s2.lineTo(-a, y0); const q = new T.ExtrudeGeometry(s2, { depth: len - 0.24, bevelEnabled: true, bevelSize: 0.0, bevelThickness: 0.12, bevelOffset: -0.06, bevelSegments: 3, curveSegments: 6 }); q.translate(0, 0, -(len - 0.24) / 2); return q; })()); const k = new T.Mesh(G.clone(), m); g.add(k); };
+            slab("low", 2.56, 0.42, 1.62, 0.02, 10, body); slab("mid", 2.5, 1.5, 2.75, 0.05, 9.96, glass); slab("top", 2.56, 2.66, 3.24, 0.28, 10, body);
+            B(2.6, 0.14, 9.7, white, 0, 1.32, 0); B(1.5, 0.22, 3.2, white, 0, 3.3, -1.2);
+            for (const sd of [-1, 1]) for (let k = 0; k < 6; k++) { B(0.03, 0.86, 1.36, win, sd * 1.235, 2.14, -3.95 + k * 1.52); if (k) B(0.05, 1.1, 0.09, body, sd * 1.25, 2.14, -3.95 + (k - 0.5) * 1.52); }
+            B(0.05, 2.0, 1.1, glass, 1.275, 1.62, 4.0); B(0.06, 2.0, 0.05, white, 1.28, 1.62, 4.0);
+            B(1.5, 0.24, 0.05, sign, 0, 2.92, 5.0); B(1.0, 0.22, 0.05, sign, 0, 2.92, -5.0); B(1.9, 0.62, 0.04, night ? win : glass, 0, 2.18, -4.99); B(1.7, 0.4, 0.05, dark, 0, 0.98, -5.0); B(0.52, 0.12, 0.05, white, 0, 0.62, -5.02); B(2.5, 0.2, 0.16, dark, 0, 0.5, 4.98); B(2.5, 0.2, 0.16, dark, 0, 0.5, -4.98);
+            for (const sd of [-1, 1]) { B(0.36, 0.2, 0.05, hl, sd * 0.9, 0.82, 5.0); B(0.1, 0.42, 0.2, dark, sd * 1.42, 2.35, 5.05); }
+            const wg = new T.CylinderGeometry(0.5, 0.5, 0.32, 18).rotateZ(Math.PI / 2), rg = new T.CylinderGeometry(0.27, 0.27, 0.34, 8).rotateZ(Math.PI / 2), wheels = []; for (const sd of [-1, 1]) for (const z of [3.0, -2.7]) { B(0.04, 0.62, 1.24, dark, sd * 1.27, 0.72, z); const w = new T.Group(); w.add(new T.Mesh(wg, dark), new T.Mesh(rg, rim)); w.position.set(sd * 1.14, 0.5, z); g.add(w); wheels.push(w); }
+            const tl = new T.Group(), tm = new T.MeshBasicMaterial({ color: 0xff2030 }); tm.userData.cl = true; for (const sd of [-1, 1]) { const b = new T.Mesh(new T.BoxGeometry(0.2, 0.5, 0.05), tm); b.position.set(sd * 1.08, 1.05, -5.02); tl.add(b); } tl.material = tm; tl.name = "tail"; g.add(tl);
+            for (const w of wheels) w.name = "wheel"; mergeParts(g, (q) => q.name === "wheel" || q.name === "tail");
+            g.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } }); g.userData = { wheels, tail: tl }; return g;
         }
         // ---------------------------------------------------- 경주 준비
         function setupRace(C, map) {
@@ -1753,7 +1784,7 @@
                 me.lat = -2.6; me.s = START_S - 2 - 4 * 9;
             }
             for (const c of [me, ...ai]) scene.add(c.mesh);
-            if (M.night && !battle && ai.length) { const htx = new T.CanvasTexture(cvs(32, 64, (g2) => { const gr2 = g2.createRadialGradient(16, 50, 0, 16, 40, 30); gr2.addColorStop(0, "rgba(255,240,200,.75)"); gr2.addColorStop(1, "rgba(255,230,180,0)"); g2.fillStyle = gr2; g2.fillRect(0, 0, 32, 64); })), hm = new T.MeshBasicMaterial({ map: htx, transparent: true, depthWrite: false, blending: T.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -3 }), hg = new T.PlaneGeometry(3.6, 10).rotateX(-Math.PI / 2);
+            if (M.night && !battle && ai.length) { const htx = new T.CanvasTexture(cvs(32, 64, (g2) => { const gr2 = g2.createRadialGradient(16, 50, 0, 16, 40, 30); gr2.addColorStop(0, "rgba(255,240,200,.75)"); gr2.addColorStop(1, "rgba(255,230,180,0)"); g2.fillStyle = gr2; g2.fillRect(0, 0, 32, 64); })), hm = new T.MeshBasicMaterial({ map: htx, transparent: true, opacity: 0.45, depthWrite: false, blending: T.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -3 }), hg = new T.PlaneGeometry(3.6, 10).rotateX(-Math.PI / 2);
                 for (const c of ai) { const b = new T.Mesh(hg, hm); b.position.set(0, 0.08, 6.6); b.renderOrder = 2; c.mesh.add(b); } }   // 밤 랠리: 상대 차 앞 땅에 헤드라이트 빛
             let ghost = null;
             if (map.ghost) { const gd = st.gsel ? { ...simGhost(C, st.gsel, gr, ghostKey(map)), car: curCar().id } : load(ghostKey(map), null); if (ghostOk(gd) && MYCARS.some((c) => c.id === gd.car)) { const m = cloneCar(gd.car); m.traverse((o) => { if (o.material) { o.material = o.material.clone(); o.material.transparent = true; o.material.opacity = 0.35; o.material.depthWrite = false; if (gd.medal && o.material.color) o.material.color.setHex(MEDAL[gd.medal].c); } }); scene.add(m); ghost = { gd, mesh: m, s: 0, lat: 0, yaw: 0, v: 0, me: false }; } }
@@ -1769,8 +1800,8 @@
             if (!alive) return;
             try {
                 const dt = Math.min(0.05, last ? (ts - last) / 1000 : 0.016); last = ts;
-                if (st.mode === "menu" && menu) { menu.a += dt * 0.5; menu.car.rotation.y = menu.a; renderer.render(scene, cam); }
-                if (st.mode === "race" && race) { step(dt); place(dt); renderer.render(scene, cam); }
+                if (st.mode === "menu" && menu) { menu.a += dt * 0.5; menu.car.rotation.y = menu.a; GX.look.exp = 0.95; GX.look.bloom = 0.06; GX.look.vig = 0.3; GX.look.ao = 0.8; GX.look.thr = 1.4; GX.render(scene, cam); }
+                if (st.mode === "race" && race) { step(dt); place(dt); autoQ(dt); GX.U.uT.value = (GX.U.uT.value + dt) % 1000; Object.assign(GX.look, world.look); GX.render(scene, cam); }
                 drawHud();
                 if (window.__racer3dTest) window.__racer3dTest.peek = peek;
             } catch (e) {   // 예외: 같은 오류를 매 프레임 되풀이하지 않게 멈추고 화면에 알림
@@ -1939,8 +1970,8 @@
                 const hd = w.th + yaw, ahead = at(C, c.s + 2), behind = at(C, c.s - 2), pitch = Math.atan2(ahead.y - behind.y, 4);
                 c.mesh.position.set(w.x, w.y, w.z); c.mesh.rotation.set(0, 0, 0); c.mesh.rotation.y = Math.PI / 2 - hd; c.mesh.rotateX(-pitch);
                 for (const wh of c.mesh.userData.wheels) wh.rotation.x += c.v * dt / 0.35;
-                if (!c.mesh.userData.hq) for (const b of c.mesh.userData.tail.children) { if (b.userData.z0 == null) b.userData.z0 = b.position.z; const L = world.M.night ? 1 + c.v * 0.5 : 1; b.scale.z = L; b.position.z = b.userData.z0 - (L - 1) * 0.02; }   // 원래 자리 기준으로 늘림   // 밤: 빠를수록 미등이 길게 (잔상)
-                c.mesh.userData.tail.material.color.setHex(c.me && (keys.ArrowDown || keys.s) ? 0xff4050 : world.M.night ? 0xc01020 : 0x701018);
+                if (!c.mesh.userData.hq) for (const b of c.mesh.userData.tail.children) { if (b.userData.z0 == null) b.userData.z0 = b.position.z; const L = 1; b.scale.z = L; b.position.z = b.userData.z0 - (L - 1) * 0.02; }   // 미등 잔상은 빛 번짐이 대신함
+                c.mesh.userData.tail.material.color.setHex(c.me && (keys.ArrowDown || keys.s) ? 0xff4050 : world.M.night ? 0xc01020 : 0x701018); if (st.q) c.mesh.userData.tail.material.color.multiplyScalar(c.me && (keys.ArrowDown || keys.s) ? 5 : world.M.night ? 2.6 : 1);
                 c.wx = w.x; c.wz = w.z; c.hd = c.me ? hd - c.slip : hd;
             }
             if (R.ghost) { const G = R.ghost, w = carWorld(G), hd = w.th + G.yaw, ah = at(C, G.s + 2), bh = at(C, G.s - 2); G.mesh.position.set(w.x, w.y, w.z); G.mesh.rotation.set(0, 0, 0); G.mesh.rotation.y = Math.PI / 2 - hd; G.mesh.rotateX(-Math.atan2(ah.y - bh.y, 4)); for (const wh of G.mesh.userData.wheels) wh.rotation.x += G.v * dt / 0.35; G.mesh.visible = R.t > 0 && Math.hypot(w.x - cam.position.x, w.z - cam.position.z) > 3.4; }
@@ -1970,10 +2001,10 @@
                         P.push(p[0] + nx, y, p[1] + nz, p[0] - nx, y, p[1] - nz, p[0] + nx, 0, p[1] + nz, p[0] - nx, 0, p[1] - nz, p[0] + nx, y + 0.8, p[1] + nz, p[0] - nx, y + 0.8, p[1] - nz);
                         if (i) { const k = (i - 1) * 6, q = k + 6; I.push(k, q, k + 1, k + 1, q, q + 1, k, k + 2, q, k + 2, q + 2, q, k + 1, q + 1, k + 3, k + 3, q + 1, q + 3, k, q, k + 4, k + 4, q, q + 4, k + 1, k + 5, q + 1, k + 5, q + 5, q + 1); } });
                     const g = new T.BufferGeometry(); g.setAttribute("position", new T.Float32BufferAttribute(P, 3)); g.setIndex(I); g.computeVertexNormals();
-                    world.rampM = new T.Mesh(g, new T.MeshStandardMaterial({ color: world.M.night ? 0x4a4c52 : 0x8e8f8c, roughness: 0.9, side: T.DoubleSide })); world.root.add(world.rampM); } }
+                    world.rampM = new T.Mesh(g, GX.concrete(new T.MeshStandardMaterial({ color: 0x8e8f8c, side: T.DoubleSide }))); world.root.add(world.rampM); } }
             if (world.cull) { const far = world.M.fogF + 60; for (const [m, d] of world.cull) { const b = m.boundingSphere || m.geometry.boundingSphere; m.visible = Math.hypot(b.center.x - cam.position.x, b.center.z - cam.position.z) < (d || far) + b.radius; } }   // 멀리 있는 구역은 그리지 않음 (난간 240m · 다른 소품 330m · 나머지는 안개 끝)
             for (const c of R.ai) { if (c.tr && c.s < -100) { c.mesh.visible = false; continue; } const p = c.mesh.position; if (c.tr) { const dd = Math.hypot(p.x - cam.position.x, p.z - cam.position.z); if (dd > 280) { c.mesh.visible = false; continue; } const nearW = dd < 90; for (const wh of c.mesh.userData.wheels) wh.visible = nearW; } c.mesh.visible = st.view === 2 || Math.hypot(p.x - cam.position.x, p.y + 0.7 - cam.position.y, p.z - cam.position.z) > 3.4; }   // 카메라에 겹친 차는 잠깐 숨김
-            if (world.sun && st.gfx) { world.sun.position.set(w.x + world.sunOff.x, w.y + world.sunOff.y, w.z + world.sunOff.z); world.sun.target.position.set(w.x, w.y, w.z); }
+            if (world.sun && st.gfx) { const S = SHQ[st.q], tx = S[1] * 2 / S[0], o = world.sunOff, f = world.sunF || (world.sunF = (() => { const d = o.clone().normalize(), r = new T.Vector3(0, 1, 0).cross(d).normalize(); return { r, u: d.clone().cross(r) }; })()), c = new T.Vector3(w.x + dx * S[1] * 0.55, w.y, w.z + dz * S[1] * 0.55), a = c.dot(f.r), b = c.dot(f.u); c.addScaledVector(f.r, Math.round(a / tx) * tx - a).addScaledVector(f.u, Math.round(b / tx) * tx - b); world.sun.position.copy(c).add(o); world.sun.target.position.copy(c); }
             if (world.carLight) world.carLight.position.set(w.x, w.y + 4, w.z);
             if (world.head2 && R.ai[0]) { const c = R.ai[0], cx = Math.cos(c.hd), cz = Math.sin(c.hd), py = c.mesh.position.y; world.head2.position.set(c.wx + cx * 1.8, py + 1, c.wz + cz * 1.8); world.head2.target.position.set(c.wx + cx * 30, py, c.wz + cz * 30); }
             if (world.lampL) { const L = R.free ? world.lamps.filter((l) => Math.abs(l.x - w.x) < 70 && Math.abs(l.z - w.z) < 70).map((l) => [l, (l.x - w.x - dx * 25) ** 2 + (l.z - w.z - dz * 25) ** 2]).sort((a, b) => a[1] - b[1]).slice(0, 3).map((a) => a[0]) : world.lamps.filter((l) => l.s > me.s - 25).slice(0, 3); world.lampL.forEach((pl, k) => { const l = L[k]; if (l) { pl.position.set(l.x, l.y - 0.5, l.z); pl.intensity = 220; } else pl.intensity = 0; }); }
@@ -1991,10 +2022,10 @@
         }
         function drawHud() {
             hx.setTransform(HK, 0, 0, HK, 0, 0); hx.imageSmoothingEnabled = false; hx.clearRect(0, 0, W, H);
-            { const on = st.mode === "race" && race && race.free && world && world.M.night, bl = on && FXOK && st.q > 0;   // 자유 드라이브(밤): 빛 번짐(가장 낮은 화질에서는 끔) + 화면 가장자리 어둡게
+            { const on = st.mode === "race" && race && race.free && world && world.M.night, bl = false;   // 자유 드라이브(밤): 빛 번짐(가장 낮은 화질에서는 끔) + 화면 가장자리 어둡게
               if (bl) { fxx.filter = "brightness(0.7) contrast(2.6) saturate(1.4)"; fxx.drawImage(glc, 0, 0, 120, 68); }
               if ((fxc.style.display !== "none") !== !!bl) fxc.style.display = bl ? "block" : "none";
-              if (on) { const g = hx.createRadialGradient(W / 2, H / 2, H * 0.45, W / 2, H / 2, W * 0.62); g.addColorStop(0, "rgba(8,2,20,0)"); g.addColorStop(1, "rgba(8,2,20,.6)"); hx.fillStyle = g; hx.fillRect(0, 0, W, H); } }
+              if (on && !st.q) { const g = hx.createRadialGradient(W / 2, H / 2, H * 0.45, W / 2, H / 2, W * 0.62); g.addColorStop(0, "rgba(8,2,20,0)"); g.addColorStop(1, "rgba(8,2,20,.6)"); hx.fillStyle = g; hx.fillRect(0, 0, W, H); } }
             if (st.mode === "load" || st.mode === "error" || st.mode === "gen") {
                 hx.fillStyle = st.mode === "gen" ? "#0008" : "#14121b"; hx.fillRect(0, 0, W, H);
                 txt(st.mode === "error" ? st.err : st.msg, W / 2, H / 2, st.mode === "error" ? "#ff6b81" : "#fff", 12, "center", W - 24); return;
@@ -2199,7 +2230,7 @@
             keys[k] = true;
             if (k === "h") { st.keyHelp = !st.keyHelp; save("keyHelp", st.keyHelp); }
             if (k === "c") { st.view = (st.view + 1) % 3; save("view", st.view); if (race) race.camP = null; }
-            if (k === "p") { st.q = (st.q + 1) % QN.length; save("q", st.q); applyPix(); }
+            if (k === "p") { st.q = (st.q + 1) % QN.length; st.qSet = true; save("q2", st.q); applyPix(); }
             if (k === "b") { st.snd = cityNow() ? (st.snd === "radio" ? "off" : "radio") : st.snd === "music" ? "off" : "music"; if (st.snd === "radio" && !navigator.onLine) { st.snd = "off"; st.radioErr = 3; st.radioMsg = "인터넷이 안 됨 → 라디오를 틀 수 없음"; } save(sndKey(), st.snd); bgmStop(); st.note = "배경 소리: " + { music: "게임 음악", radio: "라디오 (온라인)", off: "끔" }[st.snd]; if (st.mode === "race" && race && race.phase !== "done") bgmStart(); }   // [B] 고갯길·랠리: 게임 음악 ↔ 끔 · 밤 드라이브: 라디오(온라인일 때) ↔ 끔
             if (k === "n" && st.mode === "race" && race && race.phase !== "done") { if (st.snd === "radio") radioOn(true); else if (st.snd === "music") { AUD.music.play(st.songI); st.songI = (st.songI + 1) % SONGS.length; save("songI", st.songI); race.songT = 4; } }
             if (st.mode === "menu" && st.pk) {
@@ -2305,7 +2336,7 @@ ${B("ArrowLeft", "◀", "left:var(--m);bottom:var(--mb);width:62px;height:62px;f
             ],
             choice: { label: "모드", items: ["한국 고갯길 배틀", "한국 고갯길 고스트", "일본 고갯길 배틀", "일본 고갯길 고스트", "랠리 10대", "랠리 고스트", "밤 드라이브 자유", "밤 드라이브 고스트"], get: () => MODES.indexOf(st.gm), set: (i) => { if (st.mode === "menu") { st.pk = null; setMode(MODES[i]); } void (MODES[i]); } },
             choice2: { label: "맵", items: Array.from({ length: 40 }, (_, i) => `${i + 1}번`), get: () => st.mapI[st.gm], set: (i) => { if (st.mode === "menu") setMap(i % MAPS[st.gm].length); } },
-            stop() { rkHide(); if (PAD) PAD.off(); alive = false; cancelAnimationFrame(raf); ro.disconnect(); document.removeEventListener("visibilitychange", onVis); el.style.background = elBg; endSound(); AUD.close(); disposeWorld(); if (renderer) { renderer.dispose(); try { renderer.forceContextLoss(); } catch { /* 무시 */ } } },
+            stop() { rkHide(); if (PAD) PAD.off(); alive = false; cancelAnimationFrame(raf); ro.disconnect(); document.removeEventListener("visibilitychange", onVis); el.style.background = elBg; endSound(); AUD.close(); disposeWorld(); if (renderer) { try { if (GX) GX.free(); } catch { /* 무시 */ } renderer.dispose(); try { renderer.forceContextLoss(); } catch { /* 무시 */ } } },
         };
     }
 
@@ -2316,7 +2347,7 @@ ${B("ArrowLeft", "◀", "left:var(--m);bottom:var(--mb);width:62px;height:62px;f
     }
     if (window.GameHub) GameHub.register({
         id: "racer3d", name: "3D 레이서", group: "액션", icon, start,
-        desc: "3D 레이싱 — 고갯길(한국 20 · 일본 20) · 랠리 20맵 · 밤 드라이브(서울 서울 25개 구 실제 도로) × 겨루기 / 고스트 타임어택 · 드리프트 · 차 뒤 시점 · 운전석 시점",
-        help: "모드 3개 × 방식 2개: 고갯길(한국 20 · 일본 20, 실제 고갯길) · 랠리(흙길·눈길 20맵) · 밤 드라이브(서울 서울 25개 구 실제 도로) × 겨루기(고갯길은 1:1 라이벌 배틀, 랠리는 10대 레이스, 밤 드라이브는 자유 드라이브) / 고스트 타임어택(혼자 달리기 · 내 최고 기록이나 메달 고스트와 겨룸)\n메뉴: 시작하면 모드 → 고갯길은 지역(한국 / 일본) → 방식을 [↑ ↓] · [Enter] 로 고름 · [Q] 모드 메뉴로 · [← →] 맵 · [V] 차 · [F] 차 색 · [C] 시점 · [P] 화질 (굵은 픽셀 · 보통 · 선명 · 아주 선명) · [B] 배경 소리 (고갯길·랠리: 게임 음악 / 끔 · 밤 드라이브: 라디오(온라인) / 끔) · [U] 고갯길 오르막/내리막 · [T] 시간·날씨 · [D] 난이도 · [G] 고스트 종류 · Enter 출발\n달리기: ↑/W 가속 · ↓/S 브레이크 · ←→/A D 핸들 · C 시점 바꾸기 · R 길 가운데로 · Q 메뉴 · B 배경 소리 켬/끔 · N 다음 곡 / 다음 방송 · H 오른쪽 단축키 설명 보이기/숨기기 · Z X 자유 드라이브 갈림길 방향\n드리프트: 핸들을 꺾은 채 ↓ 또는 Space 를 톡 → 뒤가 미끄러짐, 핸들을 풀면 끝 (눈길·모래길은 더 미끄러움)\n위쪽 가운데 숫자는 앞 굽이의 급한 정도 (1 헤어핀 ~ 6 완만)\n라디오는 인터넷에 연결되어 있고 [B] 로 고를 때만 나감 (방송 목록: Radio Browser) · 그 밖에는 인터넷을 쓰지 않음\n그래픽: three.js (MIT) · 차: Blender로 만든 새 디자인 20대 · 도로·건물 © OpenStreetMap contributors · 표고 Open-Meteo · 배경 그림은 코드로 그린 것 · 온라인 순위: 맵 화면에서 [L], 코스를 끝까지 달리면 닉네임을 적어 기록을 올릴 수 있음 (인터넷이 될 때만, Firebase)",
+        desc: "3D 레이싱 — 고갯길(한국 20 · 일본 20) · 랠리 20맵 · 밤 드라이브(서울 25개 구 실제 도로) × 겨루기 / 고스트 타임어택 · 드리프트 · 차 뒤 시점 · 운전석 시점",
+        help: "모드 3개 × 방식 2개: 고갯길(한국 20 · 일본 20, 실제 고갯길) · 랠리(흙길·눈길 20맵) · 밤 드라이브(서울 25개 구 실제 도로) × 겨루기(고갯길은 1:1 라이벌 배틀, 랠리는 10대 레이스, 밤 드라이브는 자유 드라이브) / 고스트 타임어택(혼자 달리기 · 내 최고 기록이나 메달 고스트와 겨룸)\n메뉴: 시작하면 모드 → 고갯길은 지역(한국 / 일본) → 방식을 [↑ ↓] · [Enter] 로 고름 · [Q] 모드 메뉴로 · [← →] 맵 · [V] 차 · [F] 차 색 · [C] 시점 · [P] 화질 (굵은 픽셀 · 가볍게 · 선명 · 최고) · [B] 배경 소리 (고갯길·랠리: 게임 음악 / 끔 · 밤 드라이브: 라디오(온라인) / 끔) · [U] 고갯길 오르막/내리막 · [T] 시간·날씨 · [D] 난이도 · [G] 고스트 종류 · Enter 출발\n달리기: ↑/W 가속 · ↓/S 브레이크 · ←→/A D 핸들 · C 시점 바꾸기 · R 길 가운데로 · Q 메뉴 · B 배경 소리 켬/끔 · N 다음 곡 / 다음 방송 · H 오른쪽 단축키 설명 보이기/숨기기 · Z X 자유 드라이브 갈림길 방향\n드리프트: 핸들을 꺾은 채 ↓ 또는 Space 를 톡 → 뒤가 미끄러짐, 핸들을 풀면 끝 (눈길·모래길은 더 미끄러움)\n위쪽 가운데 숫자는 앞 굽이의 급한 정도 (1 헤어핀 ~ 6 완만)\n라디오는 인터넷에 연결되어 있고 [B] 로 고를 때만 나감 (방송 목록: Radio Browser) · 그 밖에는 인터넷을 쓰지 않음\n그래픽: three.js (MIT) · 차: Blender로 만든 새 디자인 20대 · 도로·건물 © OpenStreetMap contributors · 표고 Open-Meteo · 배경 그림은 코드로 그린 것 · 온라인 순위: 맵 화면에서 [L], 코스를 끝까지 달리면 닉네임을 적어 기록을 올릴 수 있음 (인터넷이 될 때만, Firebase)",
     });
 })();
