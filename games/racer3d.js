@@ -2,7 +2,7 @@
 //   모드: 고갯길(한국 20 · 일본 20) · 랠리 20맵 · 밤 드라이브(서울 25개 구 실제 도로) × 겨루기 / 고스트 타임어택
 //   코스: 고갯길·밤 드라이브는 games/racer3d/roads3d.js 의 실제 도로 자료 (도로·건물 © OpenStreetMap contributors · 표고 Open-Meteo), 랠리는 씨앗으로 만든 코스. 달리는 데 인터넷이 필요 없다.
 //   그래픽(하늘 · 길 · 나무 · 창문 무늬 · 후처리): games/racer3d/gfx3d.js (직접 만듦 · 꼭 있어야 함)
-//   그래픽 라이브러리: games/racer3d/three3d.js (three.js 0.170.0, MIT) · 차 모델: games/racer3d/cars_hq.js (Blender 로 만든 새 디자인 20대) — 처음 열 때 불러옴
+//   그래픽 라이브러리: games/racer3d/three3d.js (three.js 0.170.0, MIT) · 차 모델: games/racer3d/cars3.js (곡면을 계산으로 만드는 새 디자인 20대 · 모델 파일 없음)
 //   인터넷: 사용자가 [B] 로 라디오를 고를 때만 Radio Browser 공개 목록과 방송 주소에 접속 (그 밖에는 없음)
 "use strict";
 (function () {
@@ -47,7 +47,8 @@
             ["화산 들판", "volcano", 4.0], ["깊은 밀림", "jungle", 4.2], ["설산 능선", "snow", 4.4], ["황금 들판", "golden", 4.4], ["바위 사막", "canyon", 4.6], ["강변 숲길", "jungle", 4.6], ["노을 해안", "coast", 4.8], ["북쪽 자작숲", "birch", 5.0], ["단풍 고원", "autumn", 5.2], ["챔피언 스테이지", "forest", 6.0]], "rally"),
     };
     MAPS.city = [["올림픽대로 (서울 강동)", "gd_olympic", -1], ["천호대로 (서울 강동)", "gd_cheonho", 0], ["양재대로 (서울 강동)", "gd_yangjae", 0]].map(([name, road, river], i) => ({ name, road, river, env: "t_city", len: 6000, seed: 7700 + i * 211, d: i / 2, mode: "touge", idx: i, region: "city", city: true, gi: i }));   // 밤 드라이브: 강동 · 송파 · 광진 실제 도로 (OSM) · river = 강이 있는 쪽 (-1 왼쪽)
-    MAPS.gcity = MAPS.city.map((m) => ({ ...m, ghost: true })); MAPS.city = MAPS.city.map((m, i) => ({ ...m, free: true, fe: ["올림픽대로", "천호대로", "양재대로"][i], name: m.name.replace(" (서울 강동)", "에서 출발") })); MAPS.city.push(...["테헤란로", "송파대로", "강남대로", "반포대로", "한강대로", "퇴계로", "마포대로", "종로", "여의대로", "동일로", "통일로", "공항대로", "시흥대로", "동부간선로", "내부순환로"].map((fe, k) => ({ ...MAPS.city[0], fe, name: fe + "에서 출발", idx: 3 + k, gi: 3 + k, seed: 7700 + (3 + k) * 211 })));   // 자유 드라이브 출발 길 추가 (고스트 맵은 3개 그대로)   // 자유 드라이브: 출발 길만 다름 (올림픽대로 · 천호대로 · 양재대로) MAPS.grally = MAPS.rally.map((m, i) => ({ ...m, ghost: true, gi: i }));
+    MAPS.gcity = MAPS.city.map((m) => ({ ...m, ghost: true })); MAPS.city = MAPS.city.map((m, i) => ({ ...m, free: true, fe: ["올림픽대로", "천호대로", "양재대로"][i], name: m.name.replace(" (서울 강동)", "에서 출발") })); MAPS.city.push(...["테헤란로", "송파대로", "강남대로", "반포대로", "한강대로", "퇴계로", "마포대로", "종로", "여의대로", "동일로", "통일로", "공항대로", "시흥대로", "동부간선로", "내부순환로"].map((fe, k) => ({ ...MAPS.city[0], fe, name: fe + "에서 출발", idx: 3 + k, gi: 3 + k, seed: 7700 + (3 + k) * 211 })));   // 자유 드라이브 출발 길 추가 (고스트 맵은 3개 그대로)   // 자유 드라이브: 출발 길만 다름 (올림픽대로 · 천호대로 · 양재대로)
+    MAPS.grally = MAPS.rally.map((m, i) => ({ ...m, ghost: true, gi: i }));
     MAPS.gjp = MAPS.jp.map((m, i) => ({ ...m, ghost: true, gi: i })); MAPS.gkr = MAPS.kr.map((m, i) => ({ ...m, ghost: true, gi: i }));   // 고스트 타임어택: 고갯길 40개 혼자 달리기 + 내 최고 기록 고스트
     const MODE_N = { jp: "고갯길 · 일본 · 라이벌 배틀 (1:1)", kr: "고갯길 · 한국 · 라이벌 배틀 (1:1)", gjp: "고갯길 · 일본 · 고스트 타임어택", gkr: "고갯길 · 한국 · 고스트 타임어택", rally: "랠리 · 10대 레이스", grally: "랠리 · 고스트 타임어택", city: "밤 드라이브 · 자유 드라이브 (서울 25개 구)", gcity: "밤 드라이브 · 고스트 타임어택" }, MODES = ["kr", "gkr", "jp", "gjp", "rally", "grally", "city", "gcity"];
     // 시작 메뉴: 모드 → (고갯길) 지역 → 방식
@@ -70,26 +71,26 @@
     //   p: 옆모습 종류 hatch(해치백) fast(패스트백) notch(트렁크 있는 세단·쿠페) wagon mid(미드십) kei(경차) suv
     //   drive: FR 뒤바퀴 · 4WD 네바퀴 · FF 앞바퀴 · MR 가운데 엔진 — 드리프트 쉬움 정도와 접지가 달라짐
     const MYCARS = [
-        { id: "j_hayate", r: "jp", name: "하야테 GT-Z", kind: "80년대 FR 해치백 쿠페", p: "hatch", L: 4.2, W: 1.63, H: 1.33, col: "#f4f4f0", two: "#1a1a1e", pop: 1, drive: "FR", pw: 0.55, kg: 940 },
-        { id: "j_mikaz", r: "jp", name: "미카즈키 SR", kind: "팝업 라이트 FR 쿠페", p: "fast", L: 4.4, W: 1.69, H: 1.29, col: "#d8d4c8", two: "#2a2a30", pop: 1, drive: "FR", pw: 0.62, kg: 1150 },
-        { id: "j_tsuba", r: "jp", name: "츠바사 RS", kind: "롱노즈 FR 스포츠카", p: "fast", L: 4.3, W: 1.76, H: 1.23, col: "#f0c020", two: "#151515", pop: 1, wing: 1, drive: "FR", pw: 0.8, kg: 1260 },
-        { id: "j_raijin", r: "jp", name: "라이진 4WD", kind: "4WD 터보 세단", p: "notch", L: 4.35, W: 1.77, H: 1.42, col: "#e8e8ec", two: "#c02030", wing: 2, scoop: 1, drive: "4WD", pw: 0.78, kg: 1320 },
-        { id: "j_fujin", r: "jp", name: "후진 STi-R", kind: "4WD 랠리 세단", p: "notch", L: 4.4, W: 1.74, H: 1.43, col: "#2a50b0", two: "#f0c020", wing: 2, scoop: 1, drive: "4WD", pw: 0.8, kg: 1330 },
-        { id: "j_kagero", r: "jp", name: "카게로 MR2", kind: "경량 미드십 2인승", p: "mid", L: 4.0, W: 1.69, H: 1.24, col: "#c02028", two: "#1a1a1e", drive: "MR", pw: 0.66, kg: 1120 },
-        { id: "j_shiro", r: "jp", name: "시로가네 S", kind: "2도어 FR 쿠페", p: "notch", L: 4.5, W: 1.69, H: 1.3, col: "#9aa0a8", two: "#2a2a30", drive: "FR", pw: 0.64, kg: 1200 },
-        { id: "j_akatsu", r: "jp", name: "아카츠키 FB", kind: "FR 패스트백", p: "fast", L: 4.5, W: 1.70, H: 1.28, col: "#e07020", two: "#1a1a1e", pop: 1, drive: "FR", pw: 0.66, kg: 1230 },
-        { id: "j_koma", r: "jp", name: "코마 타입-F", kind: "소형 FF 해치백", p: "hatch", L: 4.0, W: 1.69, H: 1.36, col: "#f4f4f0", two: "#c02030", wing: 1, drive: "FF", pw: 0.6, kg: 1070 },
-        { id: "j_orochi", r: "jp", name: "오로치 GT-X", kind: "대형 4WD 터보 GT", p: "notch", L: 4.6, W: 1.78, H: 1.36, col: "#3a3e48", two: "#9aa0a8", wing: 1, drive: "4WD", pw: 0.9, kg: 1500 },
-        { id: "j_chibi", r: "jp", name: "치비 K-R", kind: "경차 스포츠 (미드십)", p: "kei", L: 3.3, W: 1.4, H: 1.18, col: "#f0d040", two: "#1a1a1e", drive: "MR", pw: 0.38, kg: 720 },
-        { id: "j_kaze", r: "jp", name: "카제 투어러", kind: "FR 터보 왜건", p: "wagon", L: 4.7, W: 1.72, H: 1.42, col: "#3a6a4a", two: "#d8d4c8", drive: "FR", pw: 0.72, kg: 1420 },
-        { id: "k_hanul", r: "kr", name: "한울 쿠페", kind: "90년대 FF 2도어 쿠페", p: "fast", L: 4.35, W: 1.73, H: 1.33, col: "#c02028", two: "#1a1a1e", wing: 1, drive: "FF", pw: 0.6, kg: 1200 },
-        { id: "k_nuri", r: "kr", name: "누리 GT", kind: "2000년대 FF 쿠페", p: "fast", L: 4.4, W: 1.76, H: 1.33, col: "#2a50b0", two: "#d8d4c8", drive: "FF", pw: 0.66, kg: 1280 },
-        { id: "k_hanbit", r: "kr", name: "한빛 V6", kind: "FR V6 쿠페", p: "notch", L: 4.6, W: 1.86, H: 1.38, col: "#1a1a1e", two: "#c02028", wing: 1, drive: "FR", pw: 0.78, kg: 1450 },
-        { id: "k_baram", r: "kr", name: "바람 해치", kind: "소형 FF 해치백", p: "hatch", L: 3.9, W: 1.66, H: 1.4, col: "#f0f0f0", two: "#2a50b0", drive: "FF", pw: 0.5, kg: 1030 },
-        { id: "k_dasom", r: "kr", name: "다솜 S", kind: "FF 핫해치", p: "hatch", L: 4.1, W: 1.72, H: 1.42, col: "#e07020", two: "#1a1a1e", wing: 1, drive: "FF", pw: 0.64, kg: 1180 },
-        { id: "k_garam", r: "kr", name: "가람 세단", kind: "FF 4도어 세단", p: "notch", L: 4.5, W: 1.72, H: 1.42, col: "#9aa0a8", two: "#3a3e48", drive: "FF", pw: 0.55, kg: 1250 },
-        { id: "k_saebyeok", r: "kr", name: "새벽 미니", kind: "경차 FF", p: "kei", L: 3.5, W: 1.6, H: 1.5, col: "#7ac0e0", two: "#f0f0f0", drive: "FF", pw: 0.36, kg: 820 },
-        { id: "k_sanmaru", r: "kr", name: "산마루 4WD", kind: "4WD SUV", p: "suv", L: 4.4, W: 1.8, H: 1.7, col: "#4a5a3a", two: "#1a1a1e", drive: "4WD", pw: 0.66, kg: 1650 },
+        { id: "j_hayate", r: "jp", name: "하야테 GT-Z", kind: "80년대 FR 해치백 쿠페", p: "hatch", L: 4.18, W: 1.66, H: 1.27, col: "#f1f1ec", two: "#1a1a1e", pop: 1, drive: "FR", pw: 0.55, kg: 940 },
+        { id: "j_mikaz", r: "jp", name: "미카즈키 SR", kind: "80년대 FR 유선형 쿠페", p: "fast", L: 4.48, W: 1.76, H: 1.23, col: "#c9c4b6", two: "#2a2a30", pop: 1, drive: "FR", pw: 0.62, kg: 1150 },
+        { id: "j_tsuba", r: "jp", name: "츠바사 RS", kind: "90년대 로터리 스포츠카", p: "fast", L: 4.29, W: 1.8, H: 1.17, col: "#f2b90c", two: "#151515", pop: 1, wing: 1, drive: "FR", pw: 0.8, kg: 1260 },
+        { id: "j_raijin", r: "jp", name: "라이진 4WD", kind: "4WD 터보 랠리카", p: "notch", L: 4.42, W: 1.8, H: 1.36, col: "#e7e8ea", two: "#c02030", wing: 2, scoop: 1, drive: "4WD", pw: 0.78, kg: 1320 },
+        { id: "j_fujin", r: "jp", name: "후진 STi-R", kind: "4WD 랠리 쿠페", p: "notch", L: 4.36, W: 1.8, H: 1.35, col: "#1f49b4", two: "#f0c020", wing: 2, scoop: 1, drive: "4WD", pw: 0.8, kg: 1330 },
+        { id: "j_kagero", r: "jp", name: "카게로 MR2", kind: "경량 미드십 2인승", p: "mid", L: 4.12, W: 1.78, H: 1.18, col: "#c4141e", two: "#1a1a1e", drive: "MR", pw: 0.66, kg: 1120 },
+        { id: "j_shiro", r: "jp", name: "시로가네 S", kind: "90년대 FR 드리프트 쿠페", p: "notch", L: 4.46, W: 1.77, H: 1.24, col: "#8e959e", two: "#2a2a30", drive: "FR", pw: 0.64, kg: 1200 },
+        { id: "j_akatsu", r: "jp", name: "아카츠키 FB", kind: "80년대 로터리 쿠페", p: "fast", L: 4.36, W: 1.78, H: 1.23, col: "#d8501c", two: "#1a1a1e", pop: 1, drive: "FR", pw: 0.66, kg: 1230 },
+        { id: "j_koma", r: "jp", name: "코마 타입-F", kind: "소형 FF 해치백", p: "hatch", L: 3.98, W: 1.72, H: 1.28, col: "#f3f3ee", two: "#c02030", wing: 1, drive: "FF", pw: 0.6, kg: 1070 },
+        { id: "j_orochi", r: "jp", name: "오로치 GT-X", kind: "대형 4WD 터보 GT", p: "notch", L: 4.62, W: 1.84, H: 1.31, col: "#2d3240", two: "#9aa0a8", wing: 1, drive: "4WD", pw: 0.9, kg: 1500 },
+        { id: "j_chibi", r: "jp", name: "치비 K-R", kind: "경차 스포츠 (미드십)", p: "kei", L: 3.4, W: 1.5, H: 1.17, col: "#e9d23a", two: "#1a1a1e", drive: "MR", pw: 0.38, kg: 720 },
+        { id: "j_kaze", r: "jp", name: "카제 로드스터", kind: "FR 오픈 스포츠카", p: "fast", L: 4.14, W: 1.76, H: 1.2, col: "#1f5a3c", two: "#d8d4c8", drive: "FR", pw: 0.72, kg: 1180 },
+        { id: "k_hanul", r: "kr", name: "한울 쿠페", kind: "90년대 FF 2도어 쿠페", p: "fast", L: 4.38, W: 1.76, H: 1.25, col: "#b81824", two: "#1a1a1e", wing: 1, drive: "FF", pw: 0.6, kg: 1200 },
+        { id: "k_nuri", r: "kr", name: "누리 GT", kind: "2000년대 FF 쿠페", p: "fast", L: 4.42, W: 1.78, H: 1.27, col: "#1b4fc4", two: "#d8d4c8", drive: "FF", pw: 0.66, kg: 1280 },
+        { id: "k_hanbit", r: "kr", name: "한빛 V6", kind: "FR V6 쿠페", p: "notch", L: 4.6, W: 1.86, H: 1.3, col: "#15171c", two: "#c02028", wing: 1, drive: "FR", pw: 0.78, kg: 1450 },
+        { id: "k_baram", r: "kr", name: "바람 해치", kind: "소형 FF 해치백", p: "hatch", L: 3.92, W: 1.7, H: 1.32, col: "#eef0f0", two: "#2a50b0", drive: "FF", pw: 0.5, kg: 1030 },
+        { id: "k_dasom", r: "kr", name: "다솜 S", kind: "FF 핫해치", p: "hatch", L: 4.06, W: 1.78, H: 1.33, col: "#e0641a", two: "#1a1a1e", wing: 1, drive: "FF", pw: 0.64, kg: 1180 },
+        { id: "k_garam", r: "kr", name: "가람 세단", kind: "FF 스포츠 쿠페", p: "notch", L: 4.52, W: 1.78, H: 1.36, col: "#7d8792", two: "#3a3e48", drive: "FF", pw: 0.55, kg: 1250 },
+        { id: "k_saebyeok", r: "kr", name: "새벽 미니", kind: "경차 핫해치", p: "kei", L: 3.56, W: 1.62, H: 1.34, col: "#58b4dc", two: "#f0f0f0", drive: "FF", pw: 0.36, kg: 820 },
+        { id: "k_sanmaru", r: "kr", name: "산마루 4WD", kind: "4WD 랠리 쿠페", p: "notch", L: 4.26, W: 1.84, H: 1.42, col: "#43543a", two: "#1a1a1e", drive: "4WD", pw: 0.72, kg: 1380 },
     ];
     const DRIVE_N = { FR: "뒤바퀴 굴림 (드리프트 쉬움)", "4WD": "네바퀴 굴림 (출발 빠름 · 덜 미끄러짐)", FF: "앞바퀴 굴림 (안정적 · 드리프트 어려움)", MR: "미드십 (가볍고 예민함)" };
     // 성능: 가속 · 최고속 · 접지 · 드리프트 각도
@@ -215,8 +216,8 @@
     function loadScript(src) { return new Promise((ok, bad) => { const s = document.createElement("script"); s.src = src; s.onload = ok; s.onerror = () => bad(new Error(src + " 를 불러오지 못했습니다.")); document.head.appendChild(s); }); }
     let libP = null;
     function lib() {
-        if (window.R3D_THREE && window.R3D_GFX && window.R3D_ROADS && window.R3D_CARS_HQ) return Promise.resolve();
-        if (!libP) libP = (window.R3D_THREE ? Promise.resolve() : loadScript(BASE + "racer3d/three3d.js")).then(() => (window.R3D_GFX ? 0 : loadScript(BASE + "racer3d/gfx3d.js"))).then(() => (window.R3D_ROADS ? 0 : loadScript(BASE + "racer3d/roads3d.js"))).then(() => (window.R3D_ALLEY ? 0 : loadScript(BASE + "racer3d/alley3d.js").catch(() => 0))).then(() => (window.R3D_BG ? 0 : loadScript(BASE + "racer3d/bg3d.js").catch(() => 0))).then(() => (window.R3D_CARS_HQ ? 0 : loadScript(BASE + "racer3d/cars_hq.js").catch(() => 0))).then(() => (window.R3D_CITY ? 0 : loadScript(BASE + "racer3d/city3d.js").catch(() => 0)));   // 고급 차 모델은 없어도 됨
+        if (window.R3D_THREE && window.R3D_GFX && window.R3D_ROADS && window.R3D_CARGEN) return Promise.resolve();
+        if (!libP) libP = (window.R3D_THREE ? Promise.resolve() : loadScript(BASE + "racer3d/three3d.js")).then(() => (window.R3D_GFX ? 0 : loadScript(BASE + "racer3d/gfx3d.js"))).then(() => (window.R3D_ROADS ? 0 : loadScript(BASE + "racer3d/roads3d.js"))).then(() => (window.R3D_ALLEY ? 0 : loadScript(BASE + "racer3d/alley3d.js").catch(() => 0))).then(() => (window.R3D_BG ? 0 : loadScript(BASE + "racer3d/bg3d.js").catch(() => 0))).then(() => (window.R3D_CARGEN ? 0 : loadScript(BASE + "racer3d/cars3.js").catch(() => 0))).then(() => (window.R3D_CITY ? 0 : loadScript(BASE + "racer3d/city3d.js").catch(() => 0)));   // 고급 차 모델은 없어도 됨
         return libP;
     }
     const WX = [null, "t_day", "t_dawn", "t_dusk", "t_night", "t_rain", "t_fog", "t_snow"];   // 고갯길 시간·날씨 고르기 (0 = 코스 기본)
@@ -998,7 +999,7 @@
         let slow = 0, slowN = 0;   // 느린 기기: 화질을 고른 적이 없으면 스스로 한 단계 낮춤
         function autoQ(dt) { if (st.qSet || st.q < 1 || dt > 0.2 || document.hidden) return; slow += dt; if (++slowN < 150) return; const f = slowN / slow; slow = slowN = 0; if (f < 38 && race && race.t > 3) { st.q--; applyPix(); st.qMsg = 4; } }
         // 차 원본: 필요한 차만 그때 풀어 냄 (gzip 으로 줄인 glb → Blender 모델). 모델 파일이 없으면 코드로 만든 차로 대신함
-        const carWait = {};
+        const carWait = {}; let CG = null; const carGen = () => CG || (CG = window.R3D_CARGEN(T));
         // 도시 꾸밈 자료 (city3d.js · 없어도 됨): Blender 로 구운 건물 겉면 그림 4종 + 길가 소품 모형
         let CITY = null, cityP = null;
         function ensureCity() {
@@ -1041,15 +1042,7 @@
             return Promise.all(ids.map((id) => {
                 if (carProto[id]) return 0;
                 if (!carWait[id]) carWait[id] = (async () => {
-                    const D = window.R3D_CARS_HQ, b64 = D && D.cars && D.cars[id];
-                    try {
-                        if (!b64) throw new Error("모델 없음");
-                        let bin = Uint8Array.from(atob(b64), (ch) => ch.charCodeAt(0));
-                        if (D.gz) bin = new Uint8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer());
-                        const g = await new Promise((ok, bad) => new window.R3D_THREE.GLTFLoader().parse(bin.buffer, "", ok, bad));
-                        g.scene.traverse((o) => { if (o.isMesh) o.castShadow = true; });
-                        const h = new T.Group(); h.add(g.scene); h.userData.own = true; h.userData.hq = true; carProto[id] = h;
-                    } catch (e) { carProto[id] = realify(T, buildMyCar(T, MYCARS.find((c) => c.id === id))); }
+                    await 0; try { carProto[id] = carGen().build(CG.SPEC[id], false); } catch (e) { console.warn(e); carProto[id] = realify(T, buildMyCar(T, MYCARS.find((c) => c.id === id))); }
                 })();
                 return carWait[id];
             }));
@@ -1073,13 +1066,14 @@
             return root;
         }
         function trafficCar(id) {
+            if (!carLo[id]) try { carLo[id] = carGen().build(CG.SPEC[id], true); } catch (e) { console.warn(e); }
             if (!carLo[id]) { const h = realify(T, buildMyCar(T, MYCARS.find((c) => c.id === id))), wh = []; h.traverse((o) => { if (/^wheel/.test(o.name)) wh.push(o); }); mergeParts(h, (q) => /^wheel/.test(q.name) || q.name === "tail"); for (const w of wh) mergeParts(w, () => false); carLo[id] = h; }
             return cloneCar0(id, carLo[id]);
         }
         function cloneCar0(id, proto) {
             const PR = proto || carProto[id], c = PR.clone(true), wheels = [];
             c.traverse((o) => { if (/^wheel/.test(o.name)) wheels.push(o); });
-            if (PR.userData.own) { let tl = null; c.traverse((o) => { if (o.name === "tail") tl = o; }); const tm = new T.MeshBasicMaterial({ color: 0xc01020 }); tm.userData.cl = true; tl.children.forEach((b) => (b.material = tm)); tl.material = tm; c.userData = { wheels, tail: tl, own: true, hq: !!PR.userData.hq }; return c; }
+            if (PR.userData.own) { let tl = null; c.traverse((o) => { if (o.name === "tail") tl = o; }); const tm = new T.MeshBasicMaterial({ color: 0xc01020 }); tm.userData.cl = true; tl.children.forEach((b) => (b.material = tm)); tl.material = tm; const steer = [], up = !world || !world.M || world.M.night || world.M.rain; c.traverse((o) => { if (o.name === "steer") steer.push(o); else if (o.name === "popU") o.visible = !!up; else if (o.name === "popD") o.visible = !up; }); c.userData = { wheels, steer, tail: tl, own: true, hq: !!PR.userData.hq }; return c; }
             // 미등 (밤에 빨갛게)
             const tl = new T.Group(), tm = new T.MeshBasicMaterial({ color: 0xff2030 }); tm.userData.cl = true; for (const sd of [-1, 1]) { const b = new T.Mesh(new T.BoxGeometry(0.34, 0.14, 0.04), tm); b.position.set(sd * 0.62, 0.72, -2.16); tl.add(b); } tl.material = tm; c.add(tl); c.add(tl);
             c.userData = { wheels, tail: tl }; return c;
@@ -1776,7 +1770,7 @@
             if (map.free) for (let k = 0; k < 12; k++) { const bus = k % 6 === 5, id = pool[((k % 3) * 3 + 1) % pool.length]; ai.push({ s: -999, lat: 1.9, lane: 1, ln: bus ? 1 : k % 2, v: 0, vmax: bus ? 12 + rnd() * 3 : 14 + rnd() * 9, kc: 30, mesh: bus ? mkBus(k === 5 ? 0x2a62c8 : 0x2e9a58) : trafficCar(id), fin: 0, tr: true, bus }); }   // 자유 드라이브: 같은 방향으로 가는 다른 차 10대(시속 50~83km) + 버스 2대
             if (map.free) for (let k = 0; k < 8; k++) { const id = pool[((k % 3) * 3 + 1) % pool.length]; ai.push({ s: -999, lat: -1.9, lane: 1, ln: k % 2, v: 0, vmax: 14 + rnd() * 8, kc: 30, mesh: trafficCar(id), fin: 0, tr: true, opp: true }); }   // 반대 차로: 마주 오는 차 8대
             else if (battle) { ai.push({ s: START_S - 2, lat: 3, lane: 2, v: 0, vmax: (29 + d * 3.5) * DF.v * (map.city ? 1.5 : 1), kc: (12 + d * 5) * gr * DF.k, carId: pool[map.idx % pool.length], mesh: cloneCar(pool[map.idx % pool.length]), fin: 0, rival: true }); ai[0].lat = ROAD_W / 4; me.lat = -ROAD_W / 4; me.s = START_S - 2; }   // 고개 배틀: 라이벌과 나란히
-            else {
+            else if (!map.ghost) {
                 for (let k = 0; k < 9; k++) {   // 랠리: 9대 + 나 = 10대, 2대씩 5줄, 나는 맨 뒤
                     const row = Math.floor(k / 2), lane = k % 2 ? 0 : 2;
                     ai.push({ s: START_S - 2 - row * 9, lat: lane ? 2.6 : -2.6, lane, v: 0, vmax: (26 + d * 3 + rnd() * 3.5) * DF.v, kc: (14 + d * 4 + rnd() * 2) * gr * DF.k, mesh: cloneCar(pool[(k * 2 + 1) % pool.length]), fin: 0, think: rnd() });
@@ -1970,6 +1964,7 @@
                 const hd = w.th + yaw, ahead = at(C, c.s + 2), behind = at(C, c.s - 2), pitch = Math.atan2(ahead.y - behind.y, 4);
                 c.mesh.position.set(w.x, w.y, w.z); c.mesh.rotation.set(0, 0, 0); c.mesh.rotation.y = Math.PI / 2 - hd; c.mesh.rotateX(-pitch);
                 for (const wh of c.mesh.userData.wheels) wh.rotation.x += c.v * dt / 0.35;
+                if (c.me && c.mesh.userData.steer) { const a = clamp(-(c.steer * 0.42) + c.slip * 0.6, -0.55, 0.55); for (const w2 of c.mesh.userData.steer) w2.rotation.y += (a - w2.rotation.y) * Math.min(1, dt * 12); }   // 앞바퀴가 핸들 방향으로 꺾임 (미끄러질 때는 반대로)
                 if (!c.mesh.userData.hq) for (const b of c.mesh.userData.tail.children) { if (b.userData.z0 == null) b.userData.z0 = b.position.z; const L = 1; b.scale.z = L; b.position.z = b.userData.z0 - (L - 1) * 0.02; }   // 미등 잔상은 빛 번짐이 대신함
                 c.mesh.userData.tail.material.color.setHex(c.me && (keys.ArrowDown || keys.s) ? 0xff4050 : world.M.night ? 0xc01020 : 0x701018); if (st.q) c.mesh.userData.tail.material.color.multiplyScalar(c.me && (keys.ArrowDown || keys.s) ? 5 : world.M.night ? 2.6 : 1);
                 c.wx = w.x; c.wz = w.z; c.hd = c.me ? hd - c.slip : hd;
