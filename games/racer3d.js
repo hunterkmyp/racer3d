@@ -1768,10 +1768,23 @@
                 else { const k = 1 + R.ai.filter((c) => c.fin || c.s > me.s).length; if (k !== R.rkN) { R.rkN = k; R.rkT = 0; } else if ((R.rkT += dt) > 0.6 && k !== R.rkS) { if (R.rkS && R.t > 4 && k < R.rkS) AUD.fx.good(1); if (R.rkS && R.t > 4) say(R, `${k}위${k < R.rkS ? "로 올라섬" : "로 밀림"}`, k < R.rkS ? "#7ee0a0" : "#ff8aa8", 1.6); R.rkS = k; } }
             }
         }
+        // 역전 부스터 (온라인 대전만): 상대보다 50m 넘게 뒤지면 켜지고, 거의 나란해지거나(3m) 앞지르면 꺼짐. R.bk = 세기: 0 → 1, 많이 뒤지면(200m) 1.5 까지, 부드럽게 오르내림
+        const BOOST = { on: 50, off: 3, v: 0.28, acc: 0.8, grip: 0.2 };
+        function vsBoost(R, dt) {
+            const me = R.me, c = R.ai[0], V = R.vs, can = c && R.phase === "go" && !me.fin && !c.fin && !(V.lost && V.kind === "live"), gap = can ? c.s - me.s : 0;
+            const on = can && (R.boost ? gap > BOOST.off : gap >= BOOST.on);
+            if (on && !R.boost) { say(R, "부스터!", "#ffb14a", 1.6); AUD.fx.whoosh(1, 0); } else if (!on && R.boost && can) say(R, gap < 0 ? "역전!" : "따라잡았다!", "#7ee0a0", 1.6);
+            R.boost = !!on; const top = on ? 1 + clamp((gap - BOOST.on) / 150, 0, 1) * 0.5 : 0, b0 = R.bk || 0; R.bk = b0 < top ? Math.min(top, b0 + dt / 0.5) : Math.max(top, b0 - dt / 0.35);
+        }
+        function flame(c, on) {   // 부스터 불꽃: 차 뒤 배기구 두 개
+            let F = c.flame; if (!F) { if (!on) return; F = c.flame = new T.Group(); const g = new T.ConeGeometry(0.11, 1, 8, 1, true); g.rotateX(-Math.PI / 2); g.translate(0, 0, -0.5);
+                for (const [x, col, k] of [[-0.5, 0xff7a1e, 1], [0.5, 0xff7a1e, 1], [-0.5, 0x9fd8ff, 0.5], [0.5, 0x9fd8ff, 0.5]]) { const m = new T.Mesh(g, new T.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.85, blending: T.AdditiveBlending, depthWrite: false, side: T.DoubleSide })); m.position.set(x, 0.33, -2.05); m.userData.k = k; F.add(m); } c.mesh.add(F); }
+            F.visible = !!on; if (on) for (const m of F.children) { const k = m.userData.k; m.scale.set(k, k, k * (0.8 + Math.random() * 0.7)); }
+        }
         function vsTick(R, dt) {   // 상대 차: 직접 연결이면 받은 위치를 지금 시각까지 이어 그림, 기록 대전이면 저장된 주행을 재생
             const V = R.vs, c = R.ai[0], me = R.me; if (!c) return;
             if (V.kind === "live") {
-                if (V.started() && (R.sendT = (R.sendT || 0) - dt) <= 0) { R.sendT = 0.05; V.send({ k: "p", t: Math.round(R.t * 1000) / 1000, s: Math.round(me.s * 100) / 100, l: Math.round(me.lat * 100) / 100, y: Math.round((me.yaw + me.slip) * 1000) / 1000, p: Math.round(me.slip * 1000) / 1000, v: Math.round(me.v * 100) / 100 }); }
+                if (V.started() && (R.sendT = (R.sendT || 0) - dt) <= 0) { R.sendT = 0.05; V.send({ k: "p", t: Math.round(R.t * 1000) / 1000, s: Math.round(me.s * 100) / 100, l: Math.round(me.lat * 100) / 100, y: Math.round((me.yaw + me.slip) * 1000) / 1000, p: Math.round(me.slip * 1000) / 1000, v: Math.round(me.v * 100) / 100, b: R.boost ? 1 : 0 }); }
                 const p = V.state; if (p) { const ahead = clamp(R.t - p.t, -0.2, 0.6), ts = clamp(p.s + p.v * ahead, 0, R.C.L - 1), k = Math.min(1, dt * 10), ol = c.lat;
                     c.s = Math.abs(ts - c.s) > 25 ? ts : c.s + p.v * dt + (ts - c.s - p.v * dt) * k; c.lat += (clamp(p.l, -45, 45) - c.lat) * k; c.dl = c.lat - ol; c.brk = p.v < c.v - 0.2; c.v = clamp(p.v, 0, 90); c.slip = clamp(p.p, -1, 1); }
                 if (V.fin && !c.fin) c.fin = V.fin;
@@ -1783,10 +1796,12 @@
             }
             { const near = Math.abs(c.s - me.s) < 6 && Math.abs(c.lat - me.lat) < 2.2, op = near ? 0.3 : c.base;   // 상대 차: 겹치면 비치게 (랠리는 늘 반투명)
                 if (op !== c.op) { c.op = op; for (const [m, o0, t0] of c.mats) { m.opacity = o0 * op; const tr = t0 || op < 1; if (m.transparent !== tr) { m.transparent = tr; m.needsUpdate = true; } } } }
-            if (me.fin) { const rk = c.fin && c.fin < me.fin ? 2 : 1; if (R.rank !== rk && R.phase === "done") R.rank = rk; }
+            const ob = V.kind === "live" && !!V.state && V.state.b === 1 && !V.lost && !c.fin; if (ob && !R.oppB && !me.fin) say(R, "상대 부스터!", "#ff6b81", 1.4); R.oppB = ob; flame(me, R.boost); flame(c, ob);
+            if (me.fin) { const rk = vsLost(me, c) ? 2 : 1; if (R.rank !== rk && R.phase === "done") R.rank = rk; }
         }
+        const ms = (t) => Math.round(t * 1000), vsLost = (me, c) => !!(c && c.fin && ms(c.fin) < ms(me.fin));   // 1/1000초로 맞춰 견줌 (주고받은 기록이 반올림돼 있음)
         function vsFinish(R) {   // 대전 도착: 기록 · 점수 저장 없이 승패만. 내 주행은 올려서 다른 사람이 겨룰 수 있게
-            const me = R.me, V = R.vs, c = R.ai[0]; R.rank = c && c.fin && c.fin < me.fin ? 2 : 1;
+            const me = R.me, V = R.vs, c = R.ai[0]; R.rank = vsLost(me, c) ? 2 : 1;
             V.send({ k: "f", t: Math.round(me.fin * 1000) / 1000 });
             R.rec.push(Math.round(me.s * 10) / 10, Math.round(me.lat * 100) / 100, 0);
             R.drift = (R.drift || 0) + Math.round(R.dr || 0); R.dr = 0; bgmStop(); AUD.fx.jingle(R.rank);
@@ -1795,7 +1810,8 @@
         function vsResult(R) {   // [글, 색]
             const me = R.me, V = R.vs, c = R.ai[0];
             if (!c) return ["도착! " + fmtT(me.fin) + " · 첫 기록", "#ffd479"];
-            if (c.fin) return me.fin <= c.fin ? [`이겼다! ${(c.fin - me.fin).toFixed(2)}초 빠름`, "#7ee0a0"] : [`졌다 · ${(me.fin - c.fin).toFixed(2)}초 느림`, "#ff8aa8"];
+            if (c.fin && ms(c.fin) === ms(me.fin)) return ["무승부! 똑같이 도착", "#ffd479"];
+            if (c.fin) return !vsLost(me, c) ? [`이겼다! ${(c.fin - me.fin).toFixed(2)}초 빠름`, "#7ee0a0"] : [`졌다 · ${(me.fin - c.fin).toFixed(2)}초 느림`, "#ff8aa8"];
             if (V.lost) return ["도착! (상대 연결 끊김)", "#ffd479"];
             return ["도착! 상대를 기다리는 중…", "#fff"];
         }
@@ -1809,6 +1825,7 @@
             if (R.phase === "count") { const b = Math.ceil(-R.t); if (b < R.beep && b >= 1) { R.beep = b; AUD.fx.beep(false); } if (R.t >= 0) { R.phase = "go"; AUD.fx.beep(true); } }
             const go = R.phase !== "count";
             // 내 차
+            if (R.vs) vsBoost(R, dt); const bk = R.bk || 0;
             const thr = go && !me.fin && (keys.ArrowUp || keys.w) ? 1 : 0, brk = go && !me.fin && (keys.ArrowDown || keys.s) ? 1 : 0;
             const sIn = me.fin ? 0 : clamp(((keys.ArrowRight || keys.d) ? 1 : 0) - ((keys.ArrowLeft || keys.a) ? 1 : 0) + (st.tilt ? st.axis || 0 : 0), -1, 1);
             me.steer += (sIn - me.steer) * Math.min(1, dt * (sIn ? 6 : 9));
@@ -1816,13 +1833,13 @@
             if (go && !me.fin && me.v > 14 && Math.abs(sIn) > 0.3 && (keys[" "] || brk)) me.drift = true;
             if (me.drift && ((!sIn && Math.abs(me.slip) < 0.1) || me.v < 9)) me.drift = false;
             me.slip += ((me.drift ? me.steer * me.st.slip : 0) - me.slip) * Math.min(1, dt * (me.drift ? 3.2 : 4));
-            const offD = Math.abs(me.lat) - (ROAD_W / 2 + 0.3), off = offD > 0, vmax = off ? Math.max(8, 14 - offD * 0.15) : me.st.vmax;   // 랠리: 코스 밖은 자유롭게 가되 멀어질수록 느려짐
-            let a = thr * me.st.acc * (me.v < 12 ? me.st.launch : 1) * (1 - me.v / vmax) - brk * (me.drift ? 3 : 20) - (thr ? 0 : 1.6) - (off ? 4 : 0) - 0.0005 * me.v * me.v - Math.abs(me.slip) * 4;
+            const offD = Math.abs(me.lat) - (ROAD_W / 2 + 0.3), off = offD > 0, vmax = off ? Math.max(8, 14 - offD * 0.15) : me.st.vmax * (1 + BOOST.v * bk);   // 랠리: 코스 밖은 자유롭게 가되 멀어질수록 느려짐
+            let a = thr * me.st.acc * (1 + BOOST.acc * bk) * (me.v < 12 ? me.st.launch : 1) * (1 - me.v / vmax) - brk * (me.drift ? 3 : 20) - (thr ? 0 : 1.6) - (off ? 4 : 0) - 0.0005 * me.v * me.v - Math.abs(me.slip) * 4;
             if (me.fin) a = -6;
             if (C.rel || C.slope) { const g = (at(C, me.s + 4).y - at(C, me.s - 4).y) / 8; R.grade = (R.grade || 0) + (g - (R.grade || 0)) * Math.min(1, dt * 4); if (go && me.v > 0.4) a -= 9.8 * g * Math.cos(me.yaw); }   // 자유 드라이브 · 고갯길: 오르막은 느려지고 내리막은 빨라짐 (랠리 · 도시 고스트는 그대로)
-            me.v = clamp(me.v + a * dt, 0, Math.max(40, me.st.vmax * 1.08));
+            me.v = clamp(me.v + a * dt, 0, Math.max(40, me.st.vmax * 1.08) * (1 + BOOST.v * bk * 0.6));
             const here = at(C, me.s), maxA = 0.5 / (1 + me.v / 9);
-            const grip = (me.drift ? 17 : 12) * R.grip * me.st.grip / Math.max(1, me.v), yawRate = clamp(me.v * Math.tan(me.steer * maxA) / 2.6 * (me.drift ? 1.5 : 1), -grip, grip);   // 타이어 한계: 빠를수록 덜 돎 (드리프트가 더 잘 돎)
+            const grip = (me.drift ? 17 : 12) * R.grip * me.st.grip * (1 + BOOST.grip * bk) / Math.max(1, me.v), yawRate = clamp(me.v * Math.tan(me.steer * maxA) / 2.6 * (me.drift ? 1.5 : 1), -grip, grip);   // 타이어 한계: 빠를수록 덜 돎 (드리프트가 더 잘 돎)
             me.yaw = angD(me.yaw + (yawRate - here.k * me.v * Math.cos(me.yaw)) * dt);
             if (!sIn) me.yaw *= 1 - Math.min(1, dt * 0.9);   // 손을 놓으면 길 방향으로 조금씩 돌아옴 (오락실 느낌)
             me.yaw = clamp(me.yaw, -1.1, 1.1);
@@ -1971,10 +1988,10 @@
                 const tp = { x: pathP.x * (1 - mixk) + headP.x * mixk, y: Math.max(bp.y, w.y) + hgt, z: pathP.z * (1 - mixk) + headP.z * mixk };
                 if (!R.camP) R.camP = { ...tp }; const f = near ? 1 : 1 - Math.exp(-dt * (9 + me.v * 0.25)); R.camP.x += (tp.x - R.camP.x) * f; R.camP.y += (tp.y - R.camP.y) * f; R.camP.z += (tp.z - R.camP.z) * f;
                 const ap = at(C, me.s + (near ? 7 : 9));
-                cam.fov = near ? 74 : Math.min(76, 66 + me.v * 0.25); cam.position.set(R.camP.x + rs(), R.camP.y + rs(), R.camP.z + rs());
+                cam.fov = (near ? 74 : Math.min(76, 66 + me.v * 0.25)) + 8 * (R.bk || 0); cam.position.set(R.camP.x + rs(), R.camP.y + rs(), R.camP.z + rs());
                 cam.lookAt((w.x + dx * 5) * 0.6 + (ap.x - Math.sin(ap.th) * me.lat) * 0.4, w.y + (near ? 1.25 : 1.0), (w.z + dz * 5) * 0.6 + (ap.z + Math.cos(ap.th) * me.lat) * 0.4);
             } else {
-                cam.fov = 72; R.camP = null; cam.position.set(w.x + dx * 0.1 + Math.sin(me.hd) * 0.38 + rs(), w.y + 1.25 + rs(), w.z + dz * 0.1 - Math.cos(me.hd) * 0.38 + rs());
+                cam.fov = 72 + 8 * (R.bk || 0); R.camP = null; cam.position.set(w.x + dx * 0.1 + Math.sin(me.hd) * 0.38 + rs(), w.y + 1.25 + rs(), w.z + dz * 0.1 - Math.cos(me.hd) * 0.38 + rs());
                 const sd2 = Math.sin(me.slip) * 6; cam.lookAt(w.x + dx * 20 - dz * sd2, w.y + 1.0 + (at(C, me.s + 20).y - at(C, me.s).y), w.z + dz * 20 + dx * sd2);
                 if (R.free) cam.rotateZ(-me.steer * 0.08 * Math.min(1, me.v / 25));   // 핸들을 꺾으면 화면이 기울어짐
             }
@@ -2066,7 +2083,8 @@
             if (!race) return;
             const R = race, me = R.me, C = R.C;
             // 속도선 (빠를수록 화면 가장자리에 흰 줄)
-            if (me.v > 23 && R.phase !== "count") { const a = Math.min(0.5, (me.v - 23) / 16); hx.strokeStyle = `rgba(255,255,255,${a})`; hx.lineWidth = 1; for (let i = 0; i < 18; i++) { const an = Math.random() * Math.PI * 2, r0 = 150 + Math.random() * 60, r1 = r0 + 30 + Math.random() * 60; hx.beginPath(); hx.moveTo(W / 2 + Math.cos(an) * r0, H / 2 + Math.sin(an) * r0 * 0.6); hx.lineTo(W / 2 + Math.cos(an) * r1, H / 2 + Math.sin(an) * r1 * 0.6); hx.stroke(); } }
+            if (R.boost && !me.fin) txt("▲ 부스터 ▲", W - 66, 226, Math.floor(R.t * 8) % 2 ? "#ffd479" : "#ff8a2a", 13, "right");
+            if (me.v > 23 && R.phase !== "count") { const a = Math.min(0.5, (me.v - 23) / 16); hx.strokeStyle = R.boost ? `rgba(255,170,80,${a + 0.2})` : `rgba(255,255,255,${a})`; hx.lineWidth = 1; for (let i = 0; i < 18; i++) { const an = Math.random() * Math.PI * 2, r0 = 150 + Math.random() * 60, r1 = r0 + 30 + Math.random() * 60; hx.beginPath(); hx.moveTo(W / 2 + Math.cos(an) * r0, H / 2 + Math.sin(an) * r0 * 0.6); hx.lineTo(W / 2 + Math.cos(an) * r1, H / 2 + Math.sin(an) * r1 * 0.6); hx.stroke(); } }
             if (st.view === 2) drawCockpit(me);
             // 순위
             const rank = 1 + R.ai.filter((c) => (c.fin && (!me.fin || c.fin < me.fin)) || (!c.fin && !me.fin && c.s > me.s)).length;
