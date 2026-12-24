@@ -1810,7 +1810,8 @@
         }
         const ms = (t) => Math.round(t * 1000), vsLost = (me, c) => !!(c && c.fin && ms(c.fin) < ms(me.fin));   // 1/1000초로 맞춰 견줌 (주고받은 기록이 반올림돼 있음)
         function vsFinish(R) {   // 대전 도착: 기록 · 점수 저장 없이 승패만. 내 주행은 올려서 다른 사람이 겨룰 수 있게
-            const me = R.me, V = R.vs, c = R.ai[0]; R.rank = vsLost(me, c) ? 2 : 1;
+            const me = R.me, V = R.vs, c = R.ai[0]; if (c && V.kind === "rec") c.fin = V.rec.t;   // 기록 대전은 상대 시간을 이미 앎 → 바로 승패
+            R.rank = vsLost(me, c) ? 2 : 1;
             V.send({ k: "f", t: Math.round(me.fin * 1000) / 1000 });
             R.rec.push(Math.round(me.s * 10) / 10, Math.round(me.lat * 100) / 100, 0);
             R.drift = (R.drift || 0) + Math.round(R.dr || 0); R.dr = 0; bgmStop(); AUD.fx.jingle(R.rank);
@@ -1821,7 +1822,9 @@
             if (!c) return ["도착! " + fmtT(me.fin) + " · 첫 기록", "#ffd479"];
             if (c.fin && ms(c.fin) === ms(me.fin)) return ["무승부! 똑같이 도착", "#ffd479"];
             if (c.fin) return !vsLost(me, c) ? [`이겼다! ${(c.fin - me.fin).toFixed(2)}초 빠름`, "#7ee0a0"] : [`졌다 · ${(me.fin - c.fin).toFixed(2)}초 느림`, "#ff8aa8"];
-            if (V.lost) return ["이겼다! 상대가 나감", "#7ee0a0"];
+            if (V.left) return ["이겼다! 상대가 나감", "#7ee0a0"];
+            if (V.lost) return ["도착! (상대 연결 끊김)", "#ffd479"];
+            if (V.quiet(20000)) return ["도착! (상대 응답 없음)", "#ffd479"];
             return ["도착! 상대를 기다리는 중…", "#fff"];
         }
         function step(dt) {
@@ -2129,7 +2132,7 @@
             if (R.vs) {
                 if (R.phase === "count" && !R.vs.started()) txt(R.vs.lost ? "상대 연결이 끊겼습니다 · Q: 메뉴" : "상대를 기다리는 중… (Q: 그만두기)", W / 2, H / 2, "#fff", 14, "center");
                 else if (R.phase === "count") txt(R.vs.opp ? `상대: ${R.vs.opp.nick}${R.vs.kind === "rec" ? " (기록 " + fmtT(R.vs.rec.t) + ")" : ""}` : "아직 겨룰 기록이 없음 · 첫 기록을 남기세요", W / 2, 150, "#7fe3f0", 13, "center");
-                if (R.phase === "done") { const [t, col] = vsResult(R); txt(t, W / 2, 90, col, 24, "center"); const V = R.vs, c = R.ai[0], sure = c && (c.fin || V.lost); if (sure && !R.tal) { R.tal = true; const d = c.fin ? ms(c.fin) - ms(me.fin) : 1; V.w = (V.w || 0) + (d > 0 ? 1 : 0); V.l = (V.l || 0) + (d < 0 ? 1 : 0); }
+                if (R.phase === "done") { const [t, col] = vsResult(R); txt(t, W / 2, 90, col, 24, "center"); const V = R.vs, c = R.ai[0], sure = c && (c.fin || V.left); if (sure && !R.tal) { R.tal = true; const d = c.fin ? ms(c.fin) - ms(me.fin) : 1; V.w = (V.w || 0) + (d > 0 ? 1 : 0); V.l = (V.l || 0) + (d < 0 ? 1 : 0); }
                     txt(`내 기록 ${fmtT(me.fin)}` + ((V.w || 0) + (V.l || 0) > 1 ? ` · ${V.w || 0}승 ${V.l || 0}패` : ""), W / 2, 112, "#cfe", 12, "center");
                     txt(V.kind === "live" && V.lost ? "Enter: 메뉴" : V.meAgain ? (V.kind === "live" ? "상대의 대답을 기다리는 중… · Enter: 메뉴" : "기록을 불러오는 중…") : V.peerAgain ? "상대가 한 판 더 하자고 합니다! O: 좋아 · Enter: 메뉴" : "O: 한 판 더 · Enter: 메뉴", W / 2, 146, V.peerAgain && !V.meAgain ? "#ffd479" : "#cfe", 12, "center"); if (R.upMsg) txt(R.upMsg, W / 2, 128, "#9fd", 11, "center"); }
                 if (R.phase === "go" && R.vs.quiet() && !(R.ai[0] && R.ai[0].fin)) txt("상대 신호를 기다리는 중…", W / 2, 132, "#ffb86b", 11, "center");

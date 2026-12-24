@@ -40,17 +40,18 @@
                 else if (m.k === "go") s.goAt = performance.now() + Math.max(0, Math.min(2000, +m.d || 0));
                 else if (m.k === "p") { if ([m.t, m.s, m.l, m.y, m.p, m.v].every(Number.isFinite)) s.state = m; }
                 else if (m.k === "f") { if (m.t > 0 && m.t < 3600) s.fin = m.t; }
-                else if (m.k === "bye") s.lost = true;
+                else if (m.k === "bye") s.lost = s.left = true;
             };
             ch.onclose = () => { s.lost = true; };
             pc.addEventListener("connectionstatechange", () => { if (pc.connectionState === "failed" || pc.connectionState === "closed") s.lost = true; });
             s.ready = () => { s.meReady = true; tx({ k: "r" }); start(); };
             s.started = () => s.goAt > 0 && performance.now() >= s.goAt;
             s.elapsed = () => (performance.now() - s.goAt) / 1000;   // 출발 신호 뒤 실제로 흐른 시간 (초)
-            s.quiet = () => !s.lost && s.goAt > 0 && s.rx > 0 && performance.now() - Math.max(s.rx, s.goAt) > 4000;   // 상대 소식이 4초 넘게 없음 (창을 내렸거나 통신이 나쁨)
+            s.quiet = (ms = 4000) => !s.lost && s.goAt > 0 && s.rx > 0 && performance.now() - Math.max(s.rx, s.goAt) > ms;   // 상대 소식이 4초 넘게 없음 (창을 내렸거나 통신이 나쁨)
             s.again = () => { if (s.lost || s.meAgain) return; s.meAgain = true; tx({ k: "again" }); rematch(); };
             s.send = (o) => tx(o);
-            s.close = () => { tx({ k: "bye" }); setTimeout(() => { try { pc.close(); } catch { /* 무시 */ } }, 200); };
+            const bye = () => tx({ k: "bye" }); addEventListener("pagehide", bye);   // 창을 닫거나 새로고침하면 상대에게 알림
+            s.close = () => { removeEventListener("pagehide", bye); tx({ k: "bye" }); setTimeout(() => { try { pc.close(); } catch { /* 무시 */ } }, 200); };
             return s;
         }
         const opened = (ch, ms) => new Promise((ok, bad) => { if (ch.readyState === "open") return ok(); const t = setTimeout(() => bad(new Error("link")), ms); ch.addEventListener("open", () => { clearTimeout(t); ok(); }); });
