@@ -9,23 +9,10 @@
 <style>
   html, body { margin: 0; height: 100%; overflow: hidden; background: #000; font-family: "Pretendard", "Malgun Gothic", "Apple SD Gothic Neo", system-ui, sans-serif; overscroll-behavior: none; -webkit-user-select: none; user-select: none; }
   #app { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; }
-  #helpBtn { position: fixed; right: 10px; top: 10px; z-index: 5; width: 40px; height: 40px; border-radius: 50%; border: none; background: rgba(255,255,255,.85); font-size: 20px; font-weight: 800; color: #1a1d2a; cursor: pointer; }
-  #help { position: fixed; inset: 0; z-index: 10; display: none; background: rgba(10,12,20,.7); align-items: center; justify-content: center; }
-  #help > div { background: #fff; border-radius: 16px; padding: 20px 22px; max-width: 680px; width: 86%; max-height: 80%; overflow: auto; font-size: 15px; line-height: 1.65; color: #1a1d2a; white-space: pre-line; }
-  #help small { display: block; margin-top: 12px; opacity: .65; white-space: normal; }
-  #over { position: fixed; left: 50%; bottom: 9%; transform: translateX(-50%); z-index: 6; display: none; background: rgba(10,12,22,.82); color: #fff; padding: 10px 18px; border-radius: 10px; font-size: 16px; text-align: center; max-width: 90%; }
-  body.r3d-side #app { left: 150px; right: 150px; }
-  #turn { position: fixed; inset: 0; z-index: 20; display: none; background: #0b0e1a; color: #fff; align-items: center; justify-content: center; text-align: center; padding: 24px; font-size: 18px; line-height: 1.7; }
-  @media (orientation: portrait) and (pointer: coarse) { #turn { display: flex; } }
 </style>
 </head>
 <body>
 <div id="app"></div>
-<div id="over"></div>
-<button id="helpBtn" type="button" aria-label="게임 방법">?</button>
-<div id="help"><div><b style="font-size:20px">3D 레이서 — 게임 방법</b>
-<span id="helpText"></span><small>그래픽: three.js (MIT, games/racer3d/LICENSE-three.txt) · 도로 · 건물: © OpenStreetMap contributors (ODbL) · 표고: Open-Meteo · 출처 전체: games/racer3d/CREDITS.md · 눌러서 닫기</small></div></div>
-<div id="turn">휴대폰을 가로로 돌려 주세요 ↻</div>
 <script>
 // 게임 모음(hub) 없이 이 게임만 띄우는 작은 껍데기
 window.Chip = { sfx() {}, play() {}, stop() {}, mute() {}, isMuted() { return false; } };
@@ -37,9 +24,8 @@ if (window.__touch) try { localStorage.setItem("racer3d.keyHelp", "false"); } ca
 <script src="games/racer3d.js"></script>
 <script>
 (function () {
-  const g = window.__game, el = document.getElementById("app"), ov = document.getElementById("over");
-  const inst = g.start({ el, status() {}, sfx() {}, score() {}, record() {},
-    over(t) { ov.textContent = t; ov.style.display = "block"; }, clearOver() { ov.style.display = "none"; } });
+  const g = window.__game, el = document.getElementById("app");
+  const inst = g.start({ el, status() {}, sfx() {}, score() {}, record() {}, over() {}, clearOver() {} });
   addEventListener("keydown", (e) => {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", " "].includes(e.key)) e.preventDefault();
@@ -47,8 +33,6 @@ if (window.__touch) try { localStorage.setItem("racer3d.keyHelp", "false"); } ca
   });
   addEventListener("keyup", (e) => { inst.keyup && inst.keyup(e); });
   addEventListener("pagehide", () => { try { inst.stop && inst.stop(); } catch (e) {} });
-  const help = document.getElementById("help"); document.getElementById("helpText").textContent = "\n" + g.help;
-  document.getElementById("helpBtn").onclick = () => { help.style.display = "flex"; }; help.onclick = () => { help.style.display = "none"; };
   // 터치 조작 (휴대폰 · 태블릿): 화면 단추가 키보드 키를 대신 누름 — ◀ ▶ 핸들 · 가속 · 브레이크 · 드리프트 (메뉴에서는 ◀ ▶ = 맵, 가속/브레이크 = 위/아래)
   if (window.__touch) {   // 터치 단추는 게임(racer3d.js)이 직접 만듦 · 여기서는 소리만: 손가락을 뗄 때(브라우저가 인정하는 조작)마다 다시 켬
     for (const t of ["pointerup", "touchend", "click"]) addEventListener(t, () => { if (AC && AC.state === "suspended") AC.resume().catch(() => {}); }, true);

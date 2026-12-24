@@ -7,7 +7,7 @@
 "use strict";
 (function () {
     const BASE = ((document.currentScript && document.currentScript.src) || "").replace(/[^/]*$/, "");   // games/ 폴더 주소
-    const W = 480, H = 270;              // 화면 좌표 기준 크기 (3D 는 화질 설정만큼, 글씨(HUD)는 창 크기만큼 따로 선명하게 그림)
+    let W = 480, H = 270;                // 화면 좌표 크기 — 가로 화면: H 270 고정 · W 480~640 / 세로 화면: W 270 고정 · H 360~640 (창 모양에 맞춰 fit 이 바꿈) (3D 는 화질 설정만큼, 글씨(HUD)는 창 크기만큼 따로 선명하게 그림)
     const STEP = 6, LANES = [-3.8, 0, 3.8]; let ROAD_W = 12, ROAD_OW = false, ROAD_LN = 2;   // 길 폭: 랠리 12m · 고갯길은 실제 도로 자료(OSM 폭·차로 수)
     // ------------------------------------------------------------ 환경 (하늘 · 빛 · 땅 · 노면 · 배경 묶음)
     const ENVS = {
@@ -216,8 +216,8 @@
     function loadScript(src) { return new Promise((ok, bad) => { const s = document.createElement("script"); s.src = src; s.onload = ok; s.onerror = () => bad(new Error(src + " 를 불러오지 못했습니다.")); document.head.appendChild(s); }); }
     let libP = null;
     function lib() {
-        if (window.R3D_THREE && window.R3D_GFX && window.R3D_ROADS && window.R3D_CARGEN) return Promise.resolve();
-        if (!libP) libP = (window.R3D_THREE ? Promise.resolve() : loadScript(BASE + "racer3d/three3d.js")).then(() => (window.R3D_GFX ? 0 : loadScript(BASE + "racer3d/gfx3d.js"))).then(() => (window.R3D_ROADS ? 0 : loadScript(BASE + "racer3d/roads3d.js"))).then(() => (window.R3D_ALLEY ? 0 : loadScript(BASE + "racer3d/alley3d.js").catch(() => 0))).then(() => (window.R3D_TERR ? 0 : loadScript(BASE + "racer3d/terrain3d.js").catch(() => 0))).then(() => (window.R3D_BG ? 0 : loadScript(BASE + "racer3d/bg3d.js").catch(() => 0))).then(() => (window.R3D_CARGEN ? 0 : loadScript(BASE + "racer3d/cars3.js").catch(() => 0))).then(() => (window.R3D_SOUND ? 0 : loadScript(BASE + "racer3d/sound3d.js").catch(() => 0))).then(() => (window.R3D_VS ? 0 : loadScript(BASE + "racer3d/vs3d.js").catch(() => 0))).then(() => (window.R3D_CITY ? 0 : loadScript(BASE + "racer3d/city3d.js").catch(() => 0)));   // 고급 차 모델은 없어도 됨
+        if (window.R3D_THREE && window.R3D_GFX && window.R3D_ROADS && window.R3D_CARGEN && window.R3D_UI) return Promise.resolve();
+        if (!libP) libP = (window.R3D_UI ? Promise.resolve() : loadScript(BASE + "racer3d/ui3d.js")).then(() => (window.R3D_THREE ? 0 : loadScript(BASE + "racer3d/three3d.js"))).then(() => (window.R3D_GFX ? 0 : loadScript(BASE + "racer3d/gfx3d.js"))).then(() => (window.R3D_ROADS ? 0 : loadScript(BASE + "racer3d/roads3d.js"))).then(() => (window.R3D_ALLEY ? 0 : loadScript(BASE + "racer3d/alley3d.js").catch(() => 0))).then(() => (window.R3D_TERR ? 0 : loadScript(BASE + "racer3d/terrain3d.js").catch(() => 0))).then(() => (window.R3D_BG ? 0 : loadScript(BASE + "racer3d/bg3d.js").catch(() => 0))).then(() => (window.R3D_CARGEN ? 0 : loadScript(BASE + "racer3d/cars3.js").catch(() => 0))).then(() => (window.R3D_SOUND ? 0 : loadScript(BASE + "racer3d/sound3d.js").catch(() => 0))).then(() => (window.R3D_VS ? 0 : loadScript(BASE + "racer3d/vs3d.js").catch(() => 0))).then(() => (window.R3D_CITY ? 0 : loadScript(BASE + "racer3d/city3d.js").catch(() => 0)));   // 고급 차 모델은 없어도 됨
         return libP;
     }
     const WX = [null, "t_day", "t_dawn", "t_dusk", "t_night", "t_rain", "t_fog", "t_snow"];   // 고갯길 시간·날씨 고르기 (0 = 코스 기본)
@@ -745,13 +745,17 @@
         const fxx = fxc.getContext("2d"), FXOK = "filter" in fxx;
         wrap.appendChild(glc); wrap.appendChild(fxc); wrap.appendChild(hud); el.appendChild(wrap);
         const elBg = el.style.background; el.style.background = "#000";   // 무대에 꽉 채우고(16:9 유지) 남는 곳은 검게 — 닫을 때 되돌림
+        let UI = null, cam = null, rev = 0;   // UI: 메뉴 · 설정 · 결과 화면 (ui3d.js) · rev: 메뉴 내용이 바뀐 횟수
+        const port = () => H > W, fovP = (f) => (port() ? Math.min(100, Math.atan(Math.tan(f * 0.68 * Math.PI / 360) / (W / H)) * 360 / Math.PI) : f);   // 세로 화면: 좌우로 보이는 폭이 너무 좁아지지 않게 화각을 넓힘
         let HK = 2;   // 글씨(HUD) 캔버스 배율: 화면에 보이는 크기 그대로 (3D 화질 P 와 따로) — 좌표는 늘 480×270 기준
         let refit = null;   // 창 크기가 바뀌면 3D 그리는 크기도 맞춤
         const fit = () => {
-            const k = Math.max(0.25, Math.min(el.clientWidth / W, el.clientHeight / H)), cw = Math.max(1, Math.floor(W * k)), ch = Math.max(1, Math.floor(H * k));
+            const ew = el.clientWidth || 480, eh = el.clientHeight || 270, as = ew / eh;   // 창 모양에 맞춰 화면을 꽉 채움 (아주 길쭉한 창만 남는 곳이 검게)
+            if (as < 1) { W = 270; H = Math.round(clamp(270 / as, 360, 640)); } else if (as < 16 / 9) { W = 480; H = Math.round(480 / as); } else { H = 270; W = Math.round(clamp(270 * as, 480, 640)); }
+            const k = Math.max(0.25, Math.min(ew / W, eh / H)), cw = Math.max(1, Math.floor(W * k)), ch = Math.max(1, Math.floor(H * k));
             wrap.style.width = cw + "px"; wrap.style.height = ch + "px";
-            const hw = Math.round(clamp(cw * Math.min(2, window.devicePixelRatio || 1), W * 2, 2880)), hh = Math.round(hw * H / W);
-            if (hud.width !== hw || hud.height !== hh) { hud.width = hw; hud.height = hh; } HK = hud.width / W; if (refit) refit();
+            const hw = Math.round(clamp(cw * Math.min(3, window.devicePixelRatio || 1), W * 2, 2880)), hh = Math.round(hw * H / W);
+            if (hud.width !== hw || hud.height !== hh) { hud.width = hw; hud.height = hh; } HK = hud.width / W; if (refit) refit(); if (typeof cam === "object" && cam) { cam.aspect = W / H; cam.updateProjectionMatrix(); } if (UI) { UI.sync(); if (RK.el) RK.place(); if (VSM) VSM.place(); }
         };
         fit(); const ro = new ResizeObserver(fit); ro.observe(el);
         const hx = hud.getContext("2d");
@@ -812,7 +816,7 @@
         const sndKey = () => (cityNow() ? "sndC" : "snd");
         const keys = {}; let raf = 0, alive = true, last = 0, dead = false, glLost = false;   // dead: loop 가 오류로 멈춤 · glLost: WebGL 연결 끊김
         const AUD = makeAudio(); setVol();
-        let T, GX, renderer, scene, cam, carProto = {}, world = null, race = null, menu = null;
+        let T, GX, renderer, scene, carProto = {}, world = null, race = null, menu = null;
         api.status("3D 레이서");
 
         lib().then(() => {
@@ -822,13 +826,13 @@
             catch (e) { st.mode = "error"; st.err = "3D 그래픽(WebGL)을 켤 수 없습니다: " + e.message; return; }
             renderer.setPixelRatio(1); GX = window.R3D_GFX(T, renderer); applyPix();
             refit = () => { try { if (alive && !glLost) applyPix(); } catch { /* 무시 */ } }; return loadCars();
-        }).then(() => { if (!alive || st.mode === "error") return; buildMenu(); st.mode = "menu"; }).catch((e) => { st.mode = "error"; st.err = String(e.message || e); });
+        }).then(() => { if (!alive || st.mode === "error") return; buildMenu(); st.mode = "menu"; mkUI(); }).catch((e) => { st.mode = "error"; st.err = String(e.message || e); });
         raf = requestAnimationFrame(loop);
 
         const QN = ["굵은 픽셀", "가볍게", "선명", "최고"];
         function applyPix() {   // 화질 (P): 0 굵은 픽셀 · 1 화면 크기의 80%까지 · 2 화면 크기 그대로 + 틈 그늘 · 3 화면보다 촘촘히(1.5배) + 큰 그림자
             if (!renderer) return; const q = st.q, cw = wrap.clientWidth || W * 2, dpr = Math.min(window.devicePixelRatio || 1, q === 1 ? 1.5 : 2);
-            const w = q === 0 ? W * 0.6 : clamp(cw * dpr * (q === 1 ? 0.8 : q === 3 ? 1.5 : 1), W, q === 1 ? 1440 : q === 2 ? 2560 : 3840), pw = Math.round(w), ph = Math.round(w * H / W);
+            const pt = port() ? 0.6 : 1, w = q === 0 ? W * 0.6 : clamp(cw * dpr * (q === 1 ? 0.8 : q === 3 ? 1.5 : 1), W, (q === 1 ? 1440 : q === 2 ? 2560 : 3840) * pt), pw = Math.round(w), ph = Math.round(w * H / W);
             if (glc.width !== pw || glc.height !== ph) renderer.setSize(pw, ph, false); glc.style.imageRendering = q ? "auto" : "pixelated"; GX.size(pw, ph, q);
             if (world && world.sun && world.sun.castShadow) { const S = SHQ[q]; if (world.sun.shadow.mapSize.x !== S[0]) { world.sun.shadow.mapSize.set(S[0], S[0]); if (world.sun.shadow.map) { world.sun.shadow.map.dispose(); world.sun.shadow.map = null; } const c2 = world.sun.shadow.camera; c2.left = c2.bottom = -S[1]; c2.right = c2.top = S[1]; c2.updateProjectionMatrix(); } }
         }
@@ -940,10 +944,11 @@
         function rkShow(m, send) {
             rkHide(); RK.map = m; if (getComputedStyle(el).position === "static") el.style.position = "relative";
             const d = document.createElement("div"); RK.el = d;
-            const cv = el.querySelector("canvas"), cr = cv ? cv.getBoundingClientRect() : el.getBoundingClientRect(), er = el.getBoundingClientRect(), fz = Math.max(13, Math.round(cr.height / 34));   // 게임 화면(16:9) 크기에 맞춤 · 왼쪽 코스 그림 자리
-            d.style.cssText = `position:absolute;left:${Math.round(cr.left - er.left + cr.width * 0.02)}px;top:${Math.round(cr.top - er.top + cr.height * 0.3)}px;width:${Math.round(cr.width * 0.45)}px;max-height:${Math.round(cr.height * 0.58)}px;overflow:auto;z-index:4;background:rgba(10,12,24,.92);color:#fff;border-radius:12px;padding:${Math.round(fz * 0.8)}px ${fz}px;font:${fz}px/1.5 'Pretendard','Malgun Gothic',system-ui,sans-serif;box-shadow:0 4px 18px #0008;box-sizing:border-box`;
+            RK.place = () => {   // 창 크기나 방향이 바뀌어도 다시 맞춤
+            const cv = el.querySelector("canvas"), cr = cv ? cv.getBoundingClientRect() : el.getBoundingClientRect(), er = el.getBoundingClientRect(), fz = Math.max(13, Math.round(Math.min(cr.height / 34, cr.width / 26)));   // 게임 화면(16:9) 크기에 맞춤 · 왼쪽 코스 그림 자리
+            const pt = port(), dn = !!send; d.style.cssText = `position:absolute;left:${Math.round(cr.left - er.left + cr.width * (pt ? 0.03 : 0.02))}px;top:${Math.round(cr.top - er.top + cr.height * (pt ? (dn ? 0.24 : 0.1) : dn ? 0.04 : 0.13))}px;width:${Math.round(cr.width * (pt ? 0.94 : dn ? 0.4 : 0.5))}px;max-height:${Math.round(cr.height * (pt ? (dn ? 0.55 : 0.75) : dn ? 0.92 : 0.84))}px;overflow:auto;z-index:41;background:rgba(10,12,24,.92);color:#fff;border-radius:12px;padding:${Math.round(fz * 0.8)}px ${fz}px;font:${fz}px/1.5 'Pretendard','Malgun Gothic',system-ui,sans-serif;box-shadow:0 4px 18px #0008;box-sizing:border-box`;
+            }; RK.place();
             const h = document.createElement("div"); h.style.cssText = "font-weight:800;color:#ffd479;font-size:1.1em;margin-bottom:6px"; h.textContent = "온라인 순위 · " + m.name.replace(/ \(.*\)$/, "") + (m.rev ? " (오르막)" : ""); d.appendChild(h);
-            if (send && race && race.sumT) { const q = document.createElement("div"); q.style.cssText = "margin-bottom:8px;color:#fff"; q.textContent = race.sumT; d.insertBefore(q, h); }   // 결과 글이 이 창에 가려지므로 맨 위에 함께 보여 줌
             const box = document.createElement("div"); box.textContent = "불러오는 중…"; box.style.minHeight = "40px"; d.appendChild(box);
             const msg = document.createElement("div"); msg.style.cssText = "margin-top:6px;color:#9fd;font-size:.9em"; d.appendChild(msg);
             const draw = (list, mine) => { box.textContent = ""; if (!list.length) { box.textContent = "아직 기록이 없습니다"; return; }
@@ -965,8 +970,9 @@
                 btn.onclick = go; inp.addEventListener("keydown", (e) => { e.stopPropagation(); if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); go(); } if (e.key === "Escape") inp.blur(); });
                 inp.addEventListener("keyup", (e) => e.stopPropagation());
                 f.append(inp, btn); d.appendChild(f);
-                const hint = document.createElement("div"); hint.style.cssText = "margin-top:4px;opacity:.6;font-size:.82em"; hint.textContent = "닉네임 칸을 눌러 적고 Enter · 게임으로 돌아가려면 칸 밖을 누르기"; d.appendChild(hint);
-            } else { const hint = document.createElement("div"); hint.style.cssText = "margin-top:6px;opacity:.6;font-size:.82em"; hint.textContent = "[L] 닫기 · 코스를 끝까지 달리면 기록을 올릴 수 있음"; d.appendChild(hint); }
+                const hint = document.createElement("div"); hint.style.cssText = "margin-top:4px;opacity:.6;font-size:.82em"; hint.textContent = "닉네임을 적고 [순위에 올리기]를 누르세요"; d.appendChild(hint);
+            } else { const hint = document.createElement("div"); hint.style.cssText = "margin-top:6px;opacity:.6;font-size:.82em"; hint.textContent = "코스를 끝까지 달리면 기록을 올릴 수 있음"; d.appendChild(hint); }
+            { const x = document.createElement("button"); x.type = "button"; x.textContent = "닫기"; x.style.cssText = "margin-top:10px;min-height:40px;padding:0 16px;border-radius:8px;border:none;background:#3a4060;color:#fff;font:inherit;font-weight:700;cursor:pointer"; x.onclick = rkHide; d.appendChild(x); }
             el.appendChild(d);
         }
         // 온라인 대전 (vs3d.js): 고갯길 · 랠리 (타임어택 · 도시 제외) — [O]
@@ -992,13 +998,18 @@
             scene = new T.Scene(); scene.background = new T.Color(M.sky); scene.fog = new T.Fog(M.fog, 10, 60);
             scene.add(new T.HemisphereLight(0xffffff, 0x404050, 0.35)); const sun = new T.DirectionalLight(0xffffff, 1.6); sun.position.set(-1, 9, 5); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.radius = 6; sun.shadow.bias = -0.0005; sun.shadow.normalBias = 0.02; { const c2 = sun.shadow.camera; c2.left = c2.bottom = -7; c2.right = c2.top = 7; c2.far = 30; sun.target.position.set(4, 0, 0); scene.add(sun.target); } scene.add(sun);   // 차 고르는 화면은 늘 밝게
             const fl = new T.Mesh(new T.CylinderGeometry(7, 7, 0.3, 24), new T.MeshLambertMaterial({ color: M.night ? 0x2a2f45 : 0x55606a })); fl.position.y = -0.15; scene.add(fl);
-            cam = new T.PerspectiveCamera(40, W / H, 0.1, 200); cam.position.set(2.4, 2.3, 9.5); cam.lookAt(2.4, 0.2, 0);
+            cam = new T.PerspectiveCamera(40, W / H, 0.1, 200); menuCam();
             { const E = GX.studio(); scene.environment = E.env; scene.userData.envRT = E.rt; scene.background = new T.Color(0x0c0e14); scene.fog = null; }
             if (st.gfx) { fl.material = new T.MeshStandardMaterial({ color: 0x1a1c22, roughness: 0.28, metalness: 0.3 }); fl.position.x = 4.3; fl.scale.set(0.62, 1, 0.62); fl.receiveShadow = true; }
             menu = { car: new T.Group(), a: 0.6 }; scene.add(menu.car); setCarMenu();
             world = { menuOnly: true };
         }
-        function setCarMenu() { if (!menu) return; const id = curCar().id, m0 = menu; if (!carProto[id]) { ensureCars([id]).then(() => { if (menu === m0 && curCar().id === id) setCarMenu(); }); return; } scene.remove(menu.car); freeCar(menu.car); menu.car = cloneCar(id, PAINT[st.paint][0]); menu.car.position.x = 4.3; scene.add(menu.car); }
+        function menuCam() {   // 메뉴 창에 가려지지 않은 자리 한가운데에 차가 오게 (UI.hole = 빈 자리의 왼쪽 · 위 · 오른쪽 · 아래 비율)
+            const h = (UI && UI.hole()) || [0, 0, 1, 1], fw = Math.max(0.2, h[2] - h[0]), fh = Math.max(0.15, h[3] - h[1]), tn = Math.tan(20 * Math.PI / 180), d = Math.max(6.2 / (2 * tn * W / H * fw), 2.9 / (2 * tn * fh), 6.5);
+            const v = new T.Vector3(0, 0.2, 1).normalize(); cam.position.set(4.3, 0.55, 0).addScaledVector(v, d); cam.lookAt(4.3, 0.55, 0);
+            cam.setViewOffset(1000, 1000, (0.5 - (h[0] + h[2]) / 2) * 1000, (0.5 - (h[1] + h[3]) / 2) * 1000, 1000, 1000); cam.aspect = W / H; cam.updateProjectionMatrix(); menu && (menu.hk = h.join() + W + H);
+        }
+        function setCarMenu() { rev++; if (!menu) return; const id = curCar().id, m0 = menu; if (!carProto[id]) { ensureCars([id]).then(() => { if (menu === m0 && curCar().id === id) setCarMenu(); }); return; } scene.remove(menu.car); freeCar(menu.car); menu.car = cloneCar(id, PAINT[st.paint][0]); menu.car.position.x = 4.3; scene.add(menu.car); }
         function freeCar(c) { c.traverse((o) => { const m = o.material; if (m && m.userData && m.userData.cl) m.dispose(); }); }   // 치운 차: 복제해 만든 재질(차체 색 · 미등)만 해제 (원본과 같이 쓰는 것은 그대로)
         const prevCache = {};
         function preview(map) { const k = (map.region || map.mode) + map.idx + (map.rev ? "r" : ""); if (!prevCache[k]) prevCache[k] = makeCourse(map); return prevCache[k]; }
@@ -1618,20 +1629,20 @@
             }
         }
         function freeHud(R) {
-            const F = R.free, me = R.me, E = NETC.E, o = netOpts(F.cur), J = F.job, same = (a, b) => a.id === b.id && a.d === b.d;
+            const PT = port(), CX = PT ? W / 2 : W / 2 + 50, CO = PT ? 82 : 0, F = R.free, me = R.me, E = NETC.E, o = netOpts(F.cur), J = F.job, same = (a, b) => a.id === b.id && a.d === b.d;
             const mins = 30 + Math.floor(R.t / 2), clock = `오전 ${Math.floor(mins / 60) % 12 || 12}:${String(mins % 60).padStart(2, "0")}`;
-            txt(E[F.cur.id].name, 10, 30, "#ffd479", 18); txt(`${clock} · 달린 거리 ${(F.dist / 1000).toFixed(2)}km`, 10, 60, "#cfe", 11);
+            txt(E[F.cur.id].name, 10, 30, "#ffd479", 18, "left", PT ? W - 96 : 172); txt(`${clock} · 달린 거리 ${(F.dist / 1000).toFixed(2)}km`, 10, 60, "#cfe", 11);
             const left = J.d[netEnd(F.cur)] + Math.max(0, F.sJ - me.s);
             txt(`배달 ${F.done + 1} · ${J.item} · ${(left / 1000).toFixed(1)}km`, 10, 76, "#ff9ad0", 11, "left", 165); txt(J.name.length > 13 ? `→ ${J.name.slice(0, 12)}…` : `→ ${J.name}`, 10, 90, "#ff9ad0", 10);
             { const l = Math.ceil(J.left); txt(l >= 0 ? `남은 시간 ${Math.floor(l / 60)}:${String(l % 60).padStart(2, "0")}` : "늦음 · 요금 절반", 10, 104, l < 0 ? "#ff6b81" : l < 20 ? "#ffb86b" : "#fff", 11); txt(`화물 ${J.hp}%`, 108, 104, J.hp > 70 ? "#7ee0a0" : J.hp > 35 ? "#ffb86b" : "#ff6b81", 11); }
             { const w = carWorld(me); let b = null; for (const m of lmNear()) { const d = Math.hypot(m.x - w.x, m.z - w.z); if (d < 300 && (!b || d < b[0])) b = [d, m]; } if (b) txt(`근처: ${b[1].name} ${Math.round(b[0] / 10) * 10}m`, 10, 118, "#9fd8ff", 10); }
             if (R.grade > 0.025 || R.grade < -0.025) txt(R.grade > 0 ? `▲ 오르막 ${Math.round(R.grade * 100)}%` : `▼ 내리막 ${Math.round(-R.grade * 100)}%`, 10, 132, R.grade > 0 ? "#ffb86b" : "#7ee0a0", 11);
-            if (F.jobT > 0) { txt(`배달 완료! ${F.last} +${won(F.pay)}`, 284, 58, "#7ee0a0", 15, "center", 225); txt(F.why + (F.up ? ` · 등급 상승: ${F.up}` : ""), 284, 74, F.up ? "#ffd479" : "#cfe", 11, "center", 225); }
-            else if (R.say) txt(R.say.t, 284, 70, R.say.col, 14, "center", 225); else if (F.msgT > 0) txt(E[F.cur.id].name, W / 2, 70, "#ffd479", 16, "center");
+            if (F.jobT > 0) { txt(`배달 완료! ${F.last} +${won(F.pay)}`, CX, CO + 58, "#7ee0a0", 15, "center", 225); txt(F.why + (F.up ? ` · 등급 상승: ${F.up}` : ""), CX, CO + 74, F.up ? "#ffd479" : "#cfe", 11, "center", 225); }
+            else if (R.say) txt(R.say.t, CX, CO + 70, R.say.col, 14, "center", 225); else if (F.msgT > 0) txt(E[F.cur.id].name, CX, CO + 70, "#ffd479", 16, "center");
             if (o.length > 0) {
                 const d = Math.max(0, Math.round(F.sJ - me.s)), lab = (c) => (same(c, F.guide) ? "★ " : "") + (c.id === F.cur.id ? "↩ 유턴" : (c.ang < -0.45 ? "◀ " : c.ang > 0.45 ? "▶ " : "▲ ") + E[c.id].name);
-                txt(`갈림길 ${d}m${F.lock ? " · 결정" : PAD ? " · ◀길 / 길▶ 단추" : " · [Z]◀ ▶[X] 길 바꾸기"}`, 296, 92, "#fff", 10, "center");
-                o.forEach((c, k) => { const sel = same(c, F.nxt); const x = 296 + (k - (o.length - 1) / 2) * 90; if (sel) { hx.fillStyle = "#103a24cc"; hx.fillRect(x - 43, 97, 86, 16); hx.strokeStyle = "#7ee0a0"; hx.lineWidth = 1; hx.strokeRect(x - 43, 97, 86, 16); } txt(lab(c), x, 109, sel ? "#7ee0a0" : "#c8c4d8", sel ? 12 : 11, "center"); });
+                txt(`갈림길 ${d}m${F.lock ? " · 결정" : PAD ? " · ◀길 / 길▶ 단추" : " · [Z]◀ ▶[X] 길 바꾸기"}`, CX, CO + 92, "#fff", 10, "center");
+                const GP = Math.min(90, (W - 8) / o.length); o.forEach((c, k) => { const sel = same(c, F.nxt); const x = CX + (k - (o.length - 1) / 2) * GP; if (sel) { hx.fillStyle = "#103a24cc"; hx.fillRect(x - GP / 2 + 2, CO + 97, GP - 4, 16); hx.strokeStyle = "#7ee0a0"; hx.lineWidth = 1; hx.strokeRect(x - GP / 2 + 2, CO + 97, GP - 4, 16); } txt(lab(c), x, CO + 109, sel ? "#7ee0a0" : "#c8c4d8", sel ? 12 : 11, "center", GP - 6); });
             }
         }
         function freeMap(R, tr) {   // 미니맵: 도로망 전체 + 지금 길 · 고른 다음 길 · 배달 목적지
@@ -1703,9 +1714,9 @@
             if (!alive) return;
             try {
                 const dt = Math.min(0.05, last ? (ts - last) / 1000 : 0.016); last = ts;
-                if (st.mode === "menu" && menu) { menu.a += dt * 0.5; menu.car.rotation.y = menu.a; GX.look.exp = 0.95; GX.look.bloom = 0.06; GX.look.vig = 0.3; GX.look.ao = 0.8; GX.look.thr = 1.4; GX.render(scene, cam); }
-                if (st.mode === "race" && race) { if (race.vs) vsClock(race, dt); step(dt); place(dt); autoQ(dt); GX.U.uT.value = (GX.U.uT.value + dt) % 1000; Object.assign(GX.look, world.look); GX.render(scene, cam); }
-                drawHud();
+                if (st.mode === "menu" && menu) { menu.ct = (menu.ct || 0) - dt; if (menu.ct <= 0) { menu.ct = 0.2; const h = UI && UI.hole(); if (h && h.join() + W + H !== menu.hk) menuCam(); } menu.a += dt * 0.5; menu.car.rotation.y = menu.a; GX.look.exp = 0.95; GX.look.bloom = 0.06; GX.look.vig = 0.3; GX.look.ao = 0.8; GX.look.thr = 1.4; GX.render(scene, cam); }
+                if (st.mode === "race" && race) { if (race.vs) vsClock(race, dt); if (!st.paused) { step(dt); place(dt); autoQ(dt); } GX.U.uT.value = (GX.U.uT.value + dt) % 1000; Object.assign(GX.look, world.look); GX.render(scene, cam); }
+                drawHud(); if (UI) UI.sync();
                 if (st.mode === "race" && race && race.vs && race.vs.newGame) { const V = race.vs; V.newGame = false; clearOv(); endSound(); newRace(V).catch((er) => { st.mode = "error"; st.err = String(er.message || er); }); }   // 한 판 더
                 if (window.__racer3dTest) window.__racer3dTest.peek = peek;
             } catch (e) {   // 예외: 같은 오류를 매 프레임 되풀이하지 않게 멈추고 화면에 알림
@@ -1954,7 +1965,7 @@
                 if (!R.map.ghost) R.sumT = `${R.rank}위 · ${fmtT(me.fin)}` + (R.battle ? ` · 드리프트 ${R.drift.toLocaleString("ko-KR")}점${R.driftB ? " (최고)" : ""}${R.first ? " · 이 고개 첫 승리!" : ""}` : R.cup ? ` · +${R.pt}점 · 컵 ${R.cup.c + 1}: ${R.cup.t}/100점 (${R.cup.n})` : "");
                 bgmStop(); AUD.fx.jingle(R.rank); RK.sent = false;
                 setTimeout(() => { if (alive && race === R && R.phase === "done") rkShow(R.map, { t: me.fin, car: curCar().id }); }, 1300);   // 온라인 순위 + 기록 올리기
-                setTimeout(() => { if (alive && race === R) api.over(R.map.ghost ? `${fmtT(me.fin)} · ${R.medal ? MEDAL[R.medal].n : "메달 없음"}${R.gdiff == null ? "" : R.gdiff < 0 ? ` · 고스트보다 ${(-R.gdiff).toFixed(2)}초 빠름` : ` · 고스트보다 ${R.gdiff.toFixed(2)}초 느림`}${R.newG ? " · 내 최고 기록 저장" : ""}${R.saveMsg ? " · " + R.saveMsg : ""}  (Enter: 메뉴)` : `${R.rank}위 · ${fmtT(me.fin)} · 평균 ${kmh}km/h${R.battle ? ` · 드리프트 ${R.drift.toLocaleString("ko-KR")}점${R.driftB ? "(최고)" : ""}` : R.cup ? ` · +${R.pt}점 · 컵 ${R.cup.c + 1}: ${R.cup.t}/100점 (${R.cup.n})` : ""}${nb ? " · 최고 점수!" : ""}${R.saveMsg ? " · " + R.saveMsg : ""}  (Enter: 메뉴)`, R.rank <= 3); }, 1200);
+                R.sum = R.map.ghost ? [`${R.medal ? MEDAL[R.medal].n + " · " : ""}${fmtT(me.fin)}`, `${R.medal ? MEDAL[R.medal].n : "메달 없음"}${R.gdiff == null ? "" : R.gdiff < 0 ? ` · 고스트보다 ${(-R.gdiff).toFixed(2)}초 빠름` : ` · 고스트보다 ${R.gdiff.toFixed(2)}초 느림`}${R.newG ? " · 내 최고 기록 저장" : ""}${R.saveMsg ? " · " + R.saveMsg : ""}`] : [`${R.rank}위 · ${fmtT(me.fin)}`, `평균 ${kmh}km/h${R.battle ? ` · 드리프트 ${R.drift.toLocaleString("ko-KR")}점${R.driftB ? "(최고)" : ""}` : R.cup ? ` · +${R.pt}점 · 컵 ${R.cup.c + 1}: ${R.cup.t}/100점 (${R.cup.n})` : ""}${nb ? " · 최고 점수!" : ""}${R.saveMsg ? " · " + R.saveMsg : ""}`]; rev++;
                 }
             }
             if (me.s > C.L - 1) me.s = C.L - 1;
@@ -2016,10 +2027,10 @@
                 const tp = { x: pathP.x * (1 - mixk) + headP.x * mixk, y: Math.max(bp.y, w.y) + hgt, z: pathP.z * (1 - mixk) + headP.z * mixk };
                 if (!R.camP) R.camP = { ...tp }; const f = near ? 1 : 1 - Math.exp(-dt * (9 + me.v * 0.25)); R.camP.x += (tp.x - R.camP.x) * f; R.camP.y += (tp.y - R.camP.y) * f; R.camP.z += (tp.z - R.camP.z) * f;
                 const ap = at(C, me.s + (near ? 7 : 9));
-                cam.fov = (near ? 74 : Math.min(76, 66 + me.v * 0.25)) + 8 * (R.bk || 0); cam.position.set(R.camP.x + rs(), R.camP.y + rs(), R.camP.z + rs());
+                cam.fov = fovP((near ? 74 : Math.min(76, 66 + me.v * 0.25)) + 8 * (R.bk || 0)); cam.position.set(R.camP.x + rs(), R.camP.y + rs(), R.camP.z + rs());
                 cam.lookAt((w.x + dx * 5) * 0.6 + (ap.x - Math.sin(ap.th) * me.lat) * 0.4, w.y + (near ? 1.25 : 1.0), (w.z + dz * 5) * 0.6 + (ap.z + Math.cos(ap.th) * me.lat) * 0.4);
             } else {
-                cam.fov = 72 + 8 * (R.bk || 0); R.camP = null; cam.position.set(w.x + dx * 0.1 + Math.sin(me.hd) * 0.38 + rs(), w.y + 1.25 + rs(), w.z + dz * 0.1 - Math.cos(me.hd) * 0.38 + rs());
+                cam.fov = fovP(72 + 8 * (R.bk || 0)); R.camP = null; cam.position.set(w.x + dx * 0.1 + Math.sin(me.hd) * 0.38 + rs(), w.y + 1.25 + rs(), w.z + dz * 0.1 - Math.cos(me.hd) * 0.38 + rs());
                 const sd2 = Math.sin(me.slip) * 6; cam.lookAt(w.x + dx * 20 - dz * sd2, w.y + 1.0 + (at(C, me.s + 20).y - at(C, me.s).y), w.z + dz * 20 + dx * sd2);
                 if (R.free) cam.rotateZ(-me.steer * 0.08 * Math.min(1, me.v / 25));   // 핸들을 꺾으면 화면이 기울어짐
             }
@@ -2050,7 +2061,7 @@
         const fmtT = (t) => { const m = Math.floor(t / 60), s = t - m * 60; return `${m}:${s.toFixed(2).padStart(5, "0")}`; };
         function txt(s, x, y, col, size, align, mw) {   // 글씨 (가장 작은 크기 11 · mw = 넘치면 이 폭 안으로 좁힘)
             hx.font = `bold ${Math.max(11, size || 11)}px sans-serif`; hx.textAlign = align || "left"; hx.fillStyle = "#000a";
-            if (mw) { hx.fillText(s, x + 0.7, y + 0.7, mw); hx.fillStyle = col || "#fff"; hx.fillText(s, x, y, mw); } else { hx.fillText(s, x + 0.7, y + 0.7); hx.fillStyle = col || "#fff"; hx.fillText(s, x, y); }
+            if (!mw && align === "center") mw = W - 12; if (mw) { hx.fillText(s, x + 0.7, y + 0.7, mw); hx.fillStyle = col || "#fff"; hx.fillText(s, x, y, mw); } else { hx.fillText(s, x + 0.7, y + 0.7); hx.fillStyle = col || "#fff"; hx.fillText(s, x, y); }
         }
         function drawHud() {
             hx.setTransform(HK, 0, 0, HK, 0, 0); hx.imageSmoothingEnabled = false; hx.clearRect(0, 0, W, H);
@@ -2062,73 +2073,31 @@
                 hx.fillStyle = st.mode === "gen" ? "#0008" : "#14121b"; hx.fillRect(0, 0, W, H);
                 txt(st.mode === "error" ? st.err : st.msg, W / 2, H / 2, st.mode === "error" ? "#ff6b81" : "#fff", 12, "center", W - 24); return;
             }
-            if (st.mode === "menu" && st.pk) {   // 시작 메뉴 (모드 → 지역 → 방식)
-                const P = st.pk.lv === 2 ? PTYPE[st.pk.md] : PICK[st.pk.lv]; hx.fillStyle = "rgba(8,10,22,.78)"; hx.fillRect(0, 0, W, H);
-                txt("3D 레이서", W / 2, 44, "#ffd479", 24, "center"); txt(P.t, W / 2, 70, "#cfe", 11, "center");
-                P.o.forEach(([n, d], i) => { const y = 102 + i * 44, on = i === st.pk.i; hx.fillStyle = on ? "rgba(255,212,121,.2)" : "rgba(255,255,255,.06)"; hx.fillRect(90, y - 19, 300, 38); if (on) { hx.strokeStyle = "#ffd479"; hx.lineWidth = 1.5; hx.strokeRect(90.5, y - 18.5, 299, 37); } txt((on ? "▶ " : "") + n, 104, y - 3, on ? "#ffd479" : "#fff", 14); txt(d, 104, y + 12, "#b4aec6", 11, "left", 276); });
-                if (st.pk.lv === 2 && st.pk.i === 0) txt("[D] 상대 난이도: " + DIFF[st.diff].n, W / 2, 192, "#7fe3f0", 12, "center");
-                txt("[↑ ↓] 고르기 · [Enter] 정하기" + (st.pk.lv ? " · [Q] 뒤로" : ""), W / 2, 250, "#7ee0a0", 12, "center");
-                return;
-            }
-            if (st.mode === "menu") {
-                const map = curMap(), E = envOf(map), C = preview(map), bk = load("best." + (map.ghost ? "ghost." : "") + regK(map) + "." + map.idx + (map.rev ? "r" : ""), 0);
-                txt("3D 레이서", 12, 22, "#ffd479", 16); txt(MODE_N[st.gm], 100, 21, map.ghost && !map.city ? "#c8b0ff" : st.gm !== "rally" ? "#ff8aa8" : "#7fe3f0", 12);
-                hx.fillStyle = "#000a"; hx.fillRect(8, 30, 222, 210);
-                txt(`${(map.ghost ? map.gi : map.idx) + 1}/${MAPS[st.gm].length}  ${map.name}`, 16, 45, "#fff", 12, "left", 206);
-                const NC = map.free && netCourses();
-                if (NC) { let L = 0; for (const e of NC.E) L += e.C.L; txt(`실제 도로 · 길 ${new Set(NC.E.map((e) => e.name)).size}개 · ${(L / 1000).toFixed(1)}km 이어짐 · ${TRR ? "실제 높낮이" : "평지"}`, 16, 59, "#9fe0b0", 11, "left", 206); txt("제한 시간 안에 짐을 안 다치게 배달", 16, 72, "#ffd479", 11, "left", 206); { const V = DLV(); txt(V.n ? `${dlvRank(V.w)} · 배달 ${V.n}건 · ${won(V.w)}` : "아직 배달 기록 없음", 16, 85, "#ff9ad0", 11, "left", 206); } }
-                else if (!C.real && map.road) txt("실제 도로 자료 준비 중 · 지금은 임시 코스", 16, 59, "#ffb86b", 11, "left", 206); else if (C.real) { const drop = Math.round(C.y[0] - Math.min(...C.y)); const rw = window.R3D_ROADS[map.road] || {}; txt(`실제 도로 · ${(C.L / 1000).toFixed(1)}km · 높이차 ${drop}m · ${E.name}`, 16, 59, "#cfe", 11, "left", 206); if (rw.w) txt(`길 폭 ${rw.w}m · ${rw.ln ? rw.ln + "차로" : "차로 수 자료 없음(2차로로 계산)"}${rw.ow ? " · 일방통행" : ""}`, 16, 85, "#9fd", 11, "left", 206); if (map.note) txt(map.note, 16, 221, "#ffb86b", 11, "left", 206); txt("© OpenStreetMap contributors · Open-Meteo", 16, 234, "#b4aec6", 11, "left", 206); } else txt(`${E.name}${E.name.includes("길") ? "" : " · " + SURF_N[E.surf]} · ${(map.len / 1000).toFixed(1)}km`, 16, 59, "#cfe", 11, "left", 206);
-                if (!NC) txt("어려움 " + "★".repeat(1 + Math.round(map.d * 4)) + "☆".repeat(4 - Math.round(map.d * 4)), 16, 72, "#ffd479", 11);
-                if (!NC) txt(bk ? `최고 기록 ${fmtT(bk)}` : "최고 기록 없음", 222, 72, "#b4aec6", 11, "right", 100);
-                if (!map.ghost && !map.free && map.mode === "touge") { const w = load(winKey(map), 0) | 0, L = MAPS[st.gm], n = L.filter((m) => load(winKey({ ...m, rev: false }), 0) | 0 || load(winKey({ ...m, rev: true }), 0) | 0).length; txt((w ? `이김 (${DIFF[clamp(w - 1, 0, 2)].n})` : "아직 못 이김") + ` · 이긴 고개 ${n}/${L.length}`, 16, 98, w ? "#7ee0a0" : "#b4aec6", 11, "left", 206); }
-                if (!map.ghost && map.mode === "rally") { const c = cupOf(map.idx), p = load("rp." + map.idx, 0) | 0; txt(`컵 ${c.c + 1} (${c.c * 4 + 1}~${c.c * 4 + 4}번 맵) ${c.t}/100점 · ${c.n}`, 16, 85, "#7fe3f0", 11, "left", 206); txt(p ? `이 맵 가장 좋은 점수 ${p}점` : "이 맵 점수 없음 (1위 25점)", 16, 98, "#b4aec6", 11, "left", 206); }
-                // 코스 모양 미리보기 (출발 초록 · 도착 흰색)
-                if (NC) { let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity; for (const e of NC.E) for (const p of e.pts) { x0 = Math.min(x0, p[0]); z0 = Math.min(z0, p[1]); x1 = Math.max(x1, p[0]); z1 = Math.max(z1, p[1]); }
-                    const sc = Math.min(196 / (x1 - x0 || 1), 130 / (z1 - z0 || 1)), ox = 119 - (x0 + x1) / 2 * sc, oz = 170 - (z0 + z1) / 2 * sc;
-                    const mk = netFe(map) + ":" + HK; if (!NC.pic || NC.pic.k !== mk) { const cv = document.createElement("canvas"); cv.width = W * HK; cv.height = H * HK; const g2 = cv.getContext("2d"); g2.scale(HK, HK);
-                    for (const e of NC.E) { g2.strokeStyle = e.id === netFe(map) ? "#7ee0a0" : "#d8d8d8"; g2.lineWidth = e.id === netFe(map) ? 2.5 : 1.2; g2.beginPath(); e.pts.forEach((p, i) => (i % 3 && i < e.pts.length - 1 ? 0 : i ? g2.lineTo(ox + p[0] * sc, oz + p[1] * sc) : g2.moveTo(ox + p[0] * sc, oz + p[1] * sc))); g2.stroke(); }
-                    NC.pic = { k: mk, cv }; }
-                    hx.drawImage(NC.pic.cv, 0, 0, W, H);
-                    const a = NC.E[netFe(map)].pts[0]; hx.fillStyle = "#7ee0a0"; hx.fillRect(ox + a[0] * sc - 3, oz + a[1] * sc - 3, 6, 6); }
-                else { let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity; for (const p of C.pts) { x0 = Math.min(x0, p[0]); z0 = Math.min(z0, p[1]); x1 = Math.max(x1, p[0]); z1 = Math.max(z1, p[1]); }
-                    const sc = Math.min(196 / (x1 - x0 || 1), 92 / (z1 - z0 || 1)), ox = 119 - (x0 + x1) / 2 * sc, oz = 157 - (z0 + z1) / 2 * sc;
-                    hx.strokeStyle = "#555"; hx.lineWidth = 4; hx.beginPath(); C.pts.forEach((p, i) => (i ? hx.lineTo(ox + p[0] * sc, oz + p[1] * sc) : hx.moveTo(ox + p[0] * sc, oz + p[1] * sc))); hx.stroke();
-                    hx.strokeStyle = "#e8e8e8"; hx.lineWidth = 1.5; hx.stroke();
-                    const a = C.pts[0], b = C.pts[C.n - 1]; hx.fillStyle = "#7ee0a0"; hx.fillRect(ox + a[0] * sc - 3, oz + a[1] * sc - 3, 6, 6); hx.fillStyle = "#fff"; hx.fillRect(ox + b[0] * sc - 3, oz + b[1] * sc - 3, 6, 6); }
-                const rows = [["Q", "모드 메뉴로"], ["← →", "맵 고르기"], ["V", "차: " + curCar().name + " · " + (curCar().drive || "모형")], ["F", "차 색: " + PAINT[st.paint][1]], ["C", "시점: " + VIEW_N[st.view]], ["P", "화질: " + QN[st.q]], ["B", "배경 소리: " + { music: "게임 음악", radio: "라디오 (온라인)", off: "끔" }[st.snd]]];
-                if (map.road && !map.city) rows.push(["U", "방향: " + (st.up ? "오르막" : "내리막")]);
-                if (map.city) rows.push(["T", "시간·날씨: " + (st.cwx ? CWX[st.cwx].name.replace("도시 · ", "") : "밤")]);
-                if (map.mode === "rally") rows.push(["T", "시간: " + (st.rn ? "밤" : "낮")]);
-                if (map.mode === "touge" && !map.city) rows.push(["T", "시간·날씨: " + (st.wx ? E.name : "코스 기본 (" + E.name + ")")]);
-                if (!map.free) rows.push(map.ghost ? ["G", "고스트: " + (st.gsel ? MEDAL[st.gsel].n : "내 최고 기록")] : ["D", "난이도: " + DIFF[st.diff].n]);
-                if (map.ghost) { const gr = GRIP[E.surf] / 12, k = ghostKey(map), mm = load("medal." + k, 0); txt(MEDAL.slice(1).map((m, i) => m.n[0] + " " + fmtT(simGhost(C, i + 1, gr, k).t).slice(0, -3)).join(" · ") + (mm ? " · 딴 메달: " + MEDAL[mm].n[0] : ""), 16, 98, "#ffd479", 11, "left", 206); }
-                rows.forEach(([k, b], i) => { const y = 152 + i * 12; txt(`[${k}]`, 240, y, "#b4aec6", 11); txt(b, 282, y, "#fff", 11, "left", 190); });
-                { const c = curCar(), S = carStats(c), P = carPool(st.gm); txt(`${c.name}  (${P.indexOf(c) + 1}/${P.length})`, 470, 45, "#fff", 12, "right"); txt(c.kind || "", 470, 58, "#cfe", 11, "right", 232); if (c.drive) txt(DRIVE_N[c.drive] + " · 엔진: " + (ENG[CAR_ENG[c.id]] || ENG.na4).name, 470, 71, "#b4aec6", 11, "right", 232);
-                  [["가속", (S.acc * S.launch - 7) / 6], ["최고속", (S.vmax - 27) / 6], ["접지", (S.grip - 0.9) / 0.2], ["드리프트", S.slip / 0.7]].forEach(([n, f], i) => { const y = 79 + i * 12; txt(n, 390, y + 8, "#b4aec6", 11, "right"); hx.fillStyle = "#0008"; hx.fillRect(394, y, 76, 8); hx.fillStyle = "#ffd479"; hx.fillRect(394, y, Math.round(76 * clamp(f, 0.05, 1)), 8); }); }
-                txt(map.free ? "Enter: 출발" : "Enter: 출발 · [L] 온라인 순위" + (vsOk(map) ? " · [O] 대전" : ""), 119, 259, "#7ee0a0", 13, "center", 220);   // 오른쪽 아래는 본 프로그램의 [☰ 메뉴] 손잡이 자리라 비워 둠
-                return;
-            }
+            if (st.mode === "menu") { if (!UI) txt("화면을 만드는 중...", W / 2, H / 2, "#fff", 12, "center"); return; }
             if (!race) return;
-            const R = race, me = R.me, C = R.C;
+            const R = race, me = R.me, C = R.C, PT = port(), CO = PT ? (R.free ? 128 : 74) : 0, RW = PT ? 138 : 220, BY = PT && PAD ? PAD.h() / (wrap.clientWidth / W) : 0;   // CO: 세로 화면에서 가운데 글씨를 왼쪽 위 숫자판 아래로 내리는 거리 · BY: 세로 화면 터치 단추 높이
+            if (R.phase === "done" && !R.vs) { if (C.real) txt("© OpenStreetMap contributors", 6, H - 5, "#ffffffaa", 11, "left", 205); return; }   // 결과 카드(UI)만 보임
+            const PL = PAD && !PT ? 150 : 0;   // 가로 터치: 오른쪽 아래 단추를 피하는 폭
+            { const L = R.free ? [6, 12, Math.min(182, W - 90), 126] : [6, 6, 108, 88]; hx.fillStyle = "rgba(10,12,24,.42)"; hx.beginPath(); hx.roundRect(L[0], L[1], L[2], L[3], 7); hx.fill(); }
             // 속도선 (빠를수록 화면 가장자리에 흰 줄)
-            if (R.boost && !me.fin) txt("▲ 부스터 ▲", W - 66, 226, Math.floor(R.t * 8) % 2 ? "#ffd479" : "#ff8a2a", 13, "right");
+            if (R.boost && !me.fin) txt("▲ 부스터 ▲", PT ? W - 10 : W - (PL ? PL - 14 : 66), PT ? H - BY - 24 : H - 44, Math.floor(R.t * 8) % 2 ? "#ffd479" : "#ff8a2a", 13, "right");
             if (me.v > 23 && R.phase !== "count") { const a = Math.min(0.5, (me.v - 23) / 16); hx.strokeStyle = R.boost ? `rgba(255,170,80,${a + 0.2})` : `rgba(255,255,255,${a})`; hx.lineWidth = 1; for (let i = 0; i < 18; i++) { const an = Math.random() * Math.PI * 2, r0 = 150 + Math.random() * 60, r1 = r0 + 30 + Math.random() * 60; hx.beginPath(); hx.moveTo(W / 2 + Math.cos(an) * r0, H / 2 + Math.sin(an) * r0 * 0.6); hx.lineTo(W / 2 + Math.cos(an) * r1, H / 2 + Math.sin(an) * r1 * 0.6); hx.stroke(); } }
             if (st.view === 2) drawCockpit(me);
             // 순위
             const rank = 1 + R.ai.filter((c) => !c.gone && ((c.fin && (!me.fin || c.fin < me.fin)) || (!c.fin && !me.fin && c.s > me.s))).length;
             const fr = R.vs ? R.rank || 1 : me.place;   // 대전은 승패로 정한 순위 (도착 신호가 늦게 올 수 있어서)
             if (R.free) freeHud(R); else if (!R.map.ghost) { txt(`${me.fin ? fr : rank}`, 10, 30, "#ffd479", 26); txt(`/${R.all.length}위`, (me.fin ? fr : rank) >= 10 ? 44 : 30, 30, "#fff", 11); } else txt("타임어택", 10, 28, "#c8b0ff", 14);
-            if (R.ai[0] && !R.ai[0].gone && (R.battle || R.vs) && !(R.vs && R.vs.group) && R.phase !== "count" && !me.fin) { const gap = R.ai[0].s - me.s, ahead = gap < 0; const who = R.vs && R.vs.opp ? R.vs.opp.nick : "라이벌"; txt(ahead ? `${who}보다 ${Math.round(-gap)}m 앞` : `${who}까지 ${Math.round(gap)}m`, W / 2, 46, ahead ? "#7ee0a0" : "#ff6b81", 11, "center"); }
-            if (R.ghost && R.phase !== "count" && !me.fin) { const gap = R.ghost.s - me.s; txt(gap > 0 ? `고스트까지 ${Math.round(gap)}m` : `고스트보다 ${Math.round(-gap)}m 앞`, W / 2, 46, gap > 0 ? "#ff6b81" : "#7ee0a0", 11, "center"); } else if (R.map.ghost && !R.ghost && R.phase !== "count" && !me.fin) txt("내 기록 없음 · 이번 판이 고스트가 됨", W / 2, 46, "#cfe", 11, "center");
-            if (RADIO.el) RADIO.el.muted = !!(window.Chip && Chip.isMuted && Chip.isMuted());
-            if (st.volT > 0) { st.volT -= 1 / 60; txt("♪ " + st.volS, W - 8, 122, "#cfe", 11, "right", 220); }
-            if (st.radioErr > 0) { st.radioErr -= 1 / 60; txt(st.radioMsg || "라디오를 틀 수 없음", W - 8, 108, "#ff8a8a", 11, "right", 300); } else if (R.songT > 0) txt(st.snd === "radio" ? "라디오 · " + RADIO.name : "♪ " + AUD.music.name(), W - 8, 108, "#ffd479", 11, "right", 220);
-            if (!R.battle && !me.fin && Math.abs(me.lat) > ROAD_W / 2 + 0.3 && Math.floor(R.t * 3) % 2) txt("코스 이탈 · 감속", W / 2, 138, "#ffb86b", 13, "center");
+            if (R.ai[0] && !R.ai[0].gone && (R.battle || R.vs) && !(R.vs && R.vs.group) && R.phase !== "count" && !me.fin) { const gap = R.ai[0].s - me.s, ahead = gap < 0; const who = R.vs && R.vs.opp ? R.vs.opp.nick : "라이벌"; txt(ahead ? `${who}보다 ${Math.round(-gap)}m 앞` : `${who}까지 ${Math.round(gap)}m`, W / 2, CO + 46, ahead ? "#7ee0a0" : "#ff6b81", 11, "center"); }
+            if (R.ghost && R.phase !== "count" && !me.fin) { const gap = R.ghost.s - me.s; txt(gap > 0 ? `고스트까지 ${Math.round(gap)}m` : `고스트보다 ${Math.round(-gap)}m 앞`, W / 2, CO + 46, gap > 0 ? "#ff6b81" : "#7ee0a0", 11, "center"); } else if (R.map.ghost && !R.ghost && R.phase !== "count" && !me.fin) txt("내 기록 없음 · 이번 판이 고스트가 됨", W / 2, CO + 46, "#cfe", 11, "center");
+            if (RADIO.el) RADIO.el.muted = !!st.paused || !!(window.Chip && Chip.isMuted && Chip.isMuted());
+            if (st.volT > 0) { st.volT -= 1 / 60; txt("♪ " + st.volS, W - 8, 122, "#cfe", 11, "right", RW); }
+            if (st.radioErr > 0) { st.radioErr -= 1 / 60; txt(st.radioMsg || "라디오를 틀 수 없음", W - 8, 108, "#ff8a8a", 11, "right", PT ? RW : 300); } else if (R.songT > 0) txt(st.snd === "radio" ? "라디오 · " + RADIO.name : "♪ " + AUD.music.name(), W - 8, 108, "#ffd479", 11, "right", RW);
+            if (!R.battle && !me.fin && Math.abs(me.lat) > ROAD_W / 2 + 0.3 && Math.floor(R.t * 3) % 2) txt("코스 이탈 · 감속", W / 2, CO + 138, "#ffb86b", 13, "center");
             txt(fmtT(Math.max(0, me.fin || R.t)), 10, 46, "#fff", 11);
             if (!R.free) txt(`남은 ${Math.max(0, (C.L - 12 - me.s) / 1000).toFixed(2)}km`, 10, 60, "#cfe", 11);
-            if (st.view !== 2) { txt(`${Math.round(me.v * 3.6)}`, W - 96, H - 12, "#fff", 24, "right"); txt("km/h", W - 92, H - 12, "#c8c4d4", 11); }   // 속도: 오른쪽 아래 구석([☰ 메뉴] 손잡이 자리)을 피해 왼쪽으로 옮김
+            if (st.view !== 2) { const x = BY ? 58 : W - (PL ? PL + 20 : st.keyHelp && !PT ? 176 : 96), y = BY ? H - BY - 8 : H - 12; txt(`${Math.round(me.v * 3.6)}`, x, y, "#fff", 26, "right"); txt("km/h", x + 4, y, "#c8c4d4", 11); }   // 속도: 오른쪽 아래 구석([☰ 메뉴] 손잡이 자리)을 피해 왼쪽으로 옮김
             if (C.slope && !R.free && !me.fin && Math.abs(R.grade || 0) > 0.025) txt(R.grade > 0 ? `▲ 오르막 ${Math.round(R.grade * 100)}%` : `▼ 내리막 ${Math.round(-R.grade * 100)}%`, 10, 88, R.grade > 0 ? "#ffb86b" : "#7ee0a0", 11);
-            if (!R.free && R.say) txt(R.say.t, W / 2, 112, R.say.col, 15, "center");
+            if (!R.free && R.say) txt(R.say.t, W / 2, CO + 112, R.say.col, 15, "center");
             if (R.battle) { txt(`드리프트 ${((R.drift || 0) + Math.round(R.dr || 0)).toLocaleString("ko-KR")}점`, 10, 74, R.dr > 0 ? "#ffd479" : "#b4aec6", 11); }
             else if (R.ai.length && !R.free && R.phase === "go" && !me.fin) { let f = null, b = null; for (const c of R.ai) if (!c.fin && !c.gone) { const d = c.s - me.s; if (d > 0 && (f == null || d < f)) f = d; if (d <= 0 && (b == null || -d < b)) b = -d; } txt([f != null ? `앞차 ${Math.round(f)}m` : "맨 앞", b != null ? `뒤차 ${Math.round(b)}m` : ""].filter(Boolean).join(" · "), 10, 74, "#ffd479", 11); }
             // 코너 안내 (페이스노트)
@@ -2139,7 +2108,7 @@
                 if (pn.dir > 0) { hx.moveTo(x + 4, 10); hx.lineTo(x + 18, 18); hx.lineTo(x + 4, 26); } else { hx.moveTo(x - 4, 10); hx.lineTo(x - 18, 18); hx.lineTo(x - 4, 26); } hx.fill();
                 txt(String(pn.g), pn.dir > 0 ? x - 14 : x + 14, 26, col, 16, "center");
                 if (pn.g <= 2 && Math.floor(R.t * 4) % 2) {   // 헤어핀 직전 큰 경고
-                    const ar = pn.dir > 0 ? "▶▶▶" : "◀◀◀"; txt(pn.g === 1 ? `${ar} 헤어핀` : `${ar} 급커브`, W / 2, 78, "#ff6b81", 20, "center");
+                    const ar = pn.dir > 0 ? "▶▶▶" : "◀◀◀"; txt(pn.g === 1 ? `${ar} 헤어핀` : `${ar} 급커브`, W / 2, CO + 78, "#ff6b81", 20, "center");
                 }
             }
             // 카운트다운
@@ -2148,25 +2117,24 @@
             if (R.vs) {
                 const V = R.vs, G = !!V.group;
                 if (R.phase !== "done") vsTags(R);
-                if (R.phase === "count" && !V.started()) txt(V.lost ? "상대 연결이 끊겼습니다 · Q: 메뉴" : "상대를 기다리는 중… (Q: 그만두기)", W / 2, H / 2, "#fff", 14, "center");
-                else if (R.phase === "count") txt(!R.ai.length ? "아직 겨룰 기록이 없음 · 첫 기록을 남기세요" : G ? `${R.all.length}명 대전${V.kind === "rec" ? " (다른 사람 기록)" : ""}` : `상대: ${V.opp.nick}${V.kind === "rec" ? " (기록 " + fmtT(V.rec.t) + ")" : ""}`, W / 2, 150, "#7fe3f0", 13, "center");
+                if (R.phase === "count" && !V.started()) txt(V.lost ? "상대 연결이 끊겼습니다" : "상대를 기다리는 중…", W / 2, H / 2, "#fff", 14, "center");
+                else if (R.phase === "count") txt(!R.ai.length ? "아직 겨룰 기록이 없음 · 첫 기록을 남기세요" : G ? `${R.all.length}명 대전${V.kind === "rec" ? " (다른 사람 기록)" : ""}` : `상대: ${V.opp.nick}${V.kind === "rec" ? " (기록 " + fmtT(V.rec.t) + ")" : ""}`, W / 2, CO + 150, "#7fe3f0", 13, "center");
                 if (R.phase === "done") {
-                    const [t, col] = vsResult(R); txt(t, W / 2, 90, col, 24, "center"); const c = R.ai[0], sure = !G && c && (c.fin || V.left); if (sure && !R.tal) { R.tal = true; const d = c.fin ? ms(c.fin) - ms(me.fin) : 1; V.w = (V.w || 0) + (d > 0 ? 1 : 0); V.l = (V.l || 0) + (d < 0 ? 1 : 0); }
-                    const ask = V.kind === "live" && V.lost ? "Enter: 메뉴" : V.meAgain ? (V.kind === "live" ? (G ? `다른 사람의 대답을 기다리는 중 ${V.agN}/${V.agM}명` : "상대의 대답을 기다리는 중…") + " · Enter: 메뉴" : "기록을 불러오는 중…") : V.peerAgain ? (G ? `한 판 더 ${V.agN}/${V.agM}명 · O: 좋아 · Enter: 메뉴` : "상대가 한 판 더 하자고 합니다! O: 좋아 · Enter: 메뉴") : "O: 한 판 더 · Enter: 메뉴", askC = V.peerAgain && !V.meAgain ? "#ffd479" : "#cfe";
-                    if (G) { const y = vsTable(R, 104); txt(ask, W / 2, y + 6, askC, 12, "center"); if (R.upMsg) txt(R.upMsg, W / 2, y + 20, "#9fd", 11, "center"); }
-                    else { txt(`내 기록 ${fmtT(me.fin)}` + ((V.w || 0) + (V.l || 0) > 1 ? ` · ${V.w || 0}승 ${V.l || 0}패` : ""), W / 2, 112, "#cfe", 12, "center"); txt(ask, W / 2, 146, askC, 12, "center"); if (R.upMsg) txt(R.upMsg, W / 2, 128, "#9fd", 11, "center"); }
+                    const [t, col] = vsResult(R); txt(t, W / 2, CO + 90, col, 24, "center"); const c = R.ai[0], sure = !G && c && (c.fin || V.left); if (sure && !R.tal) { R.tal = true; const d = c.fin ? ms(c.fin) - ms(me.fin) : 1; V.w = (V.w || 0) + (d > 0 ? 1 : 0); V.l = (V.l || 0) + (d < 0 ? 1 : 0); }
+                    const ask = V.kind === "live" && V.lost ? "상대 연결이 끊겼습니다" : V.meAgain ? (V.kind === "live" ? (G ? `다른 사람의 대답을 기다리는 중 ${V.agN}/${V.agM}명` : "상대의 대답을 기다리는 중…") : "기록을 불러오는 중…") : V.peerAgain ? (G ? `한 판 더 하자는 사람 ${V.agN}/${V.agM}명` : "상대가 한 판 더 하자고 합니다!") : "", askC = V.peerAgain && !V.meAgain ? "#ffd479" : "#cfe";
+                    if (G) { const y = vsTable(R, CO + 104); txt(ask, W / 2, y + 6, askC, 12, "center"); if (R.upMsg) txt(R.upMsg, W / 2, y + 20, "#9fd", 11, "center"); }
+                    else { txt(`내 기록 ${fmtT(me.fin)}` + ((V.w || 0) + (V.l || 0) > 1 ? ` · ${V.w || 0}승 ${V.l || 0}패` : ""), W / 2, CO + 112, "#cfe", 12, "center"); txt(ask, W / 2, CO + 146, askC, 12, "center"); if (R.upMsg) txt(R.upMsg, W / 2, CO + 128, "#9fd", 11, "center"); }
                 }
-                if (R.phase === "go" && V.quiet() && (G || !(R.ai[0] && R.ai[0].fin))) txt("상대 신호를 기다리는 중…", W / 2, 132, "#ffb86b", 11, "center");
-            } else if (R.phase === "done") txt(R.map.ghost ? (R.medal ? "도착! " + MEDAL[R.medal].n : R.gdiff == null ? "도착!" : R.gdiff < 0 ? "고스트를 이겼다!" : "도착!") : `도착! ${R.rank}위`, W / 2, 90, R.rank <= 3 ? "#ffd479" : "#fff", 24, "center");
-            if (R.cp && R.cp.msgT > 0 && R.cp.i) { const P = R.cp, k = P.i - 1, t = P.t[k], d = P.best ? t - P.best[k] : null; txt(`체크포인트 ${P.i}/3  ${fmtT(t)}`, W / 2, 74, "#7fc8ff", 16, "center"); if (d != null) txt(`${d <= 0 ? "-" : "+"}${Math.abs(d).toFixed(2)}초 (최고 기록 구간 대비)`, W / 2, 92, d <= 0 ? "#7ee0a0" : "#ff8aa8", 13, "center"); }
-            if (st.keyHelp) { const L = [["↑ ↓", "가속 · 브레이크"], ["← →", "핸들"], ["Space", "드리프트"], ...(R.free ? [["Z X", "갈림길 좌 · 우"]] : []), ["C", "시점"], ["R", "길 가운데로"], ["B", R.map.city ? "라디오 · 음악 · 끔" : "음악 켬 · 끔"], ["- =", "음악 크기"], ["9 0", "효과음 크기"], ["N", R.map.city ? "다음 방송" : "다음 곡"], ["Q", "메뉴로"], ["H", "이 설명 숨김"]];
+                if (R.phase === "go" && V.quiet() && (G || !(R.ai[0] && R.ai[0].fin))) txt("상대 신호를 기다리는 중…", W / 2, CO + 132, "#ffb86b", 11, "center");
+            }
+            if (R.cp && R.cp.msgT > 0 && R.cp.i) { const P = R.cp, k = P.i - 1, t = P.t[k], d = P.best ? t - P.best[k] : null; txt(`체크포인트 ${P.i}/3  ${fmtT(t)}`, W / 2, CO + 74, "#7fc8ff", 16, "center"); if (d != null) txt(`${d <= 0 ? "-" : "+"}${Math.abs(d).toFixed(2)}초 (최고 기록 구간 대비)`, W / 2, CO + 92, d <= 0 ? "#7ee0a0" : "#ff8aa8", 13, "center"); }
+            if (st.keyHelp && !PT) { const L = [["↑ ↓", "가속 · 브레이크"], ["← →", "핸들"], ["Space", "드리프트"], ...(R.free ? [["Z X", "갈림길 좌 · 우"]] : []), ["C", "시점"], ["R", "길 가운데로"], ["B", R.map.city ? "라디오 · 음악 · 끔" : "음악 켬 · 끔"], ["- =", "음악 크기"], ["9 0", "효과음 크기"], ["N", R.map.city ? "다음 방송" : "다음 곡"], ["Q", "메뉴로"], ["H", "이 설명 숨김"]];
                 hx.fillStyle = "#0008"; hx.fillRect(W - 132, 113, 128, L.length * 12 + 4); L.forEach(([a, b], k) => { txt(a, W - 129, 124 + k * 12, "#ffd479", 11); txt(b, W - 7, 124 + k * 12, "#e8e4f0", 11, "right", 84); }); }
             else if (!PAD) txt("H 단축키", W - 7, 124, "#ffffff88", 11, "right");
-            { const now = performance.now(); FPSM.n++; if (now - FPSM.t > 500) { FPSM.v = Math.round(FPSM.n * 1000 / (now - FPSM.t)); FPSM.n = 0; FPSM.t = now; } txt(`${FPSM.v} fps`, W / 2, H - 5, "#ffffff77", 8, "center"); }   // 화면 아래 가운데: 1초에 그리는 장 수
+            { const now = performance.now(); FPSM.n++; if (now - FPSM.t > 500) { FPSM.v = Math.round(FPSM.n * 1000 / (now - FPSM.t)); FPSM.n = 0; FPSM.t = now; } txt(`${FPSM.v} fps`, PT ? W - 6 : W / 2, H - 5, "#ffffff77", 8, PT ? "right" : "center"); }   // 화면 아래 가운데: 1초에 그리는 장 수
             drawMinimap(R);
             if (C.real) txt(C.rel ? "© OpenStreetMap contributors · Copernicus DEM (DLR · Airbus)" : "© OpenStreetMap contributors", 6, H - 5, "#ffffffaa", 11, "left", 205);   // 왼쪽 아래 (오른쪽 아래는 [☰ 메뉴] 손잡이에 가려짐)
-            if (!R.free) txt(`${C.startName || "출발"} → ${C.endName || "도착"}`, W - 8, 94, "#ddd", 11, "right", 200);
-            if (R.phase === "done" && R.saveMsg) txt(R.saveMsg, W / 2, 112, R.newG ? "#ffd479" : "#ff6b81", 13, "center", W - 40);
+            if (!R.free) txt(`${C.startName || "출발"} → ${C.endName || "도착"}`, W - 8, 94, "#ddd", 11, "right", PT ? RW : 200);
             
         }
         const TAGV = { v: null };
@@ -2175,7 +2143,7 @@
             for (const c of R.ai) {
                 if (Math.abs(c.s - R.me.s) > 120 || !c.mesh.visible) continue; v.set(c.wx, c.mesh.position.y + 1.9, c.wz).project(cam); if (v.z > 1 || Math.abs(v.x) > 0.95 || Math.abs(v.y) > 0.9) continue;
                 const x = (v.x + 1) / 2 * W; let y = (1 - v.y) / 2 * H; while (used.some((u) => Math.abs(u[0] - x) < 44 && Math.abs(u[1] - y) < 11)) y -= 11; used.push([x, y]);
-                if (R.say && Math.abs(x - W / 2) < 90 && Math.abs(y - 108) < 14) continue;   // 가운데 알림 글씨와 겹치면 잠깐 숨김
+                if (R.say && Math.abs(x - W / 2) < 90 && Math.abs(y - (port() ? 182 : 108)) < 14) continue;   // 가운데 알림 글씨와 겹치면 잠깐 숨김
                 txt(c.P.opp.nick, x, y, "#ffffffdd", 11, "center", 80);
             }
         }
@@ -2207,6 +2175,7 @@
         const dith = (x, y, t) => t > [0.06, 0.56, 0.31, 0.81, 0.19, 0.69, 0.44, 0.94][(x & 1) * 4 + (y & 3)];   // 2x4 점묘 (픽셀 그림 느낌의 단계 섞기)
         function shade(pal, t, x, y) { const f = clamp(t, 0, 0.999) * (pal.length - 1), i = Math.floor(f); return pal[dith(x, y, f - i) ? i + 1 : i]; }
         function buildCockpit() {
+            const W = 480, H = 270;   // 그림 자체의 크기
             const LEA = ["#0c0c10", "#17171d", "#23232b", "#30303a", "#44444f", "#5c5c6a"];   // 가죽
             const MET = ["#2a2c33", "#4a4e58", "#6e7380", "#9aa0ad", "#c9cdd6"];             // 쇠
             const GLV = ["#0a0a0c", "#151518", "#222227", "#33333a", "#4a4a54"];             // 장갑
@@ -2279,7 +2248,14 @@
         }
         function drawCockpit(me) {
             if (!CK) buildCockpit();
-            hx.drawImage(CK.fr, 0, 0); hx.drawImage(CK.dc, 0, CK.DY);
+            const FW = W, FH = H, PT = port(), k = PT ? 0.86 : 1, lift = PT && PAD ? PAD.h() / (wrap.clientWidth / FW) : 0, bx0 = FW / 2 - 240 * k, by0 = FH - 270 * k - lift;
+            if (!PT) hx.drawImage(CK.fr, 0, 0, FW, FH);
+            hx.fillStyle = "#101218"; if (lift) hx.fillRect(0, FH - lift - 1, FW, lift + 1);
+            if (bx0 > 0) { hx.drawImage(CK.dc, 0, 0, 2, 270 - CK.DY, 0, by0 + CK.DY * k, bx0 + 1, (270 - CK.DY) * k); hx.drawImage(CK.dc, 478, 0, 2, 270 - CK.DY, FW - bx0 - 1, by0 + CK.DY * k, bx0 + 1, (270 - CK.DY) * k); }
+            hx.save(); hx.beginPath(); hx.rect(0, 0, FW, FH - lift); hx.clip(); hx.translate(bx0, by0); hx.scale(k, k); drawDash(me); hx.restore();
+        }
+        function drawDash(me) {
+            const W = 480, H = 270; hx.drawImage(CK.dc, 0, CK.DY);
             const E = race && race.eng && race.eng.gear ? race.eng : null, gear = E ? E.gear() - 1 : Math.min(4, Math.floor(me.v / 8.5)), rpm = E ? E.rpm() / E.red : 0.12 + (me.v - gear * 8.5) / 8.5 * 0.8;
             const needle = (D, f, col) => { const a = Math.PI * 0.75 + clamp(f, 0, 1) * Math.PI * 1.5; hx.fillStyle = col; for (let r = 0; r < D.R - 3; r += 0.5) hx.fillRect(Math.round(D.x + Math.cos(a) * r), Math.round(D.y + Math.sin(a) * r), 1, 1); hx.fillStyle = "#30333c"; hx.fillRect(D.x - 2, D.y - 2, 4, 4); };
             needle(CK.D1, rpm * 7.6 / 9 + 0.08, "#ff5a40"); needle(CK.D2, me.v * 3.6 / 240, "#ff5a40");
@@ -2302,11 +2278,13 @@
             const k = keyOf(e);
             if (st.mode === "menu" && VSM && VSM.isOpen()) { if (k === "o" || k === "q" || k === "Escape") { e.preventDefault(); VSM.close(); } return; }   // 대전 창이 열려 있으면 다른 키는 받지 않음
             if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", " "].includes(k)) e.preventDefault();
-            keys[k] = true;
+            if (k === "Escape" && UI && (st.mode === "race" || UI.sheet())) { e.preventDefault(); UI.open(UI.sheet() ? "" : race && race.phase !== "done" ? "pause" : ""); return; }
+            if (UI && UI.sheet() && st.mode === "menu") { if (k === "q" || k === "Enter") UI.open(""); return; }   // 설정 · 코스 목록이 열려 있으면 다른 키는 받지 않음
+            rev++; keys[k] = true;
             if (k === "h") { st.keyHelp = !st.keyHelp; save("keyHelp", st.keyHelp); }
             if (k === "c") { st.view = (st.view + 1) % 3; save("view", st.view); if (race) race.camP = null; }
-            if (k === "p") { st.q = (st.q + 1) % QN.length; st.qSet = true; save("q2", st.q); applyPix(); }
-            if (k === "b") { st.snd = cityNow() ? { radio: "music", music: "off", off: "radio" }[st.snd] : st.snd === "music" ? "off" : "music"; if (st.snd === "radio" && !navigator.onLine) { st.snd = "music"; st.radioErr = 3; st.radioMsg = "인터넷이 안 됨 → 게임 음악"; } save(sndKey(), st.snd); bgmStop(); st.note = "배경 소리: " + { music: "게임 음악", radio: "라디오 (온라인)", off: "끔" }[st.snd]; if (st.mode === "race" && race && race.phase !== "done") bgmStart(); }   // [B] 고갯길·랠리: 게임 음악 ↔ 끔 · 밤 드라이브: 라디오(온라인일 때) ↔ 끔
+            if (k === "p") setOpt("q", (st.q + 1) % QN.length);
+            if (k === "b") setOpt("snd", cityNow() ? { radio: "music", music: "off", off: "radio" }[st.snd] : st.snd === "music" ? "off" : "music");
             if (k === "n" && st.mode === "race" && race && race.phase !== "done") { if (st.snd === "radio") radioOn(true); else if (st.snd === "music") playSong(); }
             if (["-", "=", "9", "0"].includes(k)) { const f = k === "-" || k === "=" ? "vm" : "vs"; st[f] = clamp(st[f] + (k === "=" || k === "0" ? 1 : -1), 0, 10); save(f, st[f]); setVol(); st.volT = 1.6; st.note = st.volS = `${f === "vm" ? "음악" : "효과음"} 크기 ${st[f] * 10}%`; if (f === "vs") AUD.fx.ui(0); }
             if (st.mode === "menu") { if (/^Arrow/.test(k)) AUD.fx.ui(0); else if (k === "Enter" || k === " ") AUD.fx.ui(1); }
@@ -2325,56 +2303,115 @@
                 if (k === "q" || k === "Backspace") { rkHide(); const m = curMap(); st.pk = { lv: 2, i: m.ghost ? 1 : 0, md: m.city ? 2 : m.mode === "rally" ? 1 : 0, rg: m.region === "jp" ? 1 : 0 }; }
                 if (k === "o" && vsOk(curMap())) vsOpen();
                 if (k === "l" && !curMap().free) { if (RK.el) rkHide(); else rkShow(curMap(), null); }
-                if (k === "u" && curMap().road && !curMap().city) { st.up = !st.up; save("up", st.up); buildMenu(); }
-                if (k === "t" && curMap().city) { st.cwx = (st.cwx + 1) % CWX.length; save("cwx", st.cwx); buildMenu(); }
+                if (k === "u" && curMap().road && !curMap().city) setOpt("up", st.up ? 0 : 1);
+                if (k === "t" && curMap().city) setOpt("cwx", (st.cwx + 1) % CWX.length);
                 if (k === "ArrowRight" || k === "ArrowLeft") setMap((st.mapI[st.gm] + (k === "ArrowRight" ? 1 : MAPS[st.gm].length - 1)) % MAPS[st.gm].length);
                 if (k === "d" && !curMap().ghost) { st.diff = (st.diff + 1) % 3; save("diff", st.diff); }
-                if (k === "f") { st.paint = (st.paint + 1) % PAINT.length; save("paint", st.paint); setCarMenu(); }
-                if (k === "t" && curMap().mode === "rally") { st.rn = !st.rn; save("rn", st.rn); buildMenu(); }
-                if (k === "t" && curMap().mode === "touge" && !curMap().city) { st.wx = (st.wx + 1) % WX.length; save("wx", st.wx); buildMenu(); }
+                if (k === "f") setOpt("paint", (st.paint + 1) % PAINT.length);
+                if (k === "t" && curMap().mode === "rally") setOpt("rn", st.rn ? 0 : 1);
+                if (k === "t" && curMap().mode === "touge" && !curMap().city) setOpt("wx", (st.wx + 1) % WX.length);
                 if (k === "g" && curMap().ghost) { st.gsel = (st.gsel + 1) % 4; save("gsel", st.gsel); }
-                if (k === "v") { const P = carPool(st.gm), i = P.indexOf(curCar()); st.carId[st.gm] = P[(i + 1) % P.length].id; save("carId", st.carId); setCarMenu(); }
+                if (k === "v") stepCar(1);
                 if (k === "Enter" || k === " ") { st.note = ""; newRace().catch((er) => { st.mode = "error"; st.err = String(er.message || er); }); }
             } else if (st.mode === "race") {
                 if (k === "Enter" && race && race.phase === "done") { vsEnd(); clearOv(); endSound(); buildMenu(); st.mode = "menu"; }
                 if (k === "o" && race && race.phase === "done" && race.vs && race.vs.again) { AUD.fx.ui(1); race.vs.again(); }
-                if (k === "r" && race && race.phase === "go") { const me = race.me; me.lat = race.free ? 1.9 : LANES[1]; me.slip = 0; me.drift = false; me.yaw = 0; me.v = Math.min(me.v, 5); }   // 길 가운데로 되돌리기
+                if (k === "r" && race && race.phase === "done" && !race.vs) retry();
+                else if (k === "r" && race && race.phase === "go") { const me = race.me; me.lat = race.free ? 1.9 : LANES[1]; me.slip = 0; me.drift = false; me.yaw = 0; me.v = Math.min(me.v, 5); }   // 길 가운데로 되돌리기
                 if (k === "q") { vsEnd(); clearOv(); endSound(); buildMenu(); st.mode = "menu"; }
             } else if (st.mode === "error" && k === "Enter") recover();
             menuBgm();
         }
+        function setOpt(n, v) {   // 설정 하나를 정해 저장하고 바로 적용
+            rev++;
+            if (n === "snd") { st.snd = v; if (st.snd === "radio" && !navigator.onLine) { st.snd = "music"; st.radioErr = 3; st.radioMsg = "인터넷이 안 됨 → 게임 음악"; if (UI) UI.toast(st.radioMsg); } save(sndKey(), st.snd); bgmStop(); st.note = "배경 소리: " + { music: "게임 음악", radio: "라디오 (온라인)", off: "끔" }[st.snd]; if (st.mode === "race" && race && race.phase !== "done") { bgmStart(); if (st.paused) hush(true); } else menuBgm(); return; }
+            if (n === "tilt") { if (PAD) PAD.tilt(!!v); return; }
+            if (n === "full") { const d = document.documentElement; if (document.fullscreenElement) document.exitFullscreen(); else if (d.requestFullscreen) d.requestFullscreen().catch(() => {}); return; }
+            if (n === "up" || n === "rn" || n === "keyHelp") v = !!v;
+            st[n] = v; save(n === "q" ? "q2" : n, v);
+            if (n === "q") { st.qSet = true; applyPix(); } else if (n === "view") { if (race) race.camP = null; } else if (n === "paint") setCarMenu(); else if (n === "up" || n === "rn" || n === "wx" || n === "cwx") buildMenu();
+        }
+        function stepCar(d) { const P = carPool(st.gm), i = P.indexOf(curCar()); st.carId[st.gm] = P[(i + d + P.length) % P.length].id; save("carId", st.carId); setCarMenu(); }
+        function retry() { if (!race || race.vs || st.mode !== "race") return; clearOv(); endSound(); newRace().catch((er) => { st.mode = "error"; st.err = String(er.message || er); }); }
+        const hush = (on) => { if (on) AUD.setVol(0, 0); else setVol(); AUD.music.hold(on || document.hidden); };   // 멈춘 동안 소리를 끔
+        function setPaused(on) { on = !!on && st.mode === "race" && !!race && !race.vs && race.phase !== "done"; for (const n in keys) keys[n] = false; if (on === !!st.paused) return; st.paused = on; hush(on); }
+        const QN2 = (m) => m.name.replace(/ \(.*\)$/, "");
+        function drawCourse() {   // 코스 모양 (출발 초록 · 도착 흰색)
+            const map = curMap(), NC = map.free && netCourses(), C = NC ? null : preview(map), key = (NC ? "n" + netFe(map) : regK(map) + map.idx + (map.rev ? "r" : "")) + port();
+            if (drawCourse.k === key) return drawCourse.c; const cv = document.createElement("canvas"), w = 600, h = port() ? 220 : 290, g = cv.getContext("2d"); cv.width = w; cv.height = h; cv.className = "map"; cv.setAttribute("aria-hidden", "true");
+            let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity; const box = (p) => { x0 = Math.min(x0, p[0]); z0 = Math.min(z0, p[1]); x1 = Math.max(x1, p[0]); z1 = Math.max(z1, p[1]); };
+            if (NC) for (const e of NC.E) e.pts.forEach(box); else C.pts.forEach(box);
+            const sc = Math.min((w - 40) / (x1 - x0 || 1), (h - 36) / (z1 - z0 || 1)), X = (p) => w / 2 + (p[0] - (x0 + x1) / 2) * sc, Z = (p) => h / 2 + (p[1] - (z0 + z1) / 2) * sc, dot = (p, col) => { g.fillStyle = col; g.strokeStyle = "#0e1120"; g.lineWidth = 3; g.beginPath(); g.arc(X(p), Z(p), 9, 0, 7); g.fill(); g.stroke(); };
+            g.lineJoin = g.lineCap = "round";
+            if (NC) { const fe = netFe(map); for (const e of NC.E) { const on = e.id === fe; g.strokeStyle = on ? "#7ee0a0" : "#aab0c8"; g.lineWidth = on ? 6 : 1.6; g.beginPath(); e.pts.forEach((p, i) => (i % 3 && i < e.pts.length - 1 ? 0 : i ? g.lineTo(X(p), Z(p)) : g.moveTo(X(p), Z(p)))); g.stroke(); } dot(NC.E[fe].pts[0], "#7ee0a0"); }
+            else { g.beginPath(); C.pts.forEach((p, i) => (i ? g.lineTo(X(p), Z(p)) : g.moveTo(X(p), Z(p)))); g.strokeStyle = "#3b4362"; g.lineWidth = 11; g.stroke(); g.strokeStyle = "#f3f4fa"; g.lineWidth = 4; g.stroke(); dot(C.pts[C.n - 1], "#ffffff"); dot(C.pts[0], "#7ee0a0"); }
+            drawCourse.k = key; return (drawCourse.c = cv);
+        }
+        const bestOf = (m) => load("best." + (m.ghost ? "ghost." : "") + regK(m) + "." + m.idx + (m.rev ? "r" : ""), 0);
+        function mkUI() {   // 메뉴 · 설정 · 결과 화면 (ui3d.js) 에 상태와 동작을 넘겨줌
+            if (UI || !alive || !window.R3D_UI) return;
+            const race0 = () => (st.mode === "race" ? race : null);
+            UI = window.R3D_UI({
+                wrap, st, touch: isTouch(), canFull: !!document.documentElement.requestFullscreen, key: (k) => { const e = { key: k, code: "", target: null, preventDefault() {} }; key(e); keyup(e); }, beep: () => AUD.fx.ui(0), set: setOpt, retry, paused: setPaused,
+                screen: () => (st.mode === "menu" ? (st.pk ? "home" : "course") : st.mode === "race" ? (race && race.phase === "done" ? "done" : "race") : st.mode === "error" ? (glLost || !renderer ? "" : "error") : st.mode === "gen" ? "gen" : ""),
+                rev: () => { const R = race0(), V = R && R.vs; return [rev, st.gm, st.mapI[st.gm], st.pk ? st.pk.lv + "." + st.pk.i : "", curCar().id, st.snd, st.view, st.q, st.vm, st.vs, !!st.tilt, R ? !!R.sum : "", V ? [V.kind, V.lost, V.meAgain, V.left].join() : ""].join(); },
+                pick: () => (st.pk.lv === 2 ? PTYPE[st.pk.md] : PICK[st.pk.lv]), last: () => (load("gm", null) ? QN2(curMap()) + " · " + MODE_N[st.gm].split(" · ").slice(0, 3).join(" · ") : ""), resume: () => { st.pk = null; AUD.fx.ui(1); setMode(st.gm); menuBgm(); },
+                closeNet: () => { rkHide(); if (VSM) VSM.close(); },
+                course() {
+                    const map = curMap(), E = envOf(map), NC = map.free && netCourses(), C = NC ? null : preview(map), L = [], n = MAPS[st.gm].length, md = MODE_N[st.gm].split(" · "), b = bestOf(map);
+                    if (NC) { let l = 0; for (const e of NC.E) l += e.C.L; const V = DLV(); L.push([`실제 도로 ${new Set(NC.E.map((e) => e.name)).size}개 · ${(l / 1000).toFixed(0)}km 이어짐`], ["제한 시간 안에 짐을 안 다치게 배달하기"], [V.n ? `${dlvRank(V.w)} · 배달 ${V.n}건 · ${won(V.w)}` : "아직 배달 기록 없음", "gold"]); }
+                    else if (C.real) { const rw = window.R3D_ROADS[map.road] || {}; L.push([`실제 도로 ${(C.L / 1000).toFixed(1)}km · 높이차 ${Math.round(C.y[0] - Math.min(...C.y))}m`]); if (rw.w) L.push([`길 폭 ${rw.w}m · ${rw.ln ? rw.ln + "차로" : "차로 수 자료 없음(2차로로 계산)"}${rw.ow ? " · 일방통행" : ""}`]); if (map.note) L.push([map.note]); }
+                    else L.push([map.road ? "실제 도로 자료 준비 중 · 지금은 임시 코스" : `${E.name}${E.name.includes("길") ? "" : " · " + SURF_N[E.surf]} · ${(map.len / 1000).toFixed(1)}km`]);
+                    if (map.ghost) { const gr = GRIP[E.surf] / 12, k = ghostKey(map), mm = load("medal." + k, 0); L.push([MEDAL.slice(1).map((m, i) => m.n[0] + " " + fmtT(simGhost(C, i + 1, gr, k).t).slice(0, -3)).join(" · ") + (mm && MEDAL[mm] ? ` · 딴 메달: ${MEDAL[mm].n}` : ""), "gold"]); }
+                    else if (map.mode === "touge" && !map.free) { const w = load(winKey(map), 0) | 0, L0 = MAPS[st.gm], c = L0.filter((m) => load(winKey({ ...m, rev: false }), 0) | 0 || load(winKey({ ...m, rev: true }), 0) | 0).length; L.push([(w ? `이김 (${DIFF[clamp(w - 1, 0, 2)].n})` : "아직 못 이김") + ` · 이긴 고개 ${c}/${L0.length}`, w ? "ok" : ""]); }
+                    else if (map.mode === "rally") { const c = cupOf(map.idx), p = load("rp." + map.idx, 0) | 0; L.push([`컵 ${c.c + 1} · ${c.t}/100점 · ${c.n}${p ? ` · 이 맵 ${p}점` : ""}`]); }
+                    if (C && C.real || NC) L.push(["© OpenStreetMap contributors · Open-Meteo"]);
+                    return { name: QN2(map), i: st.mapI[st.gm] + 1, n, mode: [md.length > 2 ? md.slice(0, 2).join(" · ") : md[0], md[md.length - 1]], stars: NC ? "" : "★".repeat(1 + Math.round(map.d * 4)) + "☆".repeat(4 - Math.round(map.d * 4)), best: NC ? "" : b ? "최고 " + fmtT(b) : "기록 없음", lines: L, rank: !map.free, vs: vsOk(map) };
+                },
+                car() { const c = curCar(), S = carStats(c), P = carPool(st.gm); return { name: c.name, i: P.indexOf(c) + 1, n: P.length, kind: c.kind || "", drive: c.drive ? DRIVE_N[c.drive] : "", paints: PAINT, bars: [["가속", (S.acc * S.launch - 7) / 6], ["최고속", (S.vmax - 27) / 6], ["접지", (S.grip - 0.9) / 0.2], ["드리프트", S.slip / 0.7]].map(([n, f]) => [n, clamp(f, 0.05, 1)]) }; },
+                opts() {
+                    const m = curMap(), O = [], sn = (id) => ENVS[id].name.split(" · ").pop();
+                    if (!m.ghost && !m.free) O.push({ k: "diff", label: "난이도", cur: st.diff, items: DIFF.map((d, i) => [i, d.n]) });
+                    if (m.ghost) O.push({ k: "gsel", label: "겨룰 상대", cur: st.gsel, items: [[0, "내 기록"], [1, "동"], [2, "은"], [3, "금"]] });
+                    if (m.road && !m.city) O.push({ k: "up", label: "방향", cur: st.up ? 1 : 0, items: [[0, "내리막"], [1, "오르막"]] });
+                    if (m.city) O.push({ k: "cwx", label: "날씨", cur: st.cwx, items: [[0, "밤"], [1, "비"], [2, "새벽"], [3, "노을"]] });
+                    else if (m.mode === "rally") O.push({ k: "rn", label: "시간", cur: st.rn ? 1 : 0, items: [[0, "낮"], [1, "밤"]] });
+                    else if (m.mode === "touge") O.push({ k: "wx", label: "날씨", cur: st.wx, items: WX.map((w, i) => [i, w ? sn(w) : "기본 (" + sn(m.env) + ")"]) });
+                    return O;
+                },
+                inc(n, d) { if (n === "car") stepCar(d); else if (n === "wx") setOpt("wx", (st.wx + d + WX.length) % WX.length); else if (n === "vm" || n === "vs") { st[n] = clamp(st[n] + d, 0, 10); save(n, st[n]); rev++; if (!st.paused) setVol(); } },
+                list: () => MAPS[st.gm].map((m0, i) => { const m = st.up && m0.road && !m0.city ? { ...m0, rev: true } : m0, b = bestOf(m), p = m.mode === "rally" && !m.ghost ? load("rp." + m.idx, 0) | 0 : 0, md = m.ghost ? load("medal." + ghostKey(m), 0) : 0, w = m.mode === "touge" && !m.ghost && !m.free && load(winKey(m), 0) | 0; return { name: QN2(m0), on: i === st.mapI[st.gm], done: !!(w || p || md), note: m.free ? "" : (w ? "이김 · " : p ? p + "점 · " : md && MEDAL[md] ? MEDAL[md].n[0] + " · " : "") + (b ? fmtT(b) : "-") }; }),
+                goMap: (i) => setMap(i), mapCanvas: drawCourse, snds: () => (cityNow() ? [["radio", "라디오"], ["music", "음악"], ["off", "끔"]] : [["music", "음악"], ["off", "끔"]]),
+                pausePos: () => { const k = wrap.clientWidth / W; return port() ? `left:8px;top:${Math.round((race && race.free ? 144 : 100) * k)}px` : `right:${Math.round(88 * k)}px;top:${Math.round(8 * k)}px`; },
+                pauseInfo: () => { const R = race || {}; return { live: !!R.vs, retry: !R.vs && !R.free, next: st.snd !== "off" }; },
+                result() { const R = race, V = R.vs; return { sum: V ? null : R.sum || ["도착!"], vs: !!V, retry: !V, again: !!V && !(V.kind === "live" && V.lost) && !V.meAgain }; },
+            });
+            UI.sync(true); if (menu) menuCam();
+        }
         function setMode(m) { st.gm = m; save("gm", m); buildMenu(); }
-        function setMap(i) { st.mapI[st.gm] = i; save("mapI", st.mapI); buildMenu(); if (RK.el) rkShow(curMap(), null); }
-        function endSound() { bgmStop(); AUD.loopsOff(); if (race) { race.eng && race.eng.off(); race.reng && race.reng.off(); } }
+        function setMap(i) { st.mapI[st.gm] = i; save("mapI", st.mapI); rev++; buildMenu(); if (RK.el) rkShow(curMap(), null); }
+        function endSound() { setPaused(false); bgmStop(); AUD.loopsOff(); if (race) { race.eng && race.eng.off(); race.reng && race.reng.off(); } }
         function keyup(e) { if (e && e.target && /^(INPUT|TEXTAREA)$/.test(e.target.tagName)) return; keys[keyOf(e)] = false; }
         // ---------------------------------------------------- 터치 조작 (휴대폰 · 태블릿): 화면 단추 + 기울여 핸들 — 화면(모드 고르기 · 맵 · 달리기 · 도착)마다 맞는 단추만
         const FPSM = { n: 0, t: 0, v: 0 };
-        let PAD = null;
+        let PAD = null; const isTouch = () => !!(window.__touch || (window.matchMedia && matchMedia("(pointer: coarse)").matches));
         function mkPad() {
-            if (!(window.__touch || (window.matchMedia && matchMedia("(pointer: coarse)").matches))) return;
+            if (!isTouch()) return;
             const root = document.createElement("div"); root.className = "r3dpad";
             const B = (k, t, css, x) => `<button data-k="${k}" ${x || ""} style="${css || ""}">${t}</button>`;
             root.innerHTML = `<style>
-.r3dpad{position:fixed;inset:0;z-index:40;pointer-events:none;touch-action:none;--m:max(12px,env(safe-area-inset-left));--mr:max(12px,env(safe-area-inset-right));--mb:max(12px,env(safe-area-inset-bottom))}
-.r3dpad button{position:absolute;pointer-events:auto;touch-action:none;border:2px solid rgba(255,255,255,.55);background:rgba(20,24,40,.45);color:#fff;font:800 15px/1.15 system-ui,sans-serif;border-radius:14px;-webkit-tap-highlight-color:transparent;padding:0;white-space:nowrap;user-select:none;-webkit-user-select:none}
-.r3dpad button.on{background:rgba(255,212,121,.7);color:#1a1d2a}.r3dpad .go{background:rgba(60,170,110,.75)}
-.r3dpad>div{position:absolute;inset:0;display:none;pointer-events:none}
-.r3dpad[data-s=race] .pR,.r3dpad[data-s=pick] .pP,.r3dpad[data-s=menu] .pM,.r3dpad[data-s=done] .pD{display:block}
-.r3dpad .col{position:absolute;display:grid;gap:6px;pointer-events:none}.r3dpad .col button{position:static;height:36px;font-size:13px;border-width:1px;border-radius:10px}
+.r3dpad{position:absolute;inset:0;z-index:39;pointer-events:none;touch-action:none;display:none;--m:max(12px,env(safe-area-inset-left));--mr:max(12px,env(safe-area-inset-right));--mb:max(24px,env(safe-area-inset-bottom));--s:78px}
+.r3dpad[data-s=race]{display:block}
+.r3dpad button{position:absolute;pointer-events:auto;touch-action:none;border:2px solid rgba(255,255,255,.42);background:rgba(14,17,32,.5);color:#fff;font:800 16px/1.15 "Pretendard","Malgun Gothic",system-ui,sans-serif;border-radius:18px;-webkit-tap-highlight-color:transparent;padding:0;white-space:nowrap;user-select:none;-webkit-user-select:none}
+.r3dpad button.on{background:rgba(255,212,121,.85);color:#1a1d2a}.r3dpad .gas{background:rgba(54,194,117,.62);font-size:21px}.r3dpad .st{font-size:30px;width:var(--s);height:var(--s);bottom:var(--mb)}
+.r3dpad .l{left:var(--m)}.r3dpad .r{left:calc(var(--m) + var(--s) + 10px)}.r3dpad .fk{bottom:calc(var(--mb) + var(--s) + 10px);width:var(--s);height:46px;font-size:14px}
+.r3dpad .gas{right:var(--mr);bottom:var(--mb);width:88px;height:104px}.r3dpad .brk{right:calc(var(--mr) + 98px);bottom:var(--mb);width:74px;height:74px}.r3dpad .dr{right:var(--mr);bottom:calc(var(--mb) + 114px);width:88px;height:52px;font-size:15px}
+.r3dpad.port{--mb:max(24px,env(safe-area-inset-bottom));--m:10px;--mr:10px;--s:min(20vw,92px)}.r3dpad.port .gas{width:min(23vw,104px);height:112px}.r3dpad.port .brk{right:calc(var(--mr) + min(23vw,104px) + 8px);width:min(20vw,92px);height:78px}.r3dpad.port .dr{bottom:calc(var(--mb) + 120px);width:min(30vw,120px)}
 .r3dpad [hidden]{display:none!important}</style>
-<div class="pR">${B("ArrowLeft", "◀", "left:var(--m);bottom:var(--mb);width:70px;height:70px;font-size:30px", "data-hold data-if=keys")}${B("ArrowRight", "▶", "left:calc(var(--m) + 80px);bottom:var(--mb);width:70px;height:70px;font-size:30px", "data-hold data-if=keys")}
-${B("ArrowUp", "가속", "right:var(--mr);bottom:var(--mb);width:74px;height:96px;font-size:22px", "data-hold")}${B("ArrowDown", "브레<br>이크", "right:var(--mr);bottom:calc(var(--mb) + 104px);width:74px;height:62px", "data-hold")}${B(" ", "드리프트", "right:var(--mr);bottom:calc(var(--mb) + 174px);width:74px;height:48px;font-size:13px", "data-hold")}
-<button data-more style="left:var(--m);top:27%;width:44px;height:34px;font-size:18px;border-width:1px;border-radius:10px">≡</button>
-<div class="col" data-morebox hidden style="left:calc(var(--m) + 50px);top:27%;grid-template-columns:60px 60px">${B("q", "메뉴")}${B("c", "시점")}${B("r", "복귀")}${B("b", "소리")}</div>
-<div class="col" style="left:var(--m);bottom:calc(var(--mb) + 80px);grid-template-columns:72px 72px">${B("z", "◀ 길", "", "data-if=free")}${B("x", "길 ▶", "", "data-if=free")}</div></div>
-<div class="pP">${B("ArrowUp", "▲", "left:var(--m);bottom:calc(var(--mb) + 80px);width:120px;height:70px;font-size:28px")}${B("ArrowDown", "▼", "left:var(--m);bottom:var(--mb);width:120px;height:70px;font-size:28px")}
-<button class="go" data-k="Enter" style="right:var(--mr);bottom:var(--mb);width:120px;height:96px;font-size:22px">선택</button>${B("q", "뒤로", "right:var(--mr);bottom:calc(var(--mb) + 106px);width:120px;height:54px")}</div>
-<div class="pM"><div class="col" style="left:var(--m);top:8px;grid-template-columns:62px 62px">${B("v", "차")}${B("f", "차 색")}${B("c", "시점")}${B("p", "화질")}${B("b", "소리")}${B("t", "날씨")}${B("d", "난이도", "", "data-if=diff")}${B("u", "오르내림", "", "data-if=updown")}${B("g", "고스트", "", "data-if=ghost")}${B("l", "순위", "", "data-if=rank")}${B("o", "대전", "", "data-if=vs")}<button data-tilt>기울기</button></div>
-${B("ArrowLeft", "◀", "left:var(--m);bottom:var(--mb);width:62px;height:62px;font-size:24px")}${B("ArrowRight", "▶", "left:calc(var(--m) + 68px);bottom:var(--mb);width:62px;height:62px;font-size:24px")}
-<button class="go" data-k="Enter" style="right:var(--mr);bottom:var(--mb);width:120px;height:96px;font-size:22px">출발</button>${B("q", "뒤로", "right:var(--mr);bottom:calc(var(--mb) + 106px);width:120px;height:54px")}
-<button data-full style="right:var(--mr);top:60px;width:120px;height:40px;font-size:13px;border-width:1px">전체화면</button></div>
-<div class="pD"><button class="go" data-k="Enter" style="right:var(--mr);bottom:var(--mb);width:120px;height:80px;font-size:20px">확인</button>${B("o", "한 판 더", "right:var(--mr);bottom:calc(var(--mb) + 90px);width:120px;height:56px;font-size:18px", "data-if=again")}</div>`;
-            document.body.appendChild(root);
+${B("ArrowLeft", "◀", "", 'class="st l" data-hold data-if=keys aria-label="왼쪽"')}${B("ArrowRight", "▶", "", 'class="st r" data-hold data-if=keys aria-label="오른쪽"')}
+${B("ArrowUp", "가속", "", 'class="gas" data-hold')}${B("ArrowDown", "브레<br>이크", "", 'class="brk" data-hold')}${B(" ", "드리프트", "", 'class="dr" data-hold')}
+${B("z", "◀ 길", "", 'class="fk l" data-if=free')}${B("x", "길 ▶", "", 'class="fk r" data-if=free')}`;
+            wrap.appendChild(root);
             const ev = (k) => ({ key: k, code: "", target: null, preventDefault() {} }), ups = [], q = (s) => root.querySelector(s);
             root.querySelectorAll("button[data-k]").forEach((b) => {
                 const k = b.dataset.k, hold = "hold" in b.dataset; let id = null;
@@ -2383,22 +2420,19 @@ ${B("ArrowLeft", "◀", "left:var(--m);bottom:var(--mb);width:62px;height:62px;f
                 ups.push(() => up()); for (const t of ["pointerup", "pointercancel", "lostpointercapture"]) b.addEventListener(t, up);
                 b.addEventListener("contextmenu", (e) => e.preventDefault());
             });
-            q("[data-more]").onclick = () => { const m = q("[data-morebox]"); m.hidden = !m.hidden; };
-            q("[data-full]").onclick = () => { const d = document.documentElement; if (document.fullscreenElement) document.exitFullscreen(); else if (d.requestFullscreen) d.requestFullscreen().then(() => { try { screen.orientation.lock("landscape").catch(() => {}); } catch { /* 무시 */ } }).catch(() => {}); };
-            // 기울여 핸들: 가로로 든 휴대폰을 운전대처럼 돌림 (중력 방향으로 각도를 잼 · 3° 까지는 0, 25° 에서 끝까지)
-            const onMo = (e) => { const g = e.accelerationIncludingGravity; if (!g || g.x == null) return; const an = (screen.orientation && screen.orientation.angle) || 0, s = an === 270 ? -1 : 1; let gx = g.x * s, gy = g.y * s; if (gx < 0) { gx = -gx; gy = -gy; } const d = Math.atan2(gy, gx) * 57.3, a = Math.abs(d); st.axis = a < 3 ? 0 : Math.sign(d) * Math.min(1, (a - 3) / 22); };
-            const tiltSet = (on) => { st.tilt = on; save("tilt", on); st.axis = 0; removeEventListener("devicemotion", onMo); if (on) addEventListener("devicemotion", onMo); q("[data-tilt]").classList.toggle("on", on); last = ""; };
-            q("[data-tilt]").onclick = () => { if (st.tilt) return tiltSet(false); const D = window.DeviceMotionEvent; if (!D) { st.radioErr = 3; st.radioMsg = "이 기기는 기울기 센서를 쓸 수 없음"; return; } if (D.requestPermission) D.requestPermission().then((r) => tiltSet(r === "granted")).catch(() => tiltSet(false)); else tiltSet(true); };
-            let last = ""; const blur = () => ups.forEach((f) => f());
+            // 기울여 핸들: 휴대폰을 운전대처럼 돌림 — 가로 · 세로 어느 쪽으로 들어도 됨 (중력 방향으로 각도를 잼 · 3° 까지는 0, 25° 에서 끝까지)
+            const onMo = (e) => { const g = e.accelerationIncludingGravity; if (!g || g.x == null) return; const so = screen.orientation, an = so && typeof so.angle === "number" ? so.angle : typeof window.orientation === "number" ? (window.orientation + 360) % 360 : port() ? 0 : 90; let [up, sd] = { 0: [g.y, -g.x], 90: [g.x, g.y], 180: [-g.y, g.x], 270: [-g.x, -g.y] }[an] || [g.x, g.y]; if (up < 0) { up = -up; sd = -sd; } const d = Math.atan2(sd, up) * 57.3, a = Math.abs(d); st.axis = a < 3 ? 0 : Math.sign(d) * Math.min(1, (a - 3) / 22); };
+            const tiltSet = (on) => { st.tilt = on; save("tilt", on); st.axis = 0; rev++; removeEventListener("devicemotion", onMo); if (on) addEventListener("devicemotion", onMo); last = ""; };
+            const tilt = (on) => { if (!on) return tiltSet(false); const D = window.DeviceMotionEvent; if (!D) { if (UI) UI.toast("이 기기는 기울기 센서를 쓸 수 없음"); return; } if (D.requestPermission) D.requestPermission().then((r) => { tiltSet(r === "granted"); if (r !== "granted" && UI) UI.toast("기울기 센서 사용이 허락되지 않았습니다"); }).catch(() => tiltSet(false)); else tiltSet(true); };
+            let last = "", ph = 0; const blur = () => ups.forEach((f) => f());
             const sync = () => {
-                const m = (st.mode === "race" && race ? race.map : curMap()) || {}, s = st.mode === "race" ? (race && race.phase === "done" ? "done" : "race") : st.mode === "menu" ? (st.pk ? "pick" : "menu") : "done";
-                const F = { free: !!m.free, diff: !m.ghost && !m.free, updown: !!m.road && !m.city, ghost: !!m.ghost, rank: !m.free, vs: vsOk(m), again: s === "done" && st.mode === "race" && !!(race && race.vs) && !(race.vs.kind === "live" && race.vs.lost), keys: !st.tilt }, kk = s + JSON.stringify(F);
-                if (kk === last) return; last = kk; blur(); root.dataset.s = s; document.body.classList.toggle("r3d-side", s === "menu" || s === "pick");
+                const s = st.mode === "race" && race && race.phase !== "done" && !(UI && UI.sheet()) ? "race" : "", F = { free: !!(race && race.free), keys: !st.tilt }, kk = s + port() + JSON.stringify(F);
+                if (kk === last) return; last = kk; blur(); root.dataset.s = s; root.classList.toggle("port", port()); ph = 0;
                 root.querySelectorAll("[data-if]").forEach((b) => { b.hidden = !F[b.dataset.if]; });
             };
             if (load("tilt", false) === true && window.DeviceMotionEvent && !window.DeviceMotionEvent.requestPermission) tiltSet(true);
             sync(); const iv = setInterval(sync, 150); addEventListener("blur", blur);
-            PAD = { off() { clearInterval(iv); removeEventListener("blur", blur); removeEventListener("devicemotion", onMo); document.body.classList.remove("r3d-side"); root.remove(); PAD = null; } };
+            PAD = { tilt, h: () => ph || (ph = Math.max(120, (root.querySelector(".gas").getBoundingClientRect().height || 112) + 24, race && race.free ? (root.querySelector(".st").getBoundingClientRect().height || 78) + 84 : 0)), off() { clearInterval(iv); removeEventListener("blur", blur); removeEventListener("devicemotion", onMo); root.remove(); PAD = null; } };
         }
         function peek() {
             const R = race; return { mode: st.mode, view: st.view, gm: st.gm, mapI: st.mapI[st.gm], sprites: ATL.count, msg: st.msg, err: st.err, note: st.note || "", snd: st.snd, radio: { busy: RADIO.busy, on: !!RADIO.el, msg: st.radioErr > 0 ? st.radioMsg || "" : "" },
@@ -2416,7 +2450,7 @@ ${B("ArrowLeft", "◀", "left:var(--m);bottom:var(--mb);width:62px;height:62px;f
             ],
             choice: { label: "모드", items: ["한국 고갯길 배틀", "한국 고갯길 고스트", "일본 고갯길 배틀", "일본 고갯길 고스트", "랠리 10대", "랠리 고스트", "밤 드라이브 자유", "밤 드라이브 고스트"], get: () => MODES.indexOf(st.gm), set: (i) => { if (st.mode === "menu") { st.pk = null; setMode(MODES[i]); } void (MODES[i]); } },
             choice2: { label: "맵", items: Array.from({ length: 40 }, (_, i) => `${i + 1}번`), get: () => st.mapI[st.gm], set: (i) => { if (st.mode === "menu") setMap(i % MAPS[st.gm].length); } },
-            stop() { vsEnd(); rkHide(); if (PAD) PAD.off(); alive = false; cancelAnimationFrame(raf); ro.disconnect(); document.removeEventListener("visibilitychange", onVis); el.style.background = elBg; endSound(); AUD.close(); disposeWorld(); if (renderer) { try { if (GX) GX.free(); } catch { /* 무시 */ } renderer.dispose(); try { renderer.forceContextLoss(); } catch { /* 무시 */ } } },
+            stop() { vsEnd(); rkHide(); if (UI) { UI.off(); UI = null; } if (PAD) PAD.off(); alive = false; cancelAnimationFrame(raf); ro.disconnect(); document.removeEventListener("visibilitychange", onVis); el.style.background = elBg; endSound(); AUD.close(); disposeWorld(); if (renderer) { try { if (GX) GX.free(); } catch { /* 무시 */ } renderer.dispose(); try { renderer.forceContextLoss(); } catch { /* 무시 */ } } },
         };
     }
 
@@ -2428,6 +2462,6 @@ ${B("ArrowLeft", "◀", "left:var(--m);bottom:var(--mb);width:62px;height:62px;f
     if (window.GameHub) GameHub.register({
         id: "racer3d", name: "3D 레이서", group: "액션", icon, start,
         desc: "3D 레이싱 — 고갯길(한국 20 · 일본 20) · 랠리 20맵 · 밤 드라이브(서울 25개 구 실제 도로) × 겨루기 / 고스트 타임어택 · 드리프트 · 차 뒤 시점 · 운전석 시점",
-        help: "모드 3개 × 방식 2개: 고갯길(한국 20 · 일본 20, 실제 고갯길) · 랠리(흙길·눈길 20맵) · 밤 드라이브(서울 25개 구 실제 도로) × 겨루기(고갯길은 1:1 라이벌 배틀, 랠리는 10대 레이스, 밤 드라이브는 자유 드라이브) / 고스트 타임어택(혼자 달리기 · 내 최고 기록이나 메달 고스트와 겨룸)\n메뉴: 시작하면 모드 → 고갯길은 지역(한국 / 일본) → 방식을 [↑ ↓] · [Enter] 로 고름 · [Q] 모드 메뉴로 · [← →] 맵 · [V] 차 · [F] 차 색 · [C] 시점 · [P] 화질 (굵은 픽셀 · 가볍게 · 선명 · 최고) · [B] 배경 소리 (고갯길·랠리: 게임 음악 / 끔 · 밤 드라이브: 라디오(온라인) / 끔) · [U] 고갯길 오르막/내리막 · [T] 시간·날씨 · [D] 난이도 · [G] 고스트 종류 · Enter 출발\n달리기: ↑/W 가속 · ↓/S 브레이크 · ←→/A D 핸들 · C 시점 바꾸기 · R 길 가운데로 · Q 메뉴 · B 배경 소리 켬/끔 · N 다음 곡 / 다음 방송 · H 오른쪽 단축키 설명 보이기/숨기기 · Z X 자유 드라이브 갈림길 방향\n드리프트: 핸들을 꺾은 채 ↓ 또는 Space 를 톡 → 뒤가 미끄러짐, 핸들을 풀면 끝 (눈길·모래길은 더 미끄러움)\n위쪽 가운데 숫자는 앞 굽이의 급한 정도 (1 헤어핀 ~ 6 완만)\n라디오는 인터넷에 연결되어 있고 [B] 로 고를 때만 나감 (방송 목록: Radio Browser) · 그 밖에는 인터넷을 쓰지 않음\n그래픽: three.js (MIT) · 차: Blender로 만든 새 디자인 20대 · 도로·건물 © OpenStreetMap contributors · 표고 Open-Meteo · 배경 그림은 코드로 그린 것 · 온라인 순위: 맵 화면에서 [L], 코스를 끝까지 달리면 닉네임을 적어 기록을 올릴 수 있음 (인터넷이 될 때만, Firebase)",
+        help: "모드 3개 × 방식 2개: 고갯길(한국 20 · 일본 20, 실제 고갯길) · 랠리(흙길·눈길 20맵) · 밤 드라이브(서울 25개 구 실제 도로) × 겨루기(고갯길은 1:1 라이벌 배틀, 랠리는 10대 레이스, 밤 드라이브는 자유 드라이브) / 고스트 타임어택(혼자 달리기 · 내 최고 기록이나 메달 고스트와 겨룸)\n모든 메뉴는 화면의 카드와 단추를 눌러서 할 수 있고, 가로 화면과 세로 화면에 맞춰 배치가 바뀜 · 달리는 중 Ⅱ 단추로 일시정지 (온라인 대전은 멈추지 않음)\n메뉴 키: 시작하면 모드 → 고갯길은 지역(한국 / 일본) → 방식을 [↑ ↓] · [Enter] 로 고름 · [Q] 모드 메뉴로 · [← →] 맵 · [V] 차 · [F] 차 색 · [C] 시점 · [P] 화질 (굵은 픽셀 · 가볍게 · 선명 · 최고) · [B] 배경 소리 (고갯길·랠리: 게임 음악 / 끔 · 밤 드라이브: 라디오(온라인) / 끔) · [U] 고갯길 오르막/내리막 · [T] 시간·날씨 · [D] 난이도 · [G] 고스트 종류 · Enter 출발\n달리기: ↑/W 가속 · ↓/S 브레이크 · ←→/A D 핸들 · C 시점 바꾸기 · R 길 가운데로 · Q 메뉴 · B 배경 소리 켬/끔 · N 다음 곡 / 다음 방송 · H 오른쪽 단축키 설명 보이기/숨기기 · Z X 자유 드라이브 갈림길 방향 · 도착 뒤 R 다시 달리기\n드리프트: 핸들을 꺾은 채 ↓ 또는 Space 를 톡 → 뒤가 미끄러짐, 핸들을 풀면 끝 (눈길·모래길은 더 미끄러움)\n위쪽 가운데 숫자는 앞 굽이의 급한 정도 (1 헤어핀 ~ 6 완만)\n라디오는 인터넷에 연결되어 있고 [B] 로 고를 때만 나감 (방송 목록: Radio Browser) · 그 밖에는 인터넷을 쓰지 않음\n그래픽: three.js (MIT) · 차: Blender로 만든 새 디자인 20대 · 도로·건물 © OpenStreetMap contributors · 표고 Open-Meteo · 배경 그림은 코드로 그린 것 · 온라인 순위: 맵 화면에서 [L], 코스를 끝까지 달리면 닉네임을 적어 기록을 올릴 수 있음 (인터넷이 될 때만, Firebase)",
     });
 })();
