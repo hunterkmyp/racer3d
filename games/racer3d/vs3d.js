@@ -26,16 +26,19 @@
         function peer() { return new RTCPeerConnection({ iceServers: STUN }); }
         function gathered(pc) { return new Promise((ok) => { if (pc.iceGatheringState === "complete") return ok(); const t = setTimeout(ok, 3000); pc.addEventListener("icegatheringstatechange", () => { if (pc.iceGatheringState === "complete") { clearTimeout(t); ok(); } }); }); }
         function liveSession(pc, ch, host, meta, opp) {
-            const s = { kind: "live", meta, opp, host, goAt: 0, peerReady: false, meReady: false, state: null, fin: 0, lost: false, rtt: 100 };
+            const s = { kind: "live", meta, opp, host, goAt: 0, rx: 0, meAgain: false, peerAgain: false, newGame: false, peerReady: false, meReady: false, state: null, fin: 0, lost: false, rtt: 100 };
             const tx = (o) => { if (ch.readyState === "open") try { ch.send(JSON.stringify(o)); } catch { /* 무시 */ } };
             const start = () => { if (!s.host || !s.meReady || !s.peerReady || s.goAt || s.pinged) return; s.pinged = true; tx({ k: "ping", a: performance.now() }); };
+            // 한 판 더: 둘 다 원하면 처음 상태로 되돌리고 newGame 을 세움 (게임이 보고 새 판을 만듦)
+            const rematch = () => { if (!s.meAgain || !s.peerAgain) return; Object.assign(s, { meAgain: false, peerAgain: false, goAt: 0, peerReady: false, meReady: false, pinged: false, state: null, fin: 0, rx: 0, newGame: true }); };
             ch.onmessage = (e) => {
-                const m = parse(e.data);
-                if (m.k === "r") { s.peerReady = true; start(); }
+                const m = parse(e.data); s.rx = performance.now();
+                if (m.k === "r") { s.peerReady = true; s.state = null; s.fin = 0; start(); }
+                else if (m.k === "again") { s.peerAgain = true; rematch(); }
                 else if (m.k === "ping") tx({ k: "pong", a: m.a });
                 else if (m.k === "pong") { s.rtt = Math.min(1500, Math.max(0, performance.now() - m.a)); tx({ k: "go", d: 900 - s.rtt / 2 }); s.goAt = performance.now() + 900; }
                 else if (m.k === "go") s.goAt = performance.now() + Math.max(0, Math.min(2000, +m.d || 0));
-                else if (m.k === "p") { if ([m.t, m.s, m.l, m.y, m.p, m.v].every(Number.isFinite)) { s.state = m; s.rx = performance.now(); } }
+                else if (m.k === "p") { if ([m.t, m.s, m.l, m.y, m.p, m.v].every(Number.isFinite)) s.state = m; }
                 else if (m.k === "f") { if (m.t > 0 && m.t < 3600) s.fin = m.t; }
                 else if (m.k === "bye") s.lost = true;
             };
@@ -43,6 +46,9 @@
             pc.addEventListener("connectionstatechange", () => { if (pc.connectionState === "failed" || pc.connectionState === "closed") s.lost = true; });
             s.ready = () => { s.meReady = true; tx({ k: "r" }); start(); };
             s.started = () => s.goAt > 0 && performance.now() >= s.goAt;
+            s.elapsed = () => (performance.now() - s.goAt) / 1000;   // 출발 신호 뒤 실제로 흐른 시간 (초)
+            s.quiet = () => !s.lost && s.goAt > 0 && s.rx > 0 && performance.now() - Math.max(s.rx, s.goAt) > 4000;   // 상대 소식이 4초 넘게 없음 (창을 내렸거나 통신이 나쁨)
+            s.again = () => { if (s.lost || s.meAgain) return; s.meAgain = true; tx({ k: "again" }); rematch(); };
             s.send = (o) => tx(o);
             s.close = () => { tx({ k: "bye" }); setTimeout(() => { try { pc.close(); } catch { /* 무시 */ } }, 200); };
             return s;
@@ -87,8 +93,10 @@
         // ---- 기록 대전
         async function recSession(my) {
             const l = (await list("gh/" + my.key, "s", 10)).map((x) => ({ n: x.n, t: x.t / 1000, c: x.c, d: parse(x.d) })).filter((x) => Array.isArray(x.d) && x.d.length >= 6 && x.d.length % 3 === 0 && x.d.every(Number.isFinite) && x.t > 0);
-            const r = l.length ? l[Math.floor(Math.random() * l.length)] : null;
-            return { kind: "rec", meta: my, opp: r ? { nick: G.nick(r.n) || "상대", car: r.c, paint: 0 } : null, rec: r, ready() {}, started: () => true, send() {}, close() {}, lost: false };
+            const ot = l.filter((x) => x.n !== my.nick), P = ot.length ? ot : l, r = P.length ? P[Math.floor(Math.random() * P.length)] : null;   // 다른 사람 것부터, 없으면 내 것
+            const s = { kind: "rec", meta: my, opp: r ? { nick: G.nick(r.n) || "상대", car: r.c, paint: 0 } : null, rec: r, ready() {}, started: () => true, quiet: () => false, send() {}, close() {}, lost: false };
+            s.again = () => { if (s.meAgain) return; s.meAgain = true; recSession(my).then((n) => { s.rec = n.rec; s.opp = n.opp; }).catch(() => { /* 못 불러오면 같은 기록으로 */ }).then(() => { s.meAgain = false; s.newGame = true; }); };
+            return s;
         }
         // 내 주행 올리기 (다른 사람이 겨룰 수 있게)
         async function upload(key, nick, t, car, d) {

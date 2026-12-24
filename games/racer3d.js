@@ -1702,8 +1702,9 @@
             try {
                 const dt = Math.min(0.05, last ? (ts - last) / 1000 : 0.016); last = ts;
                 if (st.mode === "menu" && menu) { menu.a += dt * 0.5; menu.car.rotation.y = menu.a; GX.look.exp = 0.95; GX.look.bloom = 0.06; GX.look.vig = 0.3; GX.look.ao = 0.8; GX.look.thr = 1.4; GX.render(scene, cam); }
-                if (st.mode === "race" && race) { step(dt); place(dt); autoQ(dt); GX.U.uT.value = (GX.U.uT.value + dt) % 1000; Object.assign(GX.look, world.look); GX.render(scene, cam); }
+                if (st.mode === "race" && race) { if (race.vs) vsClock(race, dt); step(dt); place(dt); autoQ(dt); GX.U.uT.value = (GX.U.uT.value + dt) % 1000; Object.assign(GX.look, world.look); GX.render(scene, cam); }
                 drawHud();
+                if (st.mode === "race" && race && race.vs && race.vs.newGame) { const V = race.vs; V.newGame = false; clearOv(); endSound(); newRace(V).catch((er) => { st.mode = "error"; st.err = String(er.message || er); }); }   // 한 판 더
                 if (window.__racer3dTest) window.__racer3dTest.peek = peek;
             } catch (e) {   // 예외: 같은 오류를 매 프레임 되풀이하지 않게 멈추고 화면에 알림
                 try { console.error(e); endSound(); } catch { /* 무시 */ }
@@ -1781,6 +1782,14 @@
                 for (const [x, col, k] of [[-0.5, 0xff7a1e, 1], [0.5, 0xff7a1e, 1], [-0.5, 0x9fd8ff, 0.5], [0.5, 0x9fd8ff, 0.5]]) { const m = new T.Mesh(g, new T.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.85, blending: T.AdditiveBlending, depthWrite: false, side: T.DoubleSide })); m.position.set(x, 0.33, -2.05); m.userData.k = k; F.add(m); } c.mesh.add(F); }
             F.visible = !!on; if (on) for (const m of F.children) { const k = m.userData.k; m.scale.set(k, k, k * (0.8 + Math.random() * 0.7)); }
         }
+        // 직접 대전은 실제 시간으로 견줌: 게임 시계는 한 번에 0.05초까지만 가서, 느린 기기나 창을 내린 사람의 기록이 짧아지는 것을 막음
+        function vsClock(R, dt) {
+            const V = R.vs, me = R.me; if (V.kind !== "live" || !V.started() || me.fin) return;
+            const lag = V.elapsed() - 3.5 - R.t - dt; if (!(lag > 0.05)) return;
+            if (lag < 1) { for (let q = lag; q > 0.001 && !me.fin; q -= 0.05) step(Math.min(0.05, q)); return; }   // 조금 밀림: 그만큼 더 달림
+            if (R.phase === "go") for (let q = Math.min(5000, Math.floor(lag / 0.2)); q > 0; q--) R.rec.push(Math.round(me.s * 10) / 10, Math.round(me.lat * 100) / 100, 0);   // 많이 밀림(창을 내림): 차는 서 있고 시간만 흐름
+            R.t += lag;
+        }
         function vsTick(R, dt) {   // 상대 차: 직접 연결이면 받은 위치를 지금 시각까지 이어 그림, 기록 대전이면 저장된 주행을 재생
             const V = R.vs, c = R.ai[0], me = R.me; if (!c) return;
             if (V.kind === "live") {
@@ -1812,7 +1821,7 @@
             if (!c) return ["도착! " + fmtT(me.fin) + " · 첫 기록", "#ffd479"];
             if (c.fin && ms(c.fin) === ms(me.fin)) return ["무승부! 똑같이 도착", "#ffd479"];
             if (c.fin) return !vsLost(me, c) ? [`이겼다! ${(c.fin - me.fin).toFixed(2)}초 빠름`, "#7ee0a0"] : [`졌다 · ${(me.fin - c.fin).toFixed(2)}초 느림`, "#ff8aa8"];
-            if (V.lost) return ["도착! (상대 연결 끊김)", "#ffd479"];
+            if (V.lost) return ["이겼다! 상대가 나감", "#7ee0a0"];
             return ["도착! 상대를 기다리는 중…", "#fff"];
         }
         function step(dt) {
@@ -2088,7 +2097,8 @@
             if (st.view === 2) drawCockpit(me);
             // 순위
             const rank = 1 + R.ai.filter((c) => (c.fin && (!me.fin || c.fin < me.fin)) || (!c.fin && !me.fin && c.s > me.s)).length;
-            if (R.free) freeHud(R); else if (!R.map.ghost) { txt(`${me.fin ? me.place : rank}`, 10, 30, "#ffd479", 26); txt(`/${R.all.length}위`, (me.fin ? me.place : rank) >= 10 ? 44 : 30, 30, "#fff", 11); } else txt("타임어택", 10, 28, "#c8b0ff", 14);
+            const fr = R.vs ? R.rank || 1 : me.place;   // 대전은 승패로 정한 순위 (도착 신호가 늦게 올 수 있어서)
+            if (R.free) freeHud(R); else if (!R.map.ghost) { txt(`${me.fin ? fr : rank}`, 10, 30, "#ffd479", 26); txt(`/${R.all.length}위`, (me.fin ? fr : rank) >= 10 ? 44 : 30, 30, "#fff", 11); } else txt("타임어택", 10, 28, "#c8b0ff", 14);
             if (R.ai[0] && (R.battle || R.vs) && R.phase !== "count" && !me.fin) { const gap = R.ai[0].s - me.s, ahead = gap < 0; const who = R.vs && R.vs.opp ? R.vs.opp.nick : "라이벌"; txt(ahead ? `${who}보다 ${Math.round(-gap)}m 앞` : `${who}까지 ${Math.round(gap)}m`, W / 2, 46, ahead ? "#7ee0a0" : "#ff6b81", 11, "center"); }
             if (R.ghost && R.phase !== "count" && !me.fin) { const gap = R.ghost.s - me.s; txt(gap > 0 ? `고스트까지 ${Math.round(gap)}m` : `고스트보다 ${Math.round(-gap)}m 앞`, W / 2, 46, gap > 0 ? "#ff6b81" : "#7ee0a0", 11, "center"); } else if (R.map.ghost && !R.ghost && R.phase !== "count" && !me.fin) txt("내 기록 없음 · 이번 판이 고스트가 됨", W / 2, 46, "#cfe", 11, "center");
             if (RADIO.el) RADIO.el.muted = !!(window.Chip && Chip.isMuted && Chip.isMuted());
@@ -2119,7 +2129,10 @@
             if (R.vs) {
                 if (R.phase === "count" && !R.vs.started()) txt(R.vs.lost ? "상대 연결이 끊겼습니다 · Q: 메뉴" : "상대를 기다리는 중… (Q: 그만두기)", W / 2, H / 2, "#fff", 14, "center");
                 else if (R.phase === "count") txt(R.vs.opp ? `상대: ${R.vs.opp.nick}${R.vs.kind === "rec" ? " (기록 " + fmtT(R.vs.rec.t) + ")" : ""}` : "아직 겨룰 기록이 없음 · 첫 기록을 남기세요", W / 2, 150, "#7fe3f0", 13, "center");
-                if (R.phase === "done") { const [t, col] = vsResult(R); txt(t, W / 2, 90, col, 24, "center"); txt(`내 기록 ${fmtT(me.fin)} · Enter: 메뉴`, W / 2, 112, "#cfe", 12, "center"); if (R.upMsg) txt(R.upMsg, W / 2, 128, "#9fd", 11, "center"); }
+                if (R.phase === "done") { const [t, col] = vsResult(R); txt(t, W / 2, 90, col, 24, "center"); const V = R.vs, c = R.ai[0], sure = c && (c.fin || V.lost); if (sure && !R.tal) { R.tal = true; const d = c.fin ? ms(c.fin) - ms(me.fin) : 1; V.w = (V.w || 0) + (d > 0 ? 1 : 0); V.l = (V.l || 0) + (d < 0 ? 1 : 0); }
+                    txt(`내 기록 ${fmtT(me.fin)}` + ((V.w || 0) + (V.l || 0) > 1 ? ` · ${V.w || 0}승 ${V.l || 0}패` : ""), W / 2, 112, "#cfe", 12, "center");
+                    txt(V.kind === "live" && V.lost ? "Enter: 메뉴" : V.meAgain ? (V.kind === "live" ? "상대의 대답을 기다리는 중… · Enter: 메뉴" : "기록을 불러오는 중…") : V.peerAgain ? "상대가 한 판 더 하자고 합니다! O: 좋아 · Enter: 메뉴" : "O: 한 판 더 · Enter: 메뉴", W / 2, 146, V.peerAgain && !V.meAgain ? "#ffd479" : "#cfe", 12, "center"); if (R.upMsg) txt(R.upMsg, W / 2, 128, "#9fd", 11, "center"); }
+                if (R.phase === "go" && R.vs.quiet() && !(R.ai[0] && R.ai[0].fin)) txt("상대 신호를 기다리는 중…", W / 2, 132, "#ffb86b", 11, "center");
             } else if (R.phase === "done") txt(R.map.ghost ? (R.medal ? "도착! " + MEDAL[R.medal].n : R.gdiff == null ? "도착!" : R.gdiff < 0 ? "고스트를 이겼다!" : "도착!") : `도착! ${R.rank}위`, W / 2, 90, R.rank <= 3 ? "#ffd479" : "#fff", 24, "center");
             if (R.cp && R.cp.msgT > 0 && R.cp.i) { const P = R.cp, k = P.i - 1, t = P.t[k], d = P.best ? t - P.best[k] : null; txt(`체크포인트 ${P.i}/3  ${fmtT(t)}`, W / 2, 74, "#7fc8ff", 16, "center"); if (d != null) txt(`${d <= 0 ? "-" : "+"}${Math.abs(d).toFixed(2)}초 (최고 기록 구간 대비)`, W / 2, 92, d <= 0 ? "#7ee0a0" : "#ff8aa8", 13, "center"); }
             if (st.keyHelp) { const L = [["↑ ↓", "가속 · 브레이크"], ["← →", "핸들"], ["Space", "드리프트"], ...(R.free ? [["Z X", "갈림길 좌 · 우"]] : []), ["C", "시점"], ["R", "길 가운데로"], ["B", R.map.city ? "라디오 · 음악 · 끔" : "음악 켬 · 끔"], ["- =", "음악 크기"], ["9 0", "효과음 크기"], ["N", R.map.city ? "다음 방송" : "다음 곡"], ["Q", "메뉴로"], ["H", "이 설명 숨김"]];
@@ -2282,6 +2295,7 @@
                 if (k === "Enter" || k === " ") { st.note = ""; newRace().catch((er) => { st.mode = "error"; st.err = String(er.message || er); }); }
             } else if (st.mode === "race") {
                 if (k === "Enter" && race && race.phase === "done") { vsEnd(); clearOv(); endSound(); buildMenu(); st.mode = "menu"; }
+                if (k === "o" && race && race.phase === "done" && race.vs && race.vs.again) { AUD.fx.ui(1); race.vs.again(); }
                 if (k === "r" && race && race.phase === "go") { const me = race.me; me.lat = race.free ? 1.9 : LANES[1]; me.slip = 0; me.drift = false; me.yaw = 0; me.v = Math.min(me.v, 5); }   // 길 가운데로 되돌리기
                 if (k === "q") { vsEnd(); clearOv(); endSound(); buildMenu(); st.mode = "menu"; }
             } else if (st.mode === "error" && k === "Enter") recover();
@@ -2317,7 +2331,7 @@ ${B("ArrowUp", "가속", "right:var(--mr);bottom:var(--mb);width:74px;height:96p
 ${B("ArrowLeft", "◀", "left:var(--m);bottom:var(--mb);width:62px;height:62px;font-size:24px")}${B("ArrowRight", "▶", "left:calc(var(--m) + 68px);bottom:var(--mb);width:62px;height:62px;font-size:24px")}
 <button class="go" data-k="Enter" style="right:var(--mr);bottom:var(--mb);width:120px;height:96px;font-size:22px">출발</button>${B("q", "뒤로", "right:var(--mr);bottom:calc(var(--mb) + 106px);width:120px;height:54px")}
 <button data-full style="right:var(--mr);top:60px;width:120px;height:40px;font-size:13px;border-width:1px">전체화면</button></div>
-<div class="pD"><button class="go" data-k="Enter" style="right:var(--mr);bottom:var(--mb);width:120px;height:80px;font-size:20px">확인</button></div>`;
+<div class="pD"><button class="go" data-k="Enter" style="right:var(--mr);bottom:var(--mb);width:120px;height:80px;font-size:20px">확인</button>${B("o", "한 판 더", "right:var(--mr);bottom:calc(var(--mb) + 90px);width:120px;height:56px;font-size:18px", "data-if=again")}</div>`;
             document.body.appendChild(root);
             const ev = (k) => ({ key: k, code: "", target: null, preventDefault() {} }), ups = [], q = (s) => root.querySelector(s);
             root.querySelectorAll("button[data-k]").forEach((b) => {
@@ -2336,7 +2350,7 @@ ${B("ArrowLeft", "◀", "left:var(--m);bottom:var(--mb);width:62px;height:62px;f
             let last = ""; const blur = () => ups.forEach((f) => f());
             const sync = () => {
                 const m = (st.mode === "race" && race ? race.map : curMap()) || {}, s = st.mode === "race" ? (race && race.phase === "done" ? "done" : "race") : st.mode === "menu" ? (st.pk ? "pick" : "menu") : "done";
-                const F = { free: !!m.free, diff: !m.ghost && !m.free, updown: !!m.road && !m.city, ghost: !!m.ghost, rank: !m.free, vs: vsOk(m), keys: !st.tilt }, kk = s + JSON.stringify(F);
+                const F = { free: !!m.free, diff: !m.ghost && !m.free, updown: !!m.road && !m.city, ghost: !!m.ghost, rank: !m.free, vs: vsOk(m), again: s === "done" && st.mode === "race" && !!(race && race.vs) && !(race.vs.kind === "live" && race.vs.lost), keys: !st.tilt }, kk = s + JSON.stringify(F);
                 if (kk === last) return; last = kk; blur(); root.dataset.s = s; document.body.classList.toggle("r3d-side", s === "menu" || s === "pick");
                 root.querySelectorAll("[data-if]").forEach((b) => { b.hidden = !F[b.dataset.if]; });
             };
