@@ -2123,7 +2123,7 @@
             if (RADIO.el) RADIO.el.muted = !!(window.Chip && Chip.isMuted && Chip.isMuted());
             if (st.volT > 0) { st.volT -= 1 / 60; txt("♪ " + st.volS, W - 8, 122, "#cfe", 11, "right", 220); }
             if (st.radioErr > 0) { st.radioErr -= 1 / 60; txt(st.radioMsg || "라디오를 틀 수 없음", W - 8, 108, "#ff8a8a", 11, "right", 300); } else if (R.songT > 0) txt(st.snd === "radio" ? "라디오 · " + RADIO.name : "♪ " + AUD.music.name(), W - 8, 108, "#ffd479", 11, "right", 220);
-            if (!R.battle && Math.abs(me.lat) > ROAD_W / 2 + 0.3 && Math.floor(R.t * 3) % 2) txt("코스 이탈 · 감속", W / 2, 138, "#ffb86b", 13, "center");
+            if (!R.battle && !me.fin && Math.abs(me.lat) > ROAD_W / 2 + 0.3 && Math.floor(R.t * 3) % 2) txt("코스 이탈 · 감속", W / 2, 138, "#ffb86b", 13, "center");
             txt(fmtT(Math.max(0, me.fin || R.t)), 10, 46, "#fff", 11);
             if (!R.free) txt(`남은 ${Math.max(0, (C.L - 12 - me.s) / 1000).toFixed(2)}km`, 10, 60, "#cfe", 11);
             if (st.view !== 2) { txt(`${Math.round(me.v * 3.6)}`, W - 96, H - 12, "#fff", 24, "right"); txt("km/h", W - 92, H - 12, "#c8c4d4", 11); }   // 속도: 오른쪽 아래 구석([☰ 메뉴] 손잡이 자리)을 피해 왼쪽으로 옮김

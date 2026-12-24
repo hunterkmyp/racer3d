@@ -273,7 +273,7 @@
         function open() {
             close(); const d = document.createElement("div"); panel = d;
             const cv = G.el.querySelector("canvas"), cr = cv.getBoundingClientRect(), er = G.el.getBoundingClientRect(), fz = Math.max(13, Math.round(cr.height / 34));
-            d.style.cssText = `position:absolute;left:${Math.round(cr.left - er.left + cr.width * 0.2)}px;top:${Math.round(cr.top - er.top + cr.height * 0.08)}px;width:${Math.round(cr.width * 0.6)}px;max-height:${Math.round(cr.height * 0.84)}px;overflow:auto;box-sizing:border-box;z-index:41;background:rgba(10,12,24,.95);color:#fff;border-radius:12px;padding:12px 16px;font:${fz}px/1.45 system-ui,sans-serif`;
+            d.style.cssText = `position:absolute;left:${Math.round(cr.left - er.left + cr.width * 0.2)}px;top:${Math.round(cr.top - er.top + cr.height * (cr.height < 420 ? 0.01 : 0.08))}px;width:${Math.round(cr.width * 0.6)}px;max-height:${Math.round(cr.height * (cr.height < 420 ? 0.97 : 0.84))}px;overflow:auto;box-sizing:border-box;z-index:41;background:rgba(10,12,24,.95);color:#fff;border-radius:12px;padding:12px 16px;font:${fz}px/1.45 system-ui,sans-serif`;
             const el = (tag, css, text) => { const e = document.createElement(tag); e.style.cssText = css || ""; if (text != null) e.textContent = text; return e; };
             const BT = "padding:8px 10px;border-radius:8px;border:none;background:#ffd479;color:#1a1d2a;font:inherit;font-weight:700;cursor:pointer";
             const IN = "padding:7px 9px;border-radius:8px;border:none;font:inherit;min-width:0";
