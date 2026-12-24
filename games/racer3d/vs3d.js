@@ -3,7 +3,7 @@
 //   방 = "r" + 숫자 4자리 (친구) 또는 "q" + 모드 (빠른 대전 — 코스는 먼저 기다린 사람의 것)
 (function () {
     const STUN = [{ urls: "stun:stun.l.google.com:19302" }, { urls: "stun:stun1.l.google.com:19302" }];
-    const fresh = (room) => (room[0] === "r" ? 180000 : 40000);   // 이보다 오래된 방 정보는 버림 (ms) — 방 만든 쪽이 기다리는 시간에 맞춤
+    const fresh = (room) => (room[0] === "r" ? 180000 : room === "qrally" ? 60000 : 40000);   // 이보다 오래된 방 정보는 버림 (ms) — 방 만든 쪽이 기다리는 시간에 맞춤
     window.R3D_VS = function (G) {   // G = { base, el, load, save, nick(v), meta(), course(), start(session) }
         let panel = null, job = 0, sess = null;
         const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
@@ -89,7 +89,7 @@
                 const hm = parse(offer.m); return liveSession(pc, ch, false, hm, cleanOpp(hm));
             } catch (e) { pc.close(); if (e.message === "link") return null; throw e; }
         }
-        const waiting = async (room) => { const [o, a] = await Promise.all([list("vs/" + room, "o", 10), list("vs/" + room, "a", 20)]); const used = new Set(a.map((x) => x.o)); return o.filter((x) => x.age < fresh(room) && !used.has(x.id)); };
+        const waiting = async (room) => { const [o, a] = await Promise.all([list("vs/" + room, "o", 20), list("vs/" + room, "a", 20)]); const used = new Set(a.map((x) => x.o)); return o.filter((x) => x.age < fresh(room) && !used.has(x.id)); };
 
         // ---- 기록 대전
         async function recSession(my) {
@@ -103,6 +103,163 @@
         async function upload(key, nick, t, car, d) {
             if (!(t >= 20 && t <= 900)) return false; const s = JSON.stringify(d); if (s.length > 100000) return false;
             try { await add("gh/" + key + "/s", { n: S(nick), t: I(t * 1000), c: S(String(car).slice(0, 16)), d: S(s), at: I(Date.now()) }); return true; } catch { return false; }
+        }
+
+        // ---- 랠리 단체전 (2~6명): 모두 방장에게만 연결하고, 방장이 위치를 나눠 줌. 자리(slot) 0 = 방장
+        const MAX = 6;
+        function groupSession(host, meta, my) {
+            const s = { kind: "live", group: true, host, meta, opp: null, peers: [], slot: host ? 0 : -1, goAt: 0, meReady: false, meAgain: false, peerAgain: false, agN: 0, agM: 0, newGame: false, lost: false };
+            const now = () => performance.now(), num = (v) => Number.isFinite(v), good = (m) => [m.t, m.s, m.l, m.y, m.p, m.v].every(num);
+            const mkPeer = (slot, info) => { const q = { slot, opp: cleanOpp(info), state: null, fin: 0, lost: false, left: false, rx: 0, quiet: (ms = 4000) => !q.lost && s.goAt > 0 && q.rx > 0 && now() - Math.max(q.rx, s.goAt) > ms }; return q; };
+            const tx = (ch, o) => { if (ch.readyState === "open") try { ch.send(JSON.stringify(o)); } catch { /* 무시 */ } };
+            const fresh0 = () => Object.assign(s, { goAt: 0, meReady: false, meAgain: false, peerAgain: false, agN: 0, agM: 0 });
+            s.started = () => s.goAt > 0 && now() >= s.goAt;
+            s.elapsed = () => (now() - s.goAt) / 1000;
+            s.quiet = (ms = 4000) => !s.lost && s.peers.some((q) => !q.fin && q.quiet(ms));
+            if (host) {
+                const links = [], alive = () => links.filter((l) => !l.dead), all = (o, but) => { for (const l of alive()) if (l !== but) tx(l.ch, o); };
+                const roster = () => [{ slot: 0, nick: my.nick, car: my.car, paint: my.paint }, ...alive().map((l) => ({ slot: l.slot, ...l.info }))];
+                const maybeGo = () => {
+                    if (s.goAt || !s.meReady) return; const a = alive(); if (!a.every((l) => l.ponged)) return;
+                    if (!a.length) { s.lost = true; return; }
+                    for (const l of a) tx(l.ch, { k: "go", d: 900 - l.rtt / 2 }); s.goAt = now() + 900;
+                };
+                // 한 판 더: 남은 사람이 모두 누르면 처음 상태로 되돌림
+                const tally = () => {
+                    const a = alive(); if (!a.length || !s.goAt) return;
+                    s.agM = a.length + 1; s.agN = a.filter((l) => l.again).length + (s.meAgain ? 1 : 0); s.peerAgain = a.some((l) => l.again);
+                    all({ k: "ag", n: s.agN, m: s.agM });
+                    if (s.agN === s.agM) { fresh0(); a.forEach((l, i) => { l.slot = i + 1; l.again = l.ponged = false; l.peer = mkPeer(l.slot, l.info); }); s.peers = a.map((l) => l.peer); const list = roster(); for (const l of a) tx(l.ch, { k: "new", you: l.slot, list }); s.newGame = true; }
+                };
+                const drop = (l, left) => {
+                    if (l.dead) return; l.dead = true; if (l.peer) { l.peer.lost = true; l.peer.left = left; all({ k: "x", i: l.slot, left }); }
+                    if (s.peers.length && !alive().length) s.lost = true;
+                    maybeGo(); tally(); if (s.lobby) s.lobby();
+                };
+                s.add = (pc, ch, info) => {
+                    if (s.peers.length || alive().length >= MAX - 1) { pc.close(); return; }
+                    const l = { pc, ch, info: cleanOpp(info), dead: false, rtt: 100, ponged: false, again: false, slot: 0, peer: null }; links.push(l);
+                    ch.onmessage = (e) => {
+                        if (l.dead) return; const m = parse(e.data), q = l.peer; if (q) q.rx = now();
+                        if (m.k === "r") tx(ch, { k: "ping", a: now() });
+                        else if (m.k === "pong") { l.rtt = Math.min(1500, Math.max(0, now() - m.a)) || 0; l.ponged = true; maybeGo(); }
+                        else if (m.k === "p") { if (q && s.goAt && good(m)) { q.state = m; all({ k: "p", i: l.slot, t: m.t, s: m.s, l: m.l, y: m.y, p: m.p, v: m.v, b: m.b }, l); } }
+                        else if (m.k === "f") { if (q && s.goAt && m.t > 0 && m.t < 3600) { q.fin = m.t; all({ k: "f", i: l.slot, t: m.t }, l); } }
+                        else if (m.k === "again") { l.again = true; tally(); }
+                        else if (m.k === "bye") drop(l, true);
+                    };
+                    ch.onclose = () => drop(l, false);
+                    pc.addEventListener("connectionstatechange", () => { if (pc.connectionState === "failed" || pc.connectionState === "closed") drop(l, false); });
+                    if (s.lobby) s.lobby();
+                };
+                s.count = () => alive().length + 1;
+                s.names = () => roster().map((x) => x.nick);
+                s.tell = (o) => all(o);
+                s.begin = () => {   // 출발: 자리를 정하고 모두에게 코스와 참가자를 알림
+                    const a = alive(); a.forEach((l, i) => { l.slot = i + 1; l.peer = mkPeer(l.slot, l.info); }); s.peers = a.map((l) => l.peer);
+                    const list = roster(); for (const l of a) tx(l.ch, { k: "start", you: l.slot, list, meta });
+                };
+                s.ready = () => { s.meReady = true; maybeGo(); const g = s.peers; setTimeout(() => { if (s.peers !== g || s.goAt) return; for (const l of alive()) if (!l.ponged) drop(l, false); }, 25000); };   // 25초 안에 준비 못 한 사람은 빼고 출발
+                s.send = (o) => all({ ...o, i: 0 });
+                s.again = () => { if (s.lost || s.meAgain) return; s.meAgain = true; tally(); };
+                const bye = () => all({ k: "bye" }); addEventListener("pagehide", bye);
+                s.close = () => { removeEventListener("pagehide", bye); bye(); setTimeout(() => { for (const l of links) try { l.pc.close(); } catch { /* 무시 */ } }, 200); };
+            } else {
+                let pc = null, ch = null;
+                const by = (i) => s.peers.find((q) => q.slot === i), allLost = (left) => { if (s.lost) return; s.lost = true; for (const q of s.peers) if (!q.lost) { q.lost = true; q.left = left && q.slot === 0; } };
+                const seat = (m) => { s.slot = m.you; s.peers = (Array.isArray(m.list) ? m.list : []).filter((x) => x.slot !== m.you).slice(0, MAX - 1).map((x) => mkPeer(x.slot | 0, x)); };
+                s.bind = (p, c) => {
+                    pc = p; ch = c;
+                    ch.onmessage = (e) => {
+                        const m = parse(e.data), q = m.i != null ? by(m.i) : null; if (q) q.rx = now();
+                        if (m.k === "ping") tx(ch, { k: "pong", a: m.a });
+                        else if (m.k === "lobby") { if (s.lobby) s.lobby(m.n, m.names); }
+                        else if (m.k === "start") { seat(m); s.meta = m.meta || meta; if (s.go) s.go(); }
+                        else if (m.k === "go") { s.goAt = now() + Math.max(0, Math.min(2000, +m.d || 0)); for (const x of s.peers) x.rx = s.goAt; }
+                        else if (m.k === "p") { if (q && s.goAt && good(m)) q.state = m; }
+                        else if (m.k === "f") { if (q && s.goAt && m.t > 0 && m.t < 3600) q.fin = m.t; }
+                        else if (m.k === "x") { if (q) { q.lost = true; q.left = !!m.left; if (s.peers.every((x) => x.lost)) s.lost = true; } }
+                        else if (m.k === "ag") { s.agN = m.n | 0; s.agM = m.m | 0; s.peerAgain = s.agN - (s.meAgain ? 1 : 0) > 0; }
+                        else if (m.k === "new") { fresh0(); seat(m); s.newGame = true; }
+                        else if (m.k === "bye") allLost(true);
+                    };
+                    ch.onclose = () => allLost(false);
+                    pc.addEventListener("connectionstatechange", () => { if (pc.connectionState === "failed" || pc.connectionState === "closed") allLost(false); });
+                };
+                s.ready = () => { s.meReady = true; tx(ch, { k: "r" }); };
+                s.send = (o) => tx(ch, o);
+                s.again = () => { if (s.lost || s.meAgain) return; s.meAgain = true; tx(ch, { k: "again" }); };
+                const bye = () => { if (ch) tx(ch, { k: "bye" }); }; addEventListener("pagehide", bye);
+                s.close = () => { removeEventListener("pagehide", bye); bye(); setTimeout(() => { try { pc.close(); } catch { /* 무시 */ } }, 200); };
+            }
+            return s;
+        }
+        // 방장: 빈자리 5개의 연결 정보를 올리고, 들어오는 사람을 받다가 출발. o = { wait, auto, better, lobby(n, names), go() 눌렀는지 }
+        async function hostGroup(room, my, mine, o) {
+            const meta = Object.assign({ g: 1 }, my), s = groupSession(true, meta, my), seats = [];
+            const unused = () => { for (const x of seats) if (!x.used && x.id) { x.used = true; add("vs/" + room + "/a", { s: S("x"), m: S("x"), o: S(x.id), at: I(Date.now()) }).catch(() => {}); } };   // 남은 빈자리는 닫음
+            const quit = () => { unused(); for (const x of seats) if (!x.taken) x.pc.close(); };
+            try {
+                await Promise.all(Array.from({ length: MAX - 1 }, async () => {
+                    const x = { pc: peer(), ch: null, id: "", used: false, taken: false }; seats.push(x);
+                    x.ch = x.pc.createDataChannel("vs"); await x.pc.setLocalDescription(await x.pc.createOffer()); await gathered(x.pc);
+                }));
+                for (const x of seats) { if (mine !== job) break; const made = await add("vs/" + room + "/o", { s: S(x.pc.localDescription.sdp), m: S(JSON.stringify(meta)), at: I(Date.now()) }); x.id = made.name.split("/").pop(); }
+                const t0 = Date.now(); let first = 0, told = "";
+                const show = () => { const n = s.count(), names = s.names(); if (n > 1 && !first) first = Date.now(); if (mine === job) { o.lobby(n, names); s.tell({ k: "lobby", n, names }); told = names.join(); } };
+                s.lobby = show; if (mine === job) show();
+                while (mine === job) {
+                    await sleep(1200); if (mine !== job) break;
+                    const n = s.count(); if (n >= MAX || (n > 1 && o.go())) break;
+                    if (o.auto) { if (n > 1 && Date.now() - first > o.auto) break; if (n === 1 && Date.now() - t0 > o.wait) { quit(); s.close(); return null; } }
+                    else if (Date.now() - t0 > o.wait) { if (n > 1) break; quit(); s.close(); return null; }
+                    let as; try { as = await list("vs/" + room, "a", 20); } catch { continue; }
+                    for (const a of as) {
+                        const x = seats.find((y) => y.id === a.o); if (!x || x.used || a.s === "x") continue; x.used = true;
+                        (async () => { try { await x.pc.setRemoteDescription({ type: "answer", sdp: a.s }); await opened(x.ch, 12000); x.taken = true; if (mine === job && s.lobby) s.add(x.pc, x.ch, parse(a.m)); else x.pc.close(); } catch { x.pc.close(); } })();
+                    }
+                    if (s.count() === 1 && o.better && (await o.better(seats.map((x) => x.id)))) { quit(); s.close(); return null; }
+                    if (s.names().join() !== told) show();
+                }
+                s.lobby = null;
+                if (mine !== job) { quit(); s.close(); return null; }
+                if (s.count() < 2) { quit(); s.close(); return null; }
+                s.begin(); quit(); return s;
+            } catch (e) { s.lobby = null; quit(); s.close(); throw e; }
+        }
+        // 들어가기: 빈자리에 답하고, 방장이 출발할 때까지 기다림. 빈자리가 없으면 null
+        async function joinGroup(room, my, mine, lobby) {
+            const tried = new Set();
+            for (let k = 0; k < 5 && mine === job; k++) {
+                const free = (await waiting(room)).filter((x) => parse(x.m).g && !tried.has(x.id)); if (!free.length) return null;
+                const offer = free[Math.floor(Math.random() * free.length)]; tried.add(offer.id);
+                const hm = parse(offer.m), s = groupSession(false, hm, my), pc = peer();
+                try {
+                    const chP = new Promise((ok) => { pc.ondatachannel = (e) => ok(e.channel); });
+                    await pc.setRemoteDescription({ type: "offer", sdp: offer.s });
+                    await pc.setLocalDescription(await pc.createAnswer()); await gathered(pc);
+                    if (mine !== job) { pc.close(); return null; }
+                    await add("vs/" + room + "/a", { s: S(pc.localDescription.sdp), m: S(JSON.stringify(my)), o: S(offer.id), at: I(Date.now()) });
+                    const ch = await Promise.race([chP, sleep(10000).then(() => null)]); if (!ch) throw new Error("link");
+                    let started = false; s.go = () => { started = true; }; s.lobby = lobby; s.bind(pc, ch);
+                    await opened(ch, 6000); lobby(0, []);
+                    while (!started && !s.lost && mine === job) await sleep(200);
+                    s.lobby = null; if (mine !== job) { s.close(); return null; }
+                    if (!started) throw new Error("gone");
+                    return s;
+                } catch (e) { pc.close(); if (e.message === "gone") throw e; if (e.message !== "link") throw e; }
+            }
+            if (mine !== job) return null;
+            throw new Error("link");
+        }
+        // 기록 대전 (랠리): 다른 사람 주행 최대 5개와 함께 달림
+        async function recGroup(my) {
+            const l = (await list("gh/" + my.key, "s", 15)).map((x) => ({ n: x.n, t: x.t / 1000, c: x.c, d: parse(x.d) })).filter((x) => Array.isArray(x.d) && x.d.length >= 6 && x.d.length % 3 === 0 && x.d.every(Number.isFinite) && x.t > 0);
+            const ot = l.filter((x) => x.n !== my.nick), P = (ot.length ? ot : l).map((x) => [Math.random(), x]).sort((a, b) => a[0] - b[0]).map((a) => a[1]);
+            const seen = new Set(), pick = []; for (const x of P) if (pick.length < MAX - 1 && !seen.has(x.n)) { seen.add(x.n); pick.push(x); }
+            const s = { kind: "rec", group: true, meta: my, opp: null, slot: 0, peers: pick.map((r, i) => ({ slot: i + 1, opp: { nick: G.nick(r.n) || "상대", car: r.c, paint: 0 }, rec: r, fin: 0, lost: false, left: false, quiet: () => false })), ready() {}, started: () => true, quiet: () => false, send() {}, close() {}, lost: false };
+            s.again = () => { if (s.meAgain) return; s.meAgain = true; recGroup(my).then((n) => { s.peers = n.peers; }).catch(() => { /* 못 불러오면 같은 기록으로 */ }).then(() => { s.meAgain = false; s.newGame = true; }); };
+            return s;
         }
 
         // ---- 화면
@@ -122,24 +279,39 @@
             const msg = el("div", "margin-top:8px;color:#9fd;min-height:2.9em");
             d.append(nick, quick, row, ghost, msg, shut, el("div", "margin-top:6px;opacity:.6;font-size:.8em", "대전에서 완주하면 닉네임 · 기록 · 주행 경로가 공개 저장됩니다 (다른 사람이 겨룰 수 있게). 연결할 때 상대에게 내 인터넷 주소(IP)가 전달될 수 있습니다."));
             for (const i of [nick, code]) for (const t of ["keydown", "keyup"]) i.addEventListener(t, (e) => e.stopPropagation());
+            const startB = el("button", BT + ";width:100%;margin-top:8px;display:none;background:#7ee0a0", "출발"); let pressed = false; startB.onclick = () => { pressed = true; startB.style.display = "none"; }; msg.after(startB);
             const btns = [quick, make, enter, ghost];
+            const rec = (my) => (my.gm === "rally" ? recGroup(my) : recSession(my));
+            const hostLobby = (head, say) => (n, names) => { say(head + " · " + n + "/6명" + (names.length ? " (" + names.join(", ") + ")" : "")); if (mine0 === job) startB.style.display = n > 1 && !pressed ? "" : "none"; };
+            const guestLobby = (say) => (n, names) => say(n ? "방장이 출발하기를 기다리는 중 · " + n + "/6명 (" + (names || []).join(", ") + ")" : "들어갔습니다 · 방장이 출발하기를 기다리는 중…");
+            let mine0 = 0;
             const run = async (fn) => {
                 const n = G.nick(nick.value); if (!n) { msg.textContent = "닉네임을 1~12자로 적어 주세요"; return; }
                 if (!navigator.onLine) { msg.textContent = "인터넷 연결이 없습니다"; return; }
-                G.save("nick", n); const mine = ++job; btns.forEach((b) => { b.disabled = true; b.style.opacity = 0.5; });
+                G.save("nick", n); const mine = ++job; mine0 = mine; pressed = false; btns.forEach((b) => { b.disabled = true; b.style.opacity = 0.5; });
                 const say = (t) => { if (mine === job) msg.textContent = t; };
                 try {
                     const s = await fn(Object.assign(G.meta(), { nick: n }), mine, say);
                     if (mine !== job) { if (s) s.close(); return; }
                     if (s) { s.nick = n; close(); sess = s; G.start(s); return; }
                 } catch (e) {
-                    say(e.message === "rules" ? "서버에 대전 저장 위치가 아직 열려 있지 않습니다" : e.message === "link" ? "상대와 직접 연결하지 못했습니다 (통신망이 막았을 수 있음)" : "연결하지 못했습니다 · 잠시 뒤 다시 해 보세요");
-                    if (e.message !== "rules" && e.message !== "link") console.warn("vs", e.message);
+                    say(e.message === "rules" ? "서버에 대전 저장 위치가 아직 열려 있지 않습니다" : e.message === "gone" ? "방장이 방을 닫았습니다" : e.message === "link" ? "상대와 직접 연결하지 못했습니다 (통신망이 막았을 수 있음)" : "연결하지 못했습니다 · 잠시 뒤 다시 해 보세요");
+                    if (e.message !== "rules" && e.message !== "link" && e.message !== "gone") console.warn("vs", e.message);
                 }
-                if (mine === job) btns.forEach((b) => { b.disabled = false; b.style.opacity = 1; });
+                if (mine === job) { startB.style.display = "none"; btns.forEach((b) => { b.disabled = false; b.style.opacity = 1; }); }
             };
             quick.onclick = () => run(async (my, mine, say) => {
                 const room = "q" + my.gm; say("기다리는 사람을 찾는 중…");
+                if (my.gm === "rally") {   // 랠리: 여럿이 모임. 첫 사람이 온 뒤 12초 더 기다렸다가 출발
+                    let j = await joinGroup(room, my, mine, guestLobby(say)); if (j || mine !== job) return j;
+                    let older = false;
+                    const h = await hostGroup(room, my, mine, { wait: 30000, auto: 12000, go: () => pressed, lobby: hostLobby("기다리는 중 (30초 동안 없으면 다른 사람 기록과)", say),
+                        // 둘이 동시에 방장이 되면: 올린 시각(같으면 이름)이 뒤인 쪽이 물러나 상대에게 들어감 — 양쪽이 같은 순서를 보므로 한쪽만 물러남
+                        better: async (ids) => { const key = (x) => String(x.at).padStart(16, "0") + x.id, w = (await waiting(room)).filter((x) => parse(x.m).g); const own = w.filter((x) => ids.includes(x.id)).map(key).sort()[0]; older = !!own && w.some((x) => !ids.includes(x.id) && key(x) < own); return older; } });
+                    if (h || mine !== job) return h;
+                    if (older) { j = await joinGroup(room, my, mine, guestLobby(say)); if (j || mine !== job) return j; }
+                    say("상대가 없어 기록을 불러오는 중…"); return recGroup(my);
+                }
                 for (const o of (await waiting(room)).slice(0, 3)) { say("상대를 찾았습니다 · 연결 중…"); const s = await join(room, o, my, mine); if (s || mine !== job) return s; }
                 say("기다리는 중… (30초 동안 없으면 다른 사람 기록과 겨룹니다)");
                 let older = null, myAge = 0;
@@ -150,14 +322,19 @@
             });
             make.onclick = () => run(async (my, mine, say) => {
                 const n = String(1000 + Math.floor(Math.random() * 9000)); say("방을 만드는 중…");
+                if (my.gm === "rally") {
+                    const h = await hostGroup("r" + n, my, mine, { wait: 175000, auto: 0, go: () => pressed, lobby: hostLobby("방 번호 " + n + " · 다 모이면 [출발]", say) });
+                    if (!h) say("들어온 사람이 없습니다"); return h;
+                }
                 const s = await host("r" + n, my, 180000, mine, null, () => say("방 번호 " + n + " · 친구에게 알려 주세요 (3분 동안 기다림, [닫기]로 취소)")); if (!s) say("들어온 사람이 없습니다"); return s;
             });
             enter.onclick = () => run(async (my, mine, say) => {
                 const n = code.value.trim(); if (!/^\d{4}$/.test(n)) { say("방 번호 4자리를 적어 주세요"); return null; }
-                say("방을 찾는 중…"); const w = await waiting("r" + n); if (!w.length) { say("그 번호의 방이 없습니다 (방을 만든 지 3분이 지났으면 새로 만들어 달라고 하세요)"); return null; }
-                say("연결 중…"); const s = await join("r" + n, w[0], my, mine); if (!s) say("상대와 직접 연결하지 못했습니다"); return s;
+                say("방을 찾는 중…"); const w = await waiting("r" + n); if (!w.length) { say("들어갈 방이 없습니다 (이미 출발했거나, 방을 만든 지 3분이 지났으면 새로 만들어 달라고 하세요)"); return null; }
+                say("연결 중…"); if (parse(w[0].m).g) { const g = await joinGroup("r" + n, my, mine, guestLobby(say)); if (!g) say("방에 빈자리가 없습니다"); return g; }
+                const s = await join("r" + n, w[0], my, mine); if (!s) say("상대와 직접 연결하지 못했습니다"); return s;
             });
-            ghost.onclick = () => run(async (my, mine, say) => { say("기록을 불러오는 중…"); return recSession(my); });
+            ghost.onclick = () => run(async (my, mine, say) => { say("기록을 불러오는 중…"); return rec(my); });
             shut.onclick = close;
             G.el.appendChild(d);
         }

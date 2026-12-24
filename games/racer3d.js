@@ -1009,7 +1009,7 @@
             const map = curMap(), C = map.free ? freeInit(map) : makeCourse(map);
             // 고스트 기록의 차가 지금 차 목록(MYCARS)에 없으면 그 기록은 무시 (setupRace 도 같은 확인을 함)
             { const pool = carPool(map.region || "rally").map((c) => c.id).filter((id) => id !== curCar().id); const gd = map.ghost ? ghostOk(load(ghostKey(map), null)) : null; if (map.ghost) await ensureCars([curCar().id, ...(gd && MYCARS.some((c) => c.id === gd.car) ? [gd.car] : [])]); else await ensureCars([curCar().id, ...(map.free ? [] : map.mode === "touge" ? [pool[map.idx % pool.length]] : Array.from({ length: 9 }, (_, k) => pool[(k * 2 + 1) % pool.length]))]); await ensureCity(); if (!alive || glLost || st.mode !== "gen") return; }
-            if (vs && vs.opp) { if (!MYCARS.some((c) => c.id === vs.opp.car)) vs.opp.car = curCar().id; await ensureCars([curCar().id, vs.opp.car]); if (!alive) return; }
+            if (vs && vsP(vs).length) { for (const q of vsP(vs)) if (!MYCARS.some((c) => c.id === q.opp.car)) q.opp.car = curCar().id; await ensureCars([curCar().id, ...vsP(vs).map((q) => q.opp.car)]); if (!alive) return; }
             buildWorld(C, map); setupRace(C, map, vs);
         }
         function disposeWorld() {
@@ -1666,14 +1666,16 @@
             const ai = [];
             const pool = carPool(map.region || "rally").map((c) => c.id).filter((id) => id !== curCar().id), rnd = rngOf(map.seed + 1);
             const battle = map.mode === "touge" && !map.ghost && !map.free;
-            const vsCar = vs && vs.opp;
             if (map.ghost || map.free) { me.lat = map.free ? 1.9 : 0; me.s = map.free ? 30 : START_S - 2; }
             if (map.free) for (let k = 0; k < 12; k++) { const bus = k % 6 === 5, id = pool[((k % 3) * 3 + 1) % pool.length]; ai.push({ s: -999, lat: 1.9, lane: 1, ln: bus ? 1 : k % 2, v: 0, vmax: bus ? 12 + rnd() * 3 : 14 + rnd() * 9, kc: 30, mesh: bus ? mkBus(k === 5 ? 0x2a62c8 : 0x2e9a58) : trafficCar(id), fin: 0, tr: true, bus }); }   // 자유 드라이브: 같은 방향으로 가는 다른 차 10대(시속 50~83km) + 버스 2대
             if (map.free) for (let k = 0; k < 8; k++) { const id = pool[((k % 3) * 3 + 1) % pool.length]; ai.push({ s: -999, lat: -1.9, lane: 1, ln: k % 2, v: 0, vmax: 14 + rnd() * 8, kc: 30, mesh: trafficCar(id), fin: 0, tr: true, opp: true }); }   // 반대 차로: 마주 오는 차 8대
-            else if (vs) {   // 온라인 대전: 상대 한 명 (부딪히지 않고 지나감) · 랠리는 상대 차를 반투명으로
-                if (vsCar) { const mesh = cloneCar(vs.opp.car, PAINT[PAINT[vs.opp.paint] ? vs.opp.paint : 0][0]); const mats = new Map(); mesh.traverse((o) => { const m = o.material; if (!m || Array.isArray(m)) return; if (!mats.has(m)) mats.set(m, m.clone()); o.material = mats.get(m); }); const tl = mesh.userData.tail; if (tl && mats.has(tl.material)) tl.material = mats.get(tl.material);   // 겹칠 때 비쳐 보이게 재질을 따로 둠
-                    ai.push({ mats: [...mats.values()].map((m) => [m, m.opacity, m.transparent]), base: battle ? 1 : 0.5, s: START_S - 2, lat: 2.4, lane: 2, v: 0, vmax: 40, carId: vs.opp.car, mesh, fin: 0, rival: true, remote: true }); }
-                me.lat = -2.4; me.s = START_S - 2; if (vs.kind === "live" && !vs.host) { me.lat = 2.4; if (ai[0]) ai[0].lat = -2.4; }
+            else if (vs) {   // 온라인 대전: 상대 1명(고갯길) 또는 최대 5명(랠리). 부딪히지 않고 지나감 · 랠리는 상대 차를 반투명으로
+                const GL = [-5, -3, -1, 1, 3, 5];   // 랠리 단체전 출발선: 거리가 같도록 한 줄로 나란히
+                for (const q of vsP(vs)) { const mesh = cloneCar(q.opp.car, PAINT[PAINT[q.opp.paint] ? q.opp.paint : 0][0]); const mats = new Map(); mesh.traverse((o) => { const m = o.material; if (!m || Array.isArray(m)) return; if (!mats.has(m)) mats.set(m, m.clone()); o.material = mats.get(m); }); const tl = mesh.userData.tail; if (tl && mats.has(tl.material)) tl.material = mats.get(tl.material);   // 겹칠 때 비쳐 보이게 재질을 따로 둠
+                    ai.push({ P: q, mats: [...mats.values()].map((m) => [m, m.opacity, m.transparent]), base: battle ? 1 : 0.5, s: START_S - 2, lat: vs.group ? GL[q.slot] || 0 : 2.4, lane: 2, v: 0, vmax: 40, carId: q.opp.car, mesh, fin: 0, rival: true, remote: true }); }
+                me.s = START_S - 2;
+                if (vs.group) me.lat = GL[vs.slot] || 0;
+                else { me.lat = -2.4; if (vs.kind === "live" && !vs.host) { me.lat = 2.4; if (ai[0]) ai[0].lat = -2.4; } }
             }
             else if (battle) { ai.push({ s: START_S - 2, lat: 3, lane: 2, v: 0, vmax: (29 + d * 3.5) * DF.v * (map.city ? 1.5 : 1), kc: (12 + d * 5) * gr * DF.k, carId: pool[map.idx % pool.length], mesh: cloneCar(pool[map.idx % pool.length]), fin: 0, rival: true }); ai[0].lat = ROAD_W / 4; me.lat = -ROAD_W / 4; me.s = START_S - 2; }   // 고개 배틀: 라이벌과 나란히
             else if (!map.ghost) {
@@ -1771,8 +1773,11 @@
         }
         // 역전 부스터 (온라인 대전만): 상대보다 50m 넘게 뒤지면 켜지고, 거의 나란해지거나(3m) 앞지르면 꺼짐. R.bk = 세기: 0 → 1, 많이 뒤지면(200m) 1.5 까지, 부드럽게 오르내림
         const BOOST = { on: 50, off: 3, v: 0.28, acc: 0.8, grip: 0.2 };
-        function vsBoost(R, dt) {
-            const me = R.me, c = R.ai[0], V = R.vs, can = c && R.phase === "go" && !me.fin && !c.fin && !(V.lost && V.kind === "live"), gap = can ? c.s - me.s : 0;
+        const vsP = (V) => V.peers || (V.opp ? [V] : []);   // 상대 목록: 랠리 단체전은 여럿, 1:1 은 대전 객체 자신
+        function vsBoost(R, dt) {   // 기준: 아직 달리는 상대 중 가장 앞선 차
+            const me = R.me, V = R.vs; let lead = null;
+            for (const c of R.ai) if (!c.fin && !(c.P.lost && V.kind === "live") && (!lead || c.s > lead.s)) lead = c;
+            const can = lead && R.phase === "go" && !me.fin, gap = can ? lead.s - me.s : 0;
             const on = can && (R.boost ? gap > BOOST.off : gap >= BOOST.on);
             if (on && !R.boost) { say(R, "부스터!", "#ffb14a", 1.6); AUD.fx.whoosh(1, 0); } else if (!on && R.boost && can) say(R, gap < 0 ? "역전!" : "따라잡았다!", "#7ee0a0", 1.6);
             R.boost = !!on; const top = on ? 1 + clamp((gap - BOOST.on) / 150, 0, 1) * 0.5 : 0, b0 = R.bk || 0; R.bk = b0 < top ? Math.min(top, b0 + dt / 0.5) : Math.max(top, b0 - dt / 0.35);
@@ -1791,27 +1796,35 @@
             R.t += lag;
         }
         function vsTick(R, dt) {   // 상대 차: 직접 연결이면 받은 위치를 지금 시각까지 이어 그림, 기록 대전이면 저장된 주행을 재생
-            const V = R.vs, c = R.ai[0], me = R.me; if (!c) return;
+            const V = R.vs, me = R.me; if (!R.ai.length) return;
             if (V.kind === "live") {
                 if (V.started() && (R.sendT = (R.sendT || 0) - dt) <= 0) { R.sendT = 0.05; V.send({ k: "p", t: Math.round(R.t * 1000) / 1000, s: Math.round(me.s * 100) / 100, l: Math.round(me.lat * 100) / 100, y: Math.round((me.yaw + me.slip) * 1000) / 1000, p: Math.round(me.slip * 1000) / 1000, v: Math.round(me.v * 100) / 100, b: R.boost ? 1 : 0 }); }
-                const p = V.state; if (p) { const ahead = clamp(R.t - p.t, -0.2, 0.6), ts = clamp(p.s + p.v * ahead, 0, R.C.L - 1), k = Math.min(1, dt * 10), ol = c.lat;
+            }
+            flame(me, R.boost);
+            for (const c of R.ai) vsCarTick(R, c, dt);
+            if (me.fin) { const rk = vsRank(R); if (R.rank !== rk && R.phase === "done") R.rank = rk; }
+        }
+        function vsCarTick(R, c, dt) {
+            const V = R.vs, Q = c.P, me = R.me;
+            if (V.kind === "live") {
+                const p = Q.state; if (p) { const ahead = clamp(R.t - p.t, -0.2, 0.6), ts = clamp(p.s + p.v * ahead, 0, R.C.L - 1), k = Math.min(1, dt * 10), ol = c.lat;
                     c.s = Math.abs(ts - c.s) > 25 ? ts : c.s + p.v * dt + (ts - c.s - p.v * dt) * k; c.lat += (clamp(p.l, -45, 45) - c.lat) * k; c.dl = c.lat - ol; c.brk = p.v < c.v - 0.2; c.v = clamp(p.v, 0, 90); c.slip = clamp(p.p, -1, 1); }
-                if (V.fin && !c.fin) c.fin = V.fin;
-                if (V.lost && !V.fin && !R.lostSaid) { R.lostSaid = true; c.v = 0; say(R, "상대 연결이 끊겼습니다", "#ff8aa8", 3); }
+                if (Q.fin && !c.fin) c.fin = Q.fin;
+                if (Q.lost && !Q.fin && !c.lostSaid) { c.lostSaid = true; c.v = 0; say(R, V.group ? `${Q.opp.nick} ${Q.left ? "나감" : "연결 끊김"}` : "상대 연결이 끊겼습니다", "#ff8aa8", 3); }
             } else {
-                const d = V.rec.d, f = Math.max(0, R.t) / 0.2, i = Math.min(Math.floor(f), d.length / 3 - 2), t = clamp(f - i, 0, 1), a = i * 3, b = a + 3, os = c.s, ol = c.lat;
+                const d = Q.rec.d, f = Math.max(0, R.t) / 0.2, i = Math.min(Math.floor(f), d.length / 3 - 2), t = clamp(f - i, 0, 1), a = i * 3, b = a + 3, os = c.s, ol = c.lat;
                 c.s = d[a] + (d[b] - d[a]) * t; c.lat = d[a + 1] + (d[b + 1] - d[a + 1]) * t; c.dl = c.lat - ol; const nv = clamp((c.s - os) / Math.max(dt, 1e-3), 0, 90); c.brk = nv < c.v - 0.2; c.v = nv; c.slip = 0;
-                if (!c.fin && R.t >= V.rec.t) c.fin = V.rec.t;
+                if (!c.fin && R.t >= Q.rec.t) c.fin = Q.rec.t;
             }
             { const near = Math.abs(c.s - me.s) < 6 && Math.abs(c.lat - me.lat) < 2.2, op = near ? 0.3 : c.base;   // 상대 차: 겹치면 비치게 (랠리는 늘 반투명)
                 if (op !== c.op) { c.op = op; for (const [m, o0, t0] of c.mats) { m.opacity = o0 * op; const tr = t0 || op < 1; if (m.transparent !== tr) { m.transparent = tr; m.needsUpdate = true; } } } }
-            const ob = V.kind === "live" && !!V.state && V.state.b === 1 && !V.lost && !c.fin; if (ob && !R.oppB && !me.fin) say(R, "상대 부스터!", "#ff6b81", 1.4); R.oppB = ob; flame(me, R.boost); flame(c, ob);
-            if (me.fin) { const rk = vsLost(me, c) ? 2 : 1; if (R.rank !== rk && R.phase === "done") R.rank = rk; }
+            const ob = V.kind === "live" && !!Q.state && Q.state.b === 1 && !Q.lost && !c.fin; if (ob && !c.oppB && !me.fin) say(R, V.group ? `${Q.opp.nick} 부스터!` : "상대 부스터!", "#ff6b81", 1.4); c.oppB = ob; flame(c, ob);
         }
         const ms = (t) => Math.round(t * 1000), vsLost = (me, c) => !!(c && c.fin && ms(c.fin) < ms(me.fin));   // 1/1000초로 맞춰 견줌 (주고받은 기록이 반올림돼 있음)
+        const vsRank = (R) => 1 + R.ai.filter((c) => vsLost(R.me, c)).length;
         function vsFinish(R) {   // 대전 도착: 기록 · 점수 저장 없이 승패만. 내 주행은 올려서 다른 사람이 겨룰 수 있게
-            const me = R.me, V = R.vs, c = R.ai[0]; if (c && V.kind === "rec") c.fin = V.rec.t;   // 기록 대전은 상대 시간을 이미 앎 → 바로 승패
-            R.rank = vsLost(me, c) ? 2 : 1;
+            const me = R.me, V = R.vs; if (V.kind === "rec") for (const c of R.ai) c.fin = c.P.rec.t;   // 기록 대전은 상대 시간을 이미 앎 → 바로 승패
+            R.rank = vsRank(R);
             V.send({ k: "f", t: Math.round(me.fin * 1000) / 1000 });
             R.rec.push(Math.round(me.s * 10) / 10, Math.round(me.lat * 100) / 100, 0);
             R.drift = (R.drift || 0) + Math.round(R.dr || 0); R.dr = 0; bgmStop(); AUD.fx.jingle(R.rank);
@@ -1820,6 +1833,7 @@
         function vsResult(R) {   // [글, 색]
             const me = R.me, V = R.vs, c = R.ai[0];
             if (!c) return ["도착! " + fmtT(me.fin) + " · 첫 기록", "#ffd479"];
+            if (V.group) { const k = vsRank(R); return [k === 1 ? `1위! 우승 (${R.all.length}명)` : `${k}위 / ${R.all.length}명`, k === 1 ? "#7ee0a0" : k <= 3 ? "#ffd479" : "#ff8aa8"]; }
             if (c.fin && ms(c.fin) === ms(me.fin)) return ["무승부! 똑같이 도착", "#ffd479"];
             if (c.fin) return !vsLost(me, c) ? [`이겼다! ${(c.fin - me.fin).toFixed(2)}초 빠름`, "#7ee0a0"] : [`졌다 · ${(me.fin - c.fin).toFixed(2)}초 느림`, "#ff8aa8"];
             if (V.left) return ["이겼다! 상대가 나감", "#7ee0a0"];
@@ -2102,7 +2116,7 @@
             const rank = 1 + R.ai.filter((c) => (c.fin && (!me.fin || c.fin < me.fin)) || (!c.fin && !me.fin && c.s > me.s)).length;
             const fr = R.vs ? R.rank || 1 : me.place;   // 대전은 승패로 정한 순위 (도착 신호가 늦게 올 수 있어서)
             if (R.free) freeHud(R); else if (!R.map.ghost) { txt(`${me.fin ? fr : rank}`, 10, 30, "#ffd479", 26); txt(`/${R.all.length}위`, (me.fin ? fr : rank) >= 10 ? 44 : 30, 30, "#fff", 11); } else txt("타임어택", 10, 28, "#c8b0ff", 14);
-            if (R.ai[0] && (R.battle || R.vs) && R.phase !== "count" && !me.fin) { const gap = R.ai[0].s - me.s, ahead = gap < 0; const who = R.vs && R.vs.opp ? R.vs.opp.nick : "라이벌"; txt(ahead ? `${who}보다 ${Math.round(-gap)}m 앞` : `${who}까지 ${Math.round(gap)}m`, W / 2, 46, ahead ? "#7ee0a0" : "#ff6b81", 11, "center"); }
+            if (R.ai[0] && (R.battle || R.vs) && !(R.vs && R.vs.group) && R.phase !== "count" && !me.fin) { const gap = R.ai[0].s - me.s, ahead = gap < 0; const who = R.vs && R.vs.opp ? R.vs.opp.nick : "라이벌"; txt(ahead ? `${who}보다 ${Math.round(-gap)}m 앞` : `${who}까지 ${Math.round(gap)}m`, W / 2, 46, ahead ? "#7ee0a0" : "#ff6b81", 11, "center"); }
             if (R.ghost && R.phase !== "count" && !me.fin) { const gap = R.ghost.s - me.s; txt(gap > 0 ? `고스트까지 ${Math.round(gap)}m` : `고스트보다 ${Math.round(-gap)}m 앞`, W / 2, 46, gap > 0 ? "#ff6b81" : "#7ee0a0", 11, "center"); } else if (R.map.ghost && !R.ghost && R.phase !== "count" && !me.fin) txt("내 기록 없음 · 이번 판이 고스트가 됨", W / 2, 46, "#cfe", 11, "center");
             if (RADIO.el) RADIO.el.muted = !!(window.Chip && Chip.isMuted && Chip.isMuted());
             if (st.volT > 0) { st.volT -= 1 / 60; txt("♪ " + st.volS, W - 8, 122, "#cfe", 11, "right", 220); }
@@ -2130,12 +2144,17 @@
             if (R.phase === "count") { const b = Math.ceil(-R.t); txt(b > 0 && b <= 3 ? String(b) : "", W / 2, H / 2, "#ffd479", 40, "center"); }
             else if (R.t < 1) txt("출발!", W / 2, H / 2, "#7ee0a0", 30, "center");
             if (R.vs) {
-                if (R.phase === "count" && !R.vs.started()) txt(R.vs.lost ? "상대 연결이 끊겼습니다 · Q: 메뉴" : "상대를 기다리는 중… (Q: 그만두기)", W / 2, H / 2, "#fff", 14, "center");
-                else if (R.phase === "count") txt(R.vs.opp ? `상대: ${R.vs.opp.nick}${R.vs.kind === "rec" ? " (기록 " + fmtT(R.vs.rec.t) + ")" : ""}` : "아직 겨룰 기록이 없음 · 첫 기록을 남기세요", W / 2, 150, "#7fe3f0", 13, "center");
-                if (R.phase === "done") { const [t, col] = vsResult(R); txt(t, W / 2, 90, col, 24, "center"); const V = R.vs, c = R.ai[0], sure = c && (c.fin || V.left); if (sure && !R.tal) { R.tal = true; const d = c.fin ? ms(c.fin) - ms(me.fin) : 1; V.w = (V.w || 0) + (d > 0 ? 1 : 0); V.l = (V.l || 0) + (d < 0 ? 1 : 0); }
-                    txt(`내 기록 ${fmtT(me.fin)}` + ((V.w || 0) + (V.l || 0) > 1 ? ` · ${V.w || 0}승 ${V.l || 0}패` : ""), W / 2, 112, "#cfe", 12, "center");
-                    txt(V.kind === "live" && V.lost ? "Enter: 메뉴" : V.meAgain ? (V.kind === "live" ? "상대의 대답을 기다리는 중… · Enter: 메뉴" : "기록을 불러오는 중…") : V.peerAgain ? "상대가 한 판 더 하자고 합니다! O: 좋아 · Enter: 메뉴" : "O: 한 판 더 · Enter: 메뉴", W / 2, 146, V.peerAgain && !V.meAgain ? "#ffd479" : "#cfe", 12, "center"); if (R.upMsg) txt(R.upMsg, W / 2, 128, "#9fd", 11, "center"); }
-                if (R.phase === "go" && R.vs.quiet() && !(R.ai[0] && R.ai[0].fin)) txt("상대 신호를 기다리는 중…", W / 2, 132, "#ffb86b", 11, "center");
+                const V = R.vs, G = !!V.group;
+                if (R.phase !== "done") vsTags(R);
+                if (R.phase === "count" && !V.started()) txt(V.lost ? "상대 연결이 끊겼습니다 · Q: 메뉴" : "상대를 기다리는 중… (Q: 그만두기)", W / 2, H / 2, "#fff", 14, "center");
+                else if (R.phase === "count") txt(!R.ai.length ? "아직 겨룰 기록이 없음 · 첫 기록을 남기세요" : G ? `${R.all.length}명 대전${V.kind === "rec" ? " (다른 사람 기록)" : ""}` : `상대: ${V.opp.nick}${V.kind === "rec" ? " (기록 " + fmtT(V.rec.t) + ")" : ""}`, W / 2, 150, "#7fe3f0", 13, "center");
+                if (R.phase === "done") {
+                    const [t, col] = vsResult(R); txt(t, W / 2, 90, col, 24, "center"); const c = R.ai[0], sure = !G && c && (c.fin || V.left); if (sure && !R.tal) { R.tal = true; const d = c.fin ? ms(c.fin) - ms(me.fin) : 1; V.w = (V.w || 0) + (d > 0 ? 1 : 0); V.l = (V.l || 0) + (d < 0 ? 1 : 0); }
+                    const ask = V.kind === "live" && V.lost ? "Enter: 메뉴" : V.meAgain ? (V.kind === "live" ? (G ? `다른 사람의 대답을 기다리는 중 ${V.agN}/${V.agM}명` : "상대의 대답을 기다리는 중…") + " · Enter: 메뉴" : "기록을 불러오는 중…") : V.peerAgain ? (G ? `한 판 더 ${V.agN}/${V.agM}명 · O: 좋아 · Enter: 메뉴` : "상대가 한 판 더 하자고 합니다! O: 좋아 · Enter: 메뉴") : "O: 한 판 더 · Enter: 메뉴", askC = V.peerAgain && !V.meAgain ? "#ffd479" : "#cfe";
+                    if (G) { const y = vsTable(R, 104); txt(ask, W / 2, y + 6, askC, 12, "center"); if (R.upMsg) txt(R.upMsg, W / 2, y + 20, "#9fd", 11, "center"); }
+                    else { txt(`내 기록 ${fmtT(me.fin)}` + ((V.w || 0) + (V.l || 0) > 1 ? ` · ${V.w || 0}승 ${V.l || 0}패` : ""), W / 2, 112, "#cfe", 12, "center"); txt(ask, W / 2, 146, askC, 12, "center"); if (R.upMsg) txt(R.upMsg, W / 2, 128, "#9fd", 11, "center"); }
+                }
+                if (R.phase === "go" && V.quiet() && (G || !(R.ai[0] && R.ai[0].fin))) txt("상대 신호를 기다리는 중…", W / 2, 132, "#ffb86b", 11, "center");
             } else if (R.phase === "done") txt(R.map.ghost ? (R.medal ? "도착! " + MEDAL[R.medal].n : R.gdiff == null ? "도착!" : R.gdiff < 0 ? "고스트를 이겼다!" : "도착!") : `도착! ${R.rank}위`, W / 2, 90, R.rank <= 3 ? "#ffd479" : "#fff", 24, "center");
             if (R.cp && R.cp.msgT > 0 && R.cp.i) { const P = R.cp, k = P.i - 1, t = P.t[k], d = P.best ? t - P.best[k] : null; txt(`체크포인트 ${P.i}/3  ${fmtT(t)}`, W / 2, 74, "#7fc8ff", 16, "center"); if (d != null) txt(`${d <= 0 ? "-" : "+"}${Math.abs(d).toFixed(2)}초 (최고 기록 구간 대비)`, W / 2, 92, d <= 0 ? "#7ee0a0" : "#ff8aa8", 13, "center"); }
             if (st.keyHelp) { const L = [["↑ ↓", "가속 · 브레이크"], ["← →", "핸들"], ["Space", "드리프트"], ...(R.free ? [["Z X", "갈림길 좌 · 우"]] : []), ["C", "시점"], ["R", "길 가운데로"], ["B", R.map.city ? "라디오 · 음악 · 끔" : "음악 켬 · 끔"], ["- =", "음악 크기"], ["9 0", "효과음 크기"], ["N", R.map.city ? "다음 방송" : "다음 곡"], ["Q", "메뉴로"], ["H", "이 설명 숨김"]];
@@ -2147,6 +2166,24 @@
             if (!R.free) txt(`${C.startName || "출발"} → ${C.endName || "도착"}`, W - 8, 94, "#ddd", 11, "right", 200);
             if (R.phase === "done" && R.saveMsg) txt(R.saveMsg, W / 2, 112, R.newG ? "#ffd479" : "#ff6b81", 13, "center", W - 40);
             
+        }
+        const TAGV = { v: null };
+        function vsTags(R) {   // 상대 차 위에 닉네임
+            const v = TAGV.v || (TAGV.v = new T.Vector3()), used = [];
+            for (const c of R.ai) {
+                if (Math.abs(c.s - R.me.s) > 120 || !c.mesh.visible) continue; v.set(c.wx, c.mesh.position.y + 1.9, c.wz).project(cam); if (v.z > 1 || Math.abs(v.x) > 0.95 || Math.abs(v.y) > 0.9) continue;
+                const x = (v.x + 1) / 2 * W; let y = (1 - v.y) / 2 * H; while (used.some((u) => Math.abs(u[0] - x) < 44 && Math.abs(u[1] - y) < 11)) y -= 11; used.push([x, y]);
+                if (R.say && Math.abs(x - W / 2) < 90 && Math.abs(y - 108) < 14) continue;   // 가운데 알림 글씨와 겹치면 잠깐 숨김
+                txt(c.P.opp.nick, x, y, "#ffffffdd", 11, "center", 80);
+            }
+        }
+        function vsTable(R, top) {   // 랠리 단체전 순위표 (돌려주는 값: 표 아래 y)
+            const me = R.me, V = R.vs;
+            const rows = [{ n: "나", t: me.fin, s: me.s, me: true }, ...R.ai.map((c) => ({ n: c.P.opp.nick, t: c.fin, s: c.s, out: !c.fin && (c.P.left ? "나감" : c.P.lost && V.kind === "live" ? "연결 끊김" : "") }))];
+            rows.sort((a, b) => (a.t && b.t ? a.t - b.t : a.t ? -1 : b.t ? 1 : b.s - a.s));
+            hx.fillStyle = "#000a"; hx.fillRect(W / 2 - 92, top - 2, 184, rows.length * 13 + 6);
+            rows.forEach((r, i) => { const y = top + 10 + i * 13, col = r.me ? "#ffd479" : r.out ? "#8a8698" : "#e8e4f0"; txt(`${i + 1}. ${r.n}`, W / 2 - 84, y, col, 11, "left", 100); txt(r.t ? fmtT(r.t) : r.out || `남은 ${Math.max(0, Math.round(R.C.L - 12 - r.s))}m`, W / 2 + 84, y, col, 11, "right", 80); });
+            return top + rows.length * 13 + 12;
         }
         function drawMinimap(R) {
             const cx = W - 44, cy = 44, rad = 36, sc = 0.06, me = R.me, C = R.C;
