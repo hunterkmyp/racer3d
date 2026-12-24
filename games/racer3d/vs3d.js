@@ -159,7 +159,7 @@
                     const a = alive(); a.forEach((l, i) => { l.slot = i + 1; l.peer = mkPeer(l.slot, l.info); }); s.peers = a.map((l) => l.peer);
                     const list = roster(); for (const l of a) tx(l.ch, { k: "start", you: l.slot, list, meta });
                 };
-                s.ready = () => { s.meReady = true; maybeGo(); const g = s.peers; setTimeout(() => { if (s.peers !== g || s.goAt) return; for (const l of alive()) if (!l.ponged) drop(l, false); }, 25000); };   // 25초 안에 준비 못 한 사람은 빼고 출발
+                s.ready = () => { s.meReady = true; maybeGo(); const g = s.peers; setTimeout(() => { if (s.peers !== g || s.goAt) return; for (const l of alive()) if (!l.ponged) { tx(l.ch, { k: "bye" }); drop(l, false); setTimeout(() => { try { l.pc.close(); } catch { /* 무시 */ } }, 200); } }, 25000); };   // 25초 안에 준비 못 한 사람은 빼고 출발
                 s.send = (o) => all({ ...o, i: 0 });
                 s.again = () => { if (s.lost || s.meAgain) return; s.meAgain = true; tally(); };
                 const bye = () => all({ k: "bye" }); addEventListener("pagehide", bye);
@@ -228,11 +228,11 @@
             } catch (e) { s.lobby = null; quit(); s.close(); throw e; }
         }
         // 들어가기: 빈자리에 답하고, 방장이 출발할 때까지 기다림. 빈자리가 없으면 null
-        async function joinGroup(room, my, mine, lobby) {
+        async function joinGroup(room, my, mine, lobby, quick) {
             const tried = new Set();
-            for (let k = 0; k < 5 && mine === job; k++) {
+            for (let k = 0; k < (quick ? 2 : 5) && mine === job; k++) {
                 const free = (await waiting(room)).filter((x) => parse(x.m).g && !tried.has(x.id)); if (!free.length) return null;
-                const offer = free[Math.floor(Math.random() * free.length)]; tried.add(offer.id);
+                const offer = free[Math.floor(Math.random() * Math.min(5, free.length))]; tried.add(offer.id);
                 const hm = parse(offer.m), s = groupSession(false, hm, my), pc = peer();
                 try {
                     const chP = new Promise((ok) => { pc.ondatachannel = (e) => ok(e.channel); });
@@ -247,9 +247,9 @@
                     s.lobby = null; if (mine !== job) { s.close(); return null; }
                     if (!started) throw new Error("gone");
                     return s;
-                } catch (e) { pc.close(); if (e.message === "gone") throw e; if (e.message !== "link") throw e; }
+                } catch (e) { pc.close(); if (quick && (e.message === "gone" || e.message === "link")) continue; if (e.message !== "link") throw e; }
             }
-            if (mine !== job) return null;
+            if (mine !== job || quick) return null;
             throw new Error("link");
         }
         // 기록 대전 (랠리): 다른 사람 주행 최대 5개와 함께 달림
@@ -282,7 +282,7 @@
             const startB = el("button", BT + ";width:100%;margin-top:8px;display:none;background:#7ee0a0", "출발"); let pressed = false; startB.onclick = () => { pressed = true; startB.style.display = "none"; }; msg.after(startB);
             const btns = [quick, make, enter, ghost];
             const rec = (my) => (my.gm === "rally" ? recGroup(my) : recSession(my));
-            const hostLobby = (head, say) => (n, names) => { say(head + " · " + n + "/6명" + (names.length ? " (" + names.join(", ") + ")" : "")); if (mine0 === job) startB.style.display = n > 1 && !pressed ? "" : "none"; };
+            const hostLobby = (head, say) => (n, names) => { if (n < 2) pressed = false; say(head + " · " + n + "/6명" + (names.length ? " (" + names.join(", ") + ")" : "")); if (mine0 === job) startB.style.display = n > 1 && !pressed ? "" : "none"; };
             const guestLobby = (say) => (n, names) => say(n ? "방장이 출발하기를 기다리는 중 · " + n + "/6명 (" + (names || []).join(", ") + ")" : "들어갔습니다 · 방장이 출발하기를 기다리는 중…");
             let mine0 = 0;
             const run = async (fn) => {
@@ -303,13 +303,13 @@
             quick.onclick = () => run(async (my, mine, say) => {
                 const room = "q" + my.gm; say("기다리는 사람을 찾는 중…");
                 if (my.gm === "rally") {   // 랠리: 여럿이 모임. 첫 사람이 온 뒤 12초 더 기다렸다가 출발
-                    let j = await joinGroup(room, my, mine, guestLobby(say)); if (j || mine !== job) return j;
+                    let j = await joinGroup(room, my, mine, guestLobby(say), true); if (j || mine !== job) return j;
                     let older = false;
                     const h = await hostGroup(room, my, mine, { wait: 30000, auto: 12000, go: () => pressed, lobby: hostLobby("기다리는 중 (30초 동안 없으면 다른 사람 기록과)", say),
                         // 둘이 동시에 방장이 되면: 올린 시각(같으면 이름)이 뒤인 쪽이 물러나 상대에게 들어감 — 양쪽이 같은 순서를 보므로 한쪽만 물러남
                         better: async (ids) => { const key = (x) => String(x.at).padStart(16, "0") + x.id, w = (await waiting(room)).filter((x) => parse(x.m).g); const own = w.filter((x) => ids.includes(x.id)).map(key).sort()[0]; older = !!own && w.some((x) => !ids.includes(x.id) && key(x) < own); return older; } });
                     if (h || mine !== job) return h;
-                    if (older) { j = await joinGroup(room, my, mine, guestLobby(say)); if (j || mine !== job) return j; }
+                    if (older) { j = await joinGroup(room, my, mine, guestLobby(say), true); if (j || mine !== job) return j; }
                     say("상대가 없어 기록을 불러오는 중…"); return recGroup(my);
                 }
                 for (const o of (await waiting(room)).slice(0, 3)) { say("상대를 찾았습니다 · 연결 중…"); const s = await join(room, o, my, mine); if (s || mine !== job) return s; }
