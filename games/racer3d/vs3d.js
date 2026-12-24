@@ -199,24 +199,30 @@
             const meta = Object.assign({ g: 1 }, my), s = groupSession(true, meta, my), seats = [];
             const unused = () => { for (const x of seats) if (!x.used && x.id) { x.used = true; add("vs/" + room + "/a", { s: S("x"), m: S("x"), o: S(x.id), at: I(Date.now()) }).catch(() => {}); } };   // 남은 빈자리는 닫음
             const quit = () => { unused(); for (const x of seats) if (!x.taken) x.pc.close(); };
-            try {
-                await Promise.all(Array.from({ length: MAX - 1 }, async () => {
-                    const x = { pc: peer(), ch: null, id: "", used: false, taken: false }; seats.push(x);
-                    x.ch = x.pc.createDataChannel("vs"); await x.pc.setLocalDescription(await x.pc.createOffer()); await gathered(x.pc);
+            // 자리 하나를 만들어 올림. 겹쳐 들어오거나 대기실에서 나가 자리가 줄면 다시 만듦
+            const newSeats = async (k) => {
+                const made0 = await Promise.all(Array.from({ length: k }, async () => {
+                    const x = { pc: peer(), ch: null, id: "", used: false, taken: false, failed: false }; seats.push(x);
+                    x.ch = x.pc.createDataChannel("vs"); await x.pc.setLocalDescription(await x.pc.createOffer()); await gathered(x.pc); return x;
                 }));
-                for (const x of seats) { if (mine !== job) break; const made = await add("vs/" + room + "/o", { s: S(x.pc.localDescription.sdp), m: S(JSON.stringify(meta)), at: I(Date.now()) }); x.id = made.name.split("/").pop(); }
+                for (const x of made0) { if (mine !== job) break; const made = await add("vs/" + room + "/o", { s: S(x.pc.localDescription.sdp), m: S(JSON.stringify(meta)), at: I(Date.now()) }); x.id = made.name.split("/").pop(); }
+            };
+            try {
+                await newSeats(MAX - 1);
                 const t0 = Date.now(); let first = 0, told = "";
                 const show = () => { const n = s.count(), names = s.names(); if (n > 1 && !first) first = Date.now(); if (mine === job) { o.lobby(n, names); s.tell({ k: "lobby", n, names }); told = names.join(); } };
                 s.lobby = show; if (mine === job) show();
                 while (mine === job) {
                     await sleep(1200); if (mine !== job) break;
                     const n = s.count(); if (n >= MAX || (n > 1 && o.go())) break;
+                    const lack = MAX - n - seats.filter((x) => !x.used || (!x.taken && !x.failed)).length;   // 남은 자리보다 열린 자리가 적으면 채움
+                    if (lack > 0 && seats.length < 30) { try { await newSeats(lack); } catch { /* 다음 차례에 다시 */ } }
                     if (o.auto) { if (n > 1 && Date.now() - first > o.auto) break; if (n === 1 && Date.now() - t0 > o.wait) { quit(); s.close(); return null; } }
                     else if (Date.now() - t0 > o.wait) { if (n > 1) break; quit(); s.close(); return null; }
                     let as; try { as = await list("vs/" + room, "a", 20); } catch { continue; }
                     for (const a of as) {
                         const x = seats.find((y) => y.id === a.o); if (!x || x.used || a.s === "x") continue; x.used = true;
-                        (async () => { try { await x.pc.setRemoteDescription({ type: "answer", sdp: a.s }); await opened(x.ch, 12000); x.taken = true; if (mine === job && s.lobby) s.add(x.pc, x.ch, parse(a.m)); else x.pc.close(); } catch { x.pc.close(); } })();
+                        (async () => { try { await x.pc.setRemoteDescription({ type: "answer", sdp: a.s }); await opened(x.ch, 12000); x.taken = true; if (mine === job && s.lobby) s.add(x.pc, x.ch, parse(a.m)); else x.pc.close(); } catch { x.failed = true; x.pc.close(); } })();
                     }
                     if (s.count() === 1 && o.better && (await o.better(seats.map((x) => x.id)))) { quit(); s.close(); return null; }
                     if (s.names().join() !== told) show();
@@ -229,9 +235,9 @@
         }
         // 들어가기: 빈자리에 답하고, 방장이 출발할 때까지 기다림. 빈자리가 없으면 null
         async function joinGroup(room, my, mine, lobby, quick) {
-            const tried = new Set();
+            const tried = new Set(); let none = 0;
             for (let k = 0; k < (quick ? 2 : 5) && mine === job; k++) {
-                const free = (await waiting(room)).filter((x) => parse(x.m).g && !tried.has(x.id)); if (!free.length) return null;
+                const free = (await waiting(room)).filter((x) => parse(x.m).g && !tried.has(x.id)); if (!free.length) { if (quick || ++none > 4) return null; await sleep(1500); k--; continue; }   // 방장이 자리를 다시 만드는 중일 수 있음
                 const offer = free[Math.floor(Math.random() * Math.min(5, free.length))]; tried.add(offer.id);
                 const hm = parse(offer.m), s = groupSession(false, hm, my), pc = peer();
                 try {
@@ -330,7 +336,7 @@
             });
             enter.onclick = () => run(async (my, mine, say) => {
                 const n = code.value.trim(); if (!/^\d{4}$/.test(n)) { say("방 번호 4자리를 적어 주세요"); return null; }
-                say("방을 찾는 중…"); const w = await waiting("r" + n); if (!w.length) { say("들어갈 방이 없습니다 (이미 출발했거나, 방을 만든 지 3분이 지났으면 새로 만들어 달라고 하세요)"); return null; }
+                say("방을 찾는 중…"); let w = await waiting("r" + n); for (let k = 0; k < 2 && !w.length && mine === job; k++) { await sleep(1500); w = await waiting("r" + n); } if (!w.length) { say("들어갈 방이 없습니다 (이미 출발했거나, 방을 만든 지 3분이 지났으면 새로 만들어 달라고 하세요)"); return null; }
                 say("연결 중…"); if (parse(w[0].m).g) { const g = await joinGroup("r" + n, my, mine, guestLobby(say)); if (!g) say("방에 빈자리가 없습니다"); return g; }
                 const s = await join("r" + n, w[0], my, mine); if (!s) say("상대와 직접 연결하지 못했습니다"); return s;
             });
