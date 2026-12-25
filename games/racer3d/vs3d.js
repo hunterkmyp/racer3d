@@ -18,6 +18,8 @@
         let skew = 0;   // 서버 시계 - 이 기기 시계 (ms): 기기 시계가 틀려도 방 목록이 맞게 보이게
         const srv = () => Date.now() + skew, sync = (t) => { const v = Date.parse(t); if (v) skew = v - Date.now(); };
         const add = async (path, fields) => { const j = await call(G.base + "/" + path, { fields }); sync(j.createTime); return j; };
+        // 더는 받지 않는 연결 정보를 닫음 (창을 닫는 중에도 전해지게 keepalive). 안 닫으면 들어오는 사람이 없는 방에 붙으려고 기다림
+        function retire(room, id) { try { fetch(G.base + "/vs/" + room + "/a", { method: "POST", keepalive: true, headers: { "Content-Type": "application/json" }, body: JSON.stringify({ fields: { s: S("x"), m: S("x"), o: S(id), at: I(srv()) } }) }).catch(() => {}); } catch { /* 무시 */ } }
         // ---- 열린 방 목록
         const LOBBY = "vs/r0000", BEAT = 20000, ALIVE = 36000;
         async function rooms() {
@@ -92,21 +94,26 @@
         // 방 만들기: 연결 정보를 올리고 답을 기다림. better() 가 참이면 그만둠 (먼저 기다리던 방이 생김)
         async function host(room, my, wait, mine, better, posted) {
             const pc = peer(), ch = pc.createDataChannel("vs");
+            let open_ = "";   // 아직 아무도 답하지 않은 내 연결 정보
+            const gone = () => { if (open_) retire(room, open_); open_ = ""; };
+            addEventListener("pagehide", gone);
             try {
                 await pc.setLocalDescription(await pc.createOffer()); await gathered(pc);
                 const made = await add("vs/" + room + "/o", { s: S(pc.localDescription.sdp), m: S(JSON.stringify(Object.assign({ cl: 1 }, my))), at: I(srv()) });
-                const oid = made.name.split("/").pop(), until = Date.now() + wait; if (posted && mine === job) posted();
+                const oid = open_ = made.name.split("/").pop(), until = Date.now() + wait; if (posted && mine === job) posted();
                 while (Date.now() < until) {
                     await sleep(1800); if (mine !== job) break;
                     const as = (await list("vs/" + room, "a", 20)).filter((x) => x.o === oid), a = as.find((x) => x.s.length > 9); if (!a && as.some((x) => x.age > CLAIM)) throw new Error("link");
                     if (a) {
+                        open_ = "";
                         await pc.setRemoteDescription({ type: "answer", sdp: a.s }); await opened(ch, 15000);
                         return liveSession(pc, ch, true, my, cleanOpp(parse(a.m)));
                     }
                     if (better && (await better(oid))) break;
                 }
             } catch (e) { pc.close(); throw e; }
-            pc.close(); return null;
+            finally { removeEventListener("pagehide", gone); }
+            gone(); pc.close(); return null;
         }
         // 방 들어가기: 올라온 연결 정보에 답함. 연결이 안 되면 null
         async function join(room, offer, my, mine) {
@@ -231,8 +238,9 @@
         // 방장: 빈자리 5개의 연결 정보를 올리고, 들어오는 사람을 받다가 출발. o = { wait, auto, better, lobby(n, names), go() 눌렀는지 }
         async function hostGroup(room, my, mine, o) {
             const meta = Object.assign({ g: 1, cl: 1 }, my), s = groupSession(true, meta, my), seats = [];
-            const unused = () => { for (const x of seats) if (!x.used && x.id) { x.used = true; add("vs/" + room + "/a", { s: S("x"), m: S("x"), o: S(x.id), at: I(srv()) }).catch(() => {}); } };   // 남은 빈자리는 닫음
-            const quit = () => { unused(); for (const x of seats) if (!x.taken) x.pc.close(); };
+            const unused = () => { for (const x of seats) if (!x.used && x.id) { x.used = true; retire(room, x.id); } };   // 남은 빈자리는 닫음
+            addEventListener("pagehide", unused);
+            const quit = () => { removeEventListener("pagehide", unused); unused(); for (const x of seats) if (!x.taken) x.pc.close(); };
             // 자리 하나를 만들어 올림. 겹쳐 들어오거나 대기실에서 나가 자리가 줄면 다시 만듦
             const newSeats = async (k) => {
                 const made0 = await Promise.all(Array.from({ length: k }, async () => {
