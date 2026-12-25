@@ -107,7 +107,7 @@
             const P = G.pick(), lv = st.pk.lv, md = lv ? st.pk.md : -1, cont = !lv && G.last();
             const art = (i) => (lv === 0 ? ["touge", "rally", "city"][i] : lv === 1 ? "touge" : i ? "time" : md === 2 ? "city" : "duel");
             const hue = (i) => (lv === 0 ? HUE[i] : lv === 1 ? [["#2f7d5b", "#17443a"], ["#a83e4e", "#571f2c"]][i] : i ? ["#3d4a78", "#1f2744"] : HUE[md]);
-            return `<div class="page home"><div class="head">${lv ? B("back", "‹ 뒤로", "", "Q") : ""}<div class="t"><h1>${lv ? esc(P.t) : "3D 레이서"}</h1>${lv ? "" : `<div class="dim sm">어디를 달릴까요?</div>`}</div>${B("settings", "설정")}</div>
+            return `<div class="page home"><div class="head">${lv ? B("back", "‹ 뒤로", "", "Q") : ""}<div class="t"><h1>${lv ? esc(P.t) : "3D 레이서"}</h1>${lv ? "" : `<div class="dim sm">어디를 달릴까요?</div>`}</div>${!lv && G.canVs ? B("rooms", "열린 방") : ""}${B("settings", "설정")}</div>
 ${cont ? `<button tabindex="-1" class="cont" data-act="resume"><b>이어서 달리기</b><span>${esc(cont)}</span><b>›</b></button>` : ""}
 <div class="cards">${P.o.map(([n, d], i) => `<button tabindex="-1" class="card ${!touch && i === st.pk.i ? "sel" : ""}" style="--c1:${hue(i)[0]};--c2:${hue(i)[1]}" data-pick="${i}">${ART[art(i)]}<b>${esc(n)}</b><span>${esc(d)}</span></button>`).join("")}</div>
 ${touch ? "" : `<div class="foot dim sm">마우스로 누르거나 <kbd>← →</kbd> <kbd>Enter</kbd></div>`}</div>`;
@@ -138,7 +138,7 @@ ${touch ? "" : `<div class="foot dim sm">마우스로 누르거나 <kbd>← →<
         const box = (t, body, close) => `<div class="veil" data-act="${close || "close"}"><div class="box" data-stop><div class="head"><div class="t"><h1>${t}</h1></div>${B(close || "close", "닫기")}</div><div class="scroll" data-sc="s">${body}</div></div></div>`;
         const helpBody = () => `<div class="help">${touch ? `<h3>달리기</h3><dl><dt>◀ ▶</dt><dd>핸들 (설정에서 기울이기로 바꿀 수 있음)</dd><dt>가속</dt><dd>누르고 있는 동안 빨라짐</dd><dt>브레이크</dt><dd>굽이 앞에서 미리</dd><dt>드리프트</dt><dd>핸들을 꺾은 채 톡 누름</dd><dt>Ⅱ</dt><dd>일시정지 · 길 가운데로 · 나가기</dd></dl>`
             : `<h3>달리기</h3><dl><dt>↑ ↓ · W S</dt><dd>가속 · 브레이크</dd><dt>← → · A D</dt><dd>핸들</dd><dt>Space</dt><dd>드리프트 (핸들을 꺾은 채 톡)</dd><dt>R</dt><dd>길 가운데로</dd><dt>C</dt><dd>시점 바꾸기</dd><dt>Z X</dt><dd>밤 드라이브 갈림길 고르기</dd><dt>B · N</dt><dd>소리 켬/끔 · 다음 곡</dd><dt>- = · 9 0</dt><dd>음악 · 효과음 크기</dd><dt>H</dt><dd>키 설명 보이기/숨기기</dd><dt>Q</dt><dd>메뉴로</dd></dl>`}
-<h3>화면 읽기</h3><p>위쪽 가운데 숫자는 앞 굽이의 급한 정도입니다. 1은 헤어핀, 6은 완만한 굽이입니다.</p><h3>방식</h3><p>겨루기: 고갯길은 1:1, 랠리는 10대, 밤 드라이브는 시간 안에 배달하기.</p><p>고스트 타임어택: 혼자 달리며 내 최고 기록이나 메달 기록과 겨룹니다.</p><p>온라인 대전: 고갯길 1:1, 랠리 최대 6명.</p>
+<h3>화면 읽기</h3><p>위쪽 가운데 숫자는 앞 굽이의 급한 정도입니다. 1은 헤어핀, 6은 완만한 굽이입니다.</p><h3>방식</h3><p>겨루기: 고갯길은 1:1, 랠리는 10대, 밤 드라이브는 시간 안에 배달하기.</p><p>고스트 타임어택: 혼자 달리며 내 최고 기록이나 메달 기록과 겨룹니다.</p><p>온라인 대전: 고갯길 1:1, 랠리 최대 6명. 처음 화면의 [열린 방]이나 코스 화면의 [대전]에서 다른 사람이 만든 방을 눌러 들어갑니다.</p>
 <h3>인터넷</h3><p>온라인 순위 · 온라인 대전 · 라디오를 고를 때만 인터넷을 씁니다.</p><h3>출처</h3><p class="dim sm">도로 · 건물 © OpenStreetMap contributors (ODbL) · 표고 Open-Meteo · three.js (MIT) · 라디오 목록 Radio Browser · 전체 목록: games/racer3d/CREDITS.md</p></div>`;
         function sheetHtml() {
             if (sheet === "settings") return box("설정", setBody() + `<div class="acts">${B("help", "게임 방법", "wide")}</div>`);
@@ -196,6 +196,7 @@ ${touch ? "" : `<div class="foot dim sm">마우스로 누르거나 <kbd>← →<
             if (a === "back") return G.key("q");
             if (a === "resume") return G.resume();
             if (a === "go") return G.key("Enter");
+            if (a === "rooms") return G.rooms();
             if (a === "rank") return G.key("l");
             if (a === "vs") return G.key("o");
             if (a === "again") return G.key("o");

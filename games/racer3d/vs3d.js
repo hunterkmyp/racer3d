@@ -1,5 +1,6 @@
 // 3D 레이서 온라인 대전 — 상대 찾기(Firestore REST) · 직접 연결(WebRTC) · 기록 대전
 //   vs/{방}/o = 방을 만든 쪽의 연결 정보, vs/{방}/a = 들어온 쪽의 답, gh/{코스}/s = 다른 사람이 달린 주행
+//   vs/r0000/o = 열린 방 목록 게시판 (방장이 20초마다 "방 열림"을 올림, 닫으면 z:1). 게임 방 번호는 1000~9999 라 겹치지 않음
 //   방 = "r" + 숫자 4자리 (친구) 또는 "q" + 모드 (빠른 대전 — 코스는 먼저 기다린 사람의 것)
 (function () {
     const STUN = [{ urls: "stun:stun.l.google.com:19302" }, { urls: "stun:stun1.l.google.com:19302" }];
@@ -14,10 +15,35 @@
         }
         const S = (v) => ({ stringValue: String(v) }), I = (v) => ({ integerValue: String(Math.round(v)) });
         const val = (f) => (f ? (f.stringValue != null ? f.stringValue : Number(f.integerValue)) : "");
-        const add = (path, fields) => call(G.base + "/" + path, { fields });
+        let skew = 0;   // 서버 시계 - 이 기기 시계 (ms): 기기 시계가 틀려도 방 목록이 맞게 보이게
+        const srv = () => Date.now() + skew, sync = (t) => { const v = Date.parse(t); if (v) skew = v - Date.now(); };
+        const add = async (path, fields) => { const j = await call(G.base + "/" + path, { fields }); sync(j.createTime); return j; };
+        // ---- 열린 방 목록
+        const LOBBY = "vs/r0000", BEAT = 20000, ALIVE = 36000;
+        async function rooms() {
+            const ask = () => call(G.base + "/" + LOBBY + ":runQuery", { structuredQuery: { from: [{ collectionId: "o" }], where: { compositeFilter: { op: "AND", filters: [["GREATER_THAN", srv() - ALIVE], ["LESS_THAN", srv() + 15000]].map(([op, v]) => ({ fieldFilter: { field: { fieldPath: "at" }, op, value: I(v) } })) } }, orderBy: [{ field: { fieldPath: "at" }, direction: "DESCENDING" }], limit: 20 } });
+            const k0 = skew; let j = await ask(); const rt = (Array.isArray(j) ? j : []).find((x) => x.readTime); if (rt) sync(rt.readTime); if (Math.abs(skew - k0) > 5000) j = await ask();
+            const seen = new Set(), out = [];
+            for (const x of Array.isArray(j) ? j : []) {
+                if (!x.document) continue; const m = parse(val(x.document.fields.m)), r = String(m.r || ""); if (!/^[1-9]\d{3}$/.test(r) || seen.has(r)) continue; seen.add(r);   // 방마다 가장 새 소식만
+                const name = G.courseOf(m), max = m.gm === "rally" ? 6 : 2, c = Math.max(1, m.c | 0); if (m.z || !name || c >= max) continue;
+                out.push({ r, gm: m.gm, nick: G.nick(m.nick) || "방장", name, c, max });
+            }
+            return out;
+        }
+        // 내 방을 목록에 올려 둠. set(인원) · close()
+        function announce(r, my, mine) {
+            let c = 0, sent = 0, at = 0, tm = 0, done = false;
+            const doc = (z) => { at = Math.max(at + 1, Math.round(srv())); return { s: S("L"), m: S(JSON.stringify({ r, nick: my.nick, gm: my.gm, i: my.i, up: my.up, wx: my.wx, rn: my.rn, c, z: z ? 1 : 0 })), at: I(at) }; };
+            const post = () => { sent = Date.now(); add(LOBBY + "/o", doc(false)).catch(() => {}); };
+            const bye = () => { if (c) try { fetch(G.base + "/" + LOBBY + "/o", { method: "POST", keepalive: true, headers: { "Content-Type": "application/json" }, body: JSON.stringify({ fields: doc(true) }) }).catch(() => {}); } catch { /* 무시 */ } };
+            const close = () => { if (done) return; done = true; clearInterval(tm); removeEventListener("pagehide", bye); bye(); };
+            tm = setInterval(() => { if (mine !== job) return close(); if (c && Date.now() - sent > BEAT) post(); }, 500); addEventListener("pagehide", bye);
+            return { set(n) { if (!done && n !== c) { c = n; post(); } }, close };
+        }
         async function list(parent, col, limit) {   // 새 것부터. { id, age(ms), ...필드 }
             const j = await call(G.base + "/" + parent + ":runQuery", { structuredQuery: { from: [{ collectionId: col }], orderBy: [{ field: { fieldPath: "at" }, direction: "DESCENDING" }], limit } });
-            return (Array.isArray(j) ? j : []).filter((x) => x.document).map((x) => { const d = x.document, o = { id: d.name.split("/").pop(), age: Date.parse(x.readTime) - Date.parse(d.createTime) }; for (const k in d.fields) o[k] = val(d.fields[k]); return o; });
+            return (Array.isArray(j) ? j : []).filter((x) => x.document).map((x) => { const d = x.document, o = { id: d.name.split("/").pop(), ct: Date.parse(d.createTime), age: Date.parse(x.readTime) - Date.parse(d.createTime) }; for (const k in d.fields) o[k] = val(d.fields[k]); return o; });
         }
         const parse = (s) => { try { return JSON.parse(s) || {}; } catch { return {}; } };
         const cleanOpp = (m) => ({ nick: G.nick(m.nick) || "상대", car: String(m.car || "").slice(0, 16), paint: m.paint | 0 });
@@ -56,16 +82,23 @@
         }
         const opened = (ch, ms) => new Promise((ok, bad) => { if (ch.readyState === "open") return ok(); const t = setTimeout(() => bad(new Error("link")), ms); ch.addEventListener("open", () => { clearTimeout(t); ok(); }); });
 
+        // 자리 맡기: 두 사람이 같은 연결 정보에 동시에 붙으면 양쪽 다 깨지므로, 먼저 "c" 를 올리고 서버 시각으로 가장 앞선 사람만 연결함. 옛 방(cl 없음)은 그냥 붙음
+        async function claim(room, offer, my) {
+            if (!parse(offer.m).cl) return true;
+            const id = (await add("vs/" + room + "/a", { s: S("c"), m: S(JSON.stringify({ nick: my.nick })), o: S(offer.id), at: I(srv()) })).name.split("/").pop();
+            const c = (await list("vs/" + room, "a", 20)).filter((x) => x.o === offer.id).sort((a, b) => a.ct - b.ct || (a.id < b.id ? -1 : 1))[0]; return !c || c.id === id;
+        }
+        const CLAIM = 15000;   // 자리만 맡고 이 시간 안에 연결 정보를 안 보내면 그 자리는 버림
         // 방 만들기: 연결 정보를 올리고 답을 기다림. better() 가 참이면 그만둠 (먼저 기다리던 방이 생김)
         async function host(room, my, wait, mine, better, posted) {
             const pc = peer(), ch = pc.createDataChannel("vs");
             try {
                 await pc.setLocalDescription(await pc.createOffer()); await gathered(pc);
-                const made = await add("vs/" + room + "/o", { s: S(pc.localDescription.sdp), m: S(JSON.stringify(my)), at: I(Date.now()) });
+                const made = await add("vs/" + room + "/o", { s: S(pc.localDescription.sdp), m: S(JSON.stringify(Object.assign({ cl: 1 }, my))), at: I(srv()) });
                 const oid = made.name.split("/").pop(), until = Date.now() + wait; if (posted && mine === job) posted();
                 while (Date.now() < until) {
                     await sleep(1800); if (mine !== job) break;
-                    const a = (await list("vs/" + room, "a", 10)).find((x) => x.o === oid);
+                    const as = (await list("vs/" + room, "a", 20)).filter((x) => x.o === oid), a = as.find((x) => x.s.length > 9); if (!a && as.some((x) => x.age > CLAIM)) throw new Error("link");
                     if (a) {
                         await pc.setRemoteDescription({ type: "answer", sdp: a.s }); await opened(ch, 15000);
                         return liveSession(pc, ch, true, my, cleanOpp(parse(a.m)));
@@ -77,13 +110,14 @@
         }
         // 방 들어가기: 올라온 연결 정보에 답함. 연결이 안 되면 null
         async function join(room, offer, my, mine) {
+            if (!(await claim(room, offer, my))) return null; if (mine !== job) return null;
             const pc = peer();
             try {
                 const chP = new Promise((ok) => { pc.ondatachannel = (e) => ok(e.channel); });
                 await pc.setRemoteDescription({ type: "offer", sdp: offer.s });
                 await pc.setLocalDescription(await pc.createAnswer()); await gathered(pc);
                 if (mine !== job) { pc.close(); return null; }
-                await add("vs/" + room + "/a", { s: S(pc.localDescription.sdp), m: S(JSON.stringify(my)), o: S(offer.id), at: I(Date.now()) });
+                await add("vs/" + room + "/a", { s: S(pc.localDescription.sdp), m: S(JSON.stringify(my)), o: S(offer.id), at: I(srv()) });
                 const ch = await Promise.race([chP, sleep(15000).then(() => null)]); if (!ch) throw new Error("link");
                 await opened(ch, 8000);
                 const hm = parse(offer.m); return liveSession(pc, ch, false, hm, cleanOpp(hm));
@@ -102,7 +136,7 @@
         // 내 주행 올리기 (다른 사람이 겨룰 수 있게)
         async function upload(key, nick, t, car, d) {
             if (!(t >= 20 && t <= 900)) return false; const s = JSON.stringify(d); if (s.length > 100000) return false;
-            try { await add("gh/" + key + "/s", { n: S(nick), t: I(t * 1000), c: S(String(car).slice(0, 16)), d: S(s), at: I(Date.now()) }); return true; } catch { return false; }
+            try { await add("gh/" + key + "/s", { n: S(nick), t: I(t * 1000), c: S(String(car).slice(0, 16)), d: S(s), at: I(srv()) }); return true; } catch { return false; }
         }
 
         // ---- 랠리 단체전 (2~6명): 모두 방장에게만 연결하고, 방장이 위치를 나눠 줌. 자리(slot) 0 = 방장
@@ -196,8 +230,8 @@
         }
         // 방장: 빈자리 5개의 연결 정보를 올리고, 들어오는 사람을 받다가 출발. o = { wait, auto, better, lobby(n, names), go() 눌렀는지 }
         async function hostGroup(room, my, mine, o) {
-            const meta = Object.assign({ g: 1 }, my), s = groupSession(true, meta, my), seats = [];
-            const unused = () => { for (const x of seats) if (!x.used && x.id) { x.used = true; add("vs/" + room + "/a", { s: S("x"), m: S("x"), o: S(x.id), at: I(Date.now()) }).catch(() => {}); } };   // 남은 빈자리는 닫음
+            const meta = Object.assign({ g: 1, cl: 1 }, my), s = groupSession(true, meta, my), seats = [];
+            const unused = () => { for (const x of seats) if (!x.used && x.id) { x.used = true; add("vs/" + room + "/a", { s: S("x"), m: S("x"), o: S(x.id), at: I(srv()) }).catch(() => {}); } };   // 남은 빈자리는 닫음
             const quit = () => { unused(); for (const x of seats) if (!x.taken) x.pc.close(); };
             // 자리 하나를 만들어 올림. 겹쳐 들어오거나 대기실에서 나가 자리가 줄면 다시 만듦
             const newSeats = async (k) => {
@@ -205,7 +239,7 @@
                     const x = { pc: peer(), ch: null, id: "", used: false, taken: false, failed: false }; seats.push(x);
                     x.ch = x.pc.createDataChannel("vs"); await x.pc.setLocalDescription(await x.pc.createOffer()); await gathered(x.pc); return x;
                 }));
-                for (const x of made0) { if (mine !== job) break; const made = await add("vs/" + room + "/o", { s: S(x.pc.localDescription.sdp), m: S(JSON.stringify(meta)), at: I(Date.now()) }); x.id = made.name.split("/").pop(); }
+                for (const x of made0) { if (mine !== job) break; const made = await add("vs/" + room + "/o", { s: S(x.pc.localDescription.sdp), m: S(JSON.stringify(meta)), at: I(srv()) }); x.id = made.name.split("/").pop(); }
             };
             try {
                 await newSeats(MAX - 1);
@@ -221,7 +255,7 @@
                     else if (Date.now() - t0 > o.wait) { if (n > 1) break; quit(); s.close(); return null; }
                     let as; try { as = await list("vs/" + room, "a", 20); } catch { continue; }
                     for (const a of as) {
-                        const x = seats.find((y) => y.id === a.o); if (!x || x.used || a.s === "x") continue; x.used = true;
+                        const x = seats.find((y) => y.id === a.o); if (!x || x.used || a.s === "x") continue; if (a.s === "c") { if (a.age > CLAIM && !as.some((y) => y.o === a.o && y.s.length > 9)) { x.used = x.failed = true; x.pc.close(); } continue; } x.used = true;
                         (async () => { try { await x.pc.setRemoteDescription({ type: "answer", sdp: a.s }); await opened(x.ch, 12000); x.taken = true; if (mine === job && s.lobby) s.add(x.pc, x.ch, parse(a.m)); else x.pc.close(); } catch { x.failed = true; x.pc.close(); } })();
                     }
                     if (s.count() === 1 && o.better && (await o.better(seats.map((x) => x.id)))) { quit(); s.close(); return null; }
@@ -239,13 +273,14 @@
             for (let k = 0; k < (quick ? 2 : 5) && mine === job; k++) {
                 const free = (await waiting(room)).filter((x) => parse(x.m).g && !tried.has(x.id)); if (!free.length) { if (quick || ++none > 4) return null; await sleep(1500); k--; continue; }   // 방장이 자리를 다시 만드는 중일 수 있음
                 const offer = free[Math.floor(Math.random() * Math.min(5, free.length))]; tried.add(offer.id);
+                if (!(await claim(room, offer, my))) { k--; continue; }   // 다른 사람이 먼저 맡음 → 다른 자리로
                 const hm = parse(offer.m), s = groupSession(false, hm, my), pc = peer();
                 try {
                     const chP = new Promise((ok) => { pc.ondatachannel = (e) => ok(e.channel); });
                     await pc.setRemoteDescription({ type: "offer", sdp: offer.s });
                     await pc.setLocalDescription(await pc.createAnswer()); await gathered(pc);
                     if (mine !== job) { pc.close(); return null; }
-                    await add("vs/" + room + "/a", { s: S(pc.localDescription.sdp), m: S(JSON.stringify(my)), o: S(offer.id), at: I(Date.now()) });
+                    await add("vs/" + room + "/a", { s: S(pc.localDescription.sdp), m: S(JSON.stringify(my)), o: S(offer.id), at: I(srv()) });
                     const ch = await Promise.race([chP, sleep(10000).then(() => null)]); if (!ch) throw new Error("link");
                     let started = false; s.go = () => { started = true; }; s.lobby = lobby; s.bind(pc, ch);
                     await opened(ch, 6000); lobby(0, []);
@@ -271,7 +306,7 @@
         // ---- 화면
         let place = () => {};
         function close() { job++; if (panel) { panel.remove(); panel = null; } }
-        function open() {
+        function open(browse) {   // browse = 처음 화면에서 방 목록만 봄
             close(); const d = document.createElement("div"); panel = d;
             place = () => {   // 창 크기나 방향이 바뀌어도 다시 맞춤
             const cv = G.el.querySelector("canvas"), cr = cv.getBoundingClientRect(), er = G.el.getBoundingClientRect(), pt = cr.height > cr.width, fz = Math.max(13, Math.round(Math.min(cr.height / 34, cr.width / 26)));
@@ -280,34 +315,53 @@
             const el = (tag, css, text) => { const e = document.createElement(tag); e.style.cssText = css || ""; if (text != null) e.textContent = text; return e; };
             const BT = "padding:8px 10px;border-radius:8px;border:none;background:#ffd479;color:#1a1d2a;font:inherit;font-weight:700;cursor:pointer";
             const IN = "padding:7px 9px;border-radius:8px;border:none;font:inherit;min-width:0";
-            d.appendChild(el("div", "font-weight:800;color:#ffd479;font-size:1.15em", "온라인 대전 · " + G.course()));
+            const top = el("div", "display:flex;align-items:center;gap:8px;position:sticky;top:0"); top.appendChild(el("div", "flex:1;min-width:0;font-weight:800;color:#ffd479;font-size:1.15em", browse ? "온라인 대전 · 열린 방" : "온라인 대전 · " + G.course())); d.appendChild(top);
             const nick = el("input", IN + ";width:100%;box-sizing:border-box;margin-top:8px"); nick.maxLength = 12; nick.placeholder = "닉네임 (1~12자)"; nick.value = G.load("nick", "");
             const code = el("input", IN + ";width:6.5em"); code.maxLength = 4; code.inputMode = "numeric"; code.placeholder = "방 번호";
-            const quick = el("button", BT + ";width:100%;margin-top:8px", "빠른 대전 (코스는 먼저 기다린 사람의 것)"), make = el("button", BT, "방 만들기"), enter = el("button", BT, "방 들어가기"), ghost = el("button", BT + ";width:100%;margin-top:8px", "다른 사람 기록과 겨루기"), shut = el("button", BT + ";background:#3a4060;color:#fff;margin-top:8px", "닫기");
-            const row = el("div", "display:flex;gap:6px;margin-top:8px;flex-wrap:wrap"); row.append(make, code, enter);
-            const msg = el("div", "margin-top:8px;color:#9fd;min-height:2.9em");
-            d.append(nick, quick, row, ghost, msg, shut, el("div", "margin-top:6px;opacity:.6;font-size:.8em", "대전에서 완주하면 닉네임 · 기록 · 주행 경로가 공개 저장됩니다 (다른 사람이 겨룰 수 있게). 연결할 때 상대에게 내 인터넷 주소(IP)가 전달될 수 있습니다."));
+            const quick = el("button", BT + ";width:100%;margin-top:8px", "빠른 대전 (코스는 먼저 기다린 사람의 것)"), make = el("button", BT + ";width:100%;margin-top:8px;background:#7ee0a0", "방 만들기"), enter = el("button", BT, "방 들어가기"), ghost = el("button", BT + ";width:100%;margin-top:8px", "다른 사람 기록과 겨루기"), shut = el("button", BT + ";background:#3a4060;color:#fff;min-height:40px;white-space:nowrap", "닫기");
+            const row = el("div", "display:flex;gap:6px;margin-top:8px;flex-wrap:wrap"); row.append(code, enter);
+            const msg = el("div", "margin-top:8px;color:#9fd");
+            const box = el("div", "margin-top:8px;background:#1a1f34;border-radius:10px;padding:8px 10px"), head = el("div", "display:flex;justify-content:space-between;font-weight:700", "열린 방"), rl = el("div", "margin-top:4px"), pick = el("div"); box.append(head, rl);
+            const pub = el("label", "display:flex;align-items:center;gap:8px;min-height:36px;cursor:pointer"), pubC = el("input", "width:20px;height:20px"); pubC.type = "checkbox"; pubC.checked = G.load("vsPub", 1) !== 0; pubC.onchange = () => G.save("vsPub", pubC.checked ? 1 : 0); pub.append(pubC, el("span", "", "내 방을 목록에 보이기 (끄면 방 번호로만 들어옴)"));
+            if (browse) pick.append(box, row, el("div", "margin-top:8px;opacity:.75;font-size:.9em", "방을 만들려면 고갯길이나 랠리 코스를 고른 뒤 [대전]을 누르세요")); else pick.append(box, make, pub, quick, row, ghost);
+            top.appendChild(shut); d.append(nick, msg, pick, el("div", "margin-top:6px;opacity:.6;font-size:.8em", "방을 목록에 보이면 닉네임 · 코스가 공개됩니다. 대전에서 완주하면 닉네임 · 기록 · 주행 경로가 공개 저장됩니다 (다른 사람이 겨룰 수 있게). 연결할 때 상대에게 내 인터넷 주소(IP)가 전달될 수 있습니다."));
+            // 방 목록: 창이 열려 있고 고르는 중일 때만 4초마다 새로 읽음
+            let busy = false, sig = null;
+            const draw = (L, t) => {
+                const k = L ? JSON.stringify(L) : t; if (k === sig) return; sig = k; rl.textContent = ""; head.textContent = "열린 방" + (L && L.length ? " " + L.length + "개" : "");
+                if (!L || !L.length) { rl.appendChild(el("div", "opacity:.75", L ? "지금 열린 방이 없습니다 · 방이 생기면 여기에 바로 나타납니다" : t)); return; }
+                for (const r of L) { const b = el("button", "display:flex;align-items:center;gap:8px;width:100%;min-height:48px;margin-top:6px;padding:6px 10px;border:none;border-radius:8px;background:#2b3250;color:#fff;font:inherit;text-align:left;cursor:pointer"), t1 = el("span", "flex:1;min-width:0"); b.dataset.room = r.r; t1.append(el("b", "display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap", r.nick + "님의 방"), el("span", "display:block;font-size:.86em;color:#aab0c8;overflow:hidden;text-overflow:ellipsis;white-space:nowrap", r.name)); b.append(t1, el("span", "white-space:nowrap", r.c + "/" + r.max + "명"), el("span", "white-space:nowrap;color:#ffd479;font-weight:700", "들어가기")); b.onclick = () => enterRoom(r.r, r.gm); rl.appendChild(b); }
+            };
+            (async () => {
+                draw(null, "방을 찾는 중…");
+                while (panel === d) {
+                    if (!busy && !document.hidden) {
+                        if (!navigator.onLine) draw(null, "인터넷 연결이 없습니다");
+                        else try { const L = await rooms(); if (panel === d && !busy) draw(L); } catch (e) { draw(null, e.message === "rules" ? "서버가 방 목록 읽기를 막았습니다" : "방 목록을 불러오지 못했습니다 · 다시 시도하는 중"); }
+                    }
+                    for (let k = 0; k < 8 && panel === d; k++) await sleep(500);
+                }
+            })();
             for (const i of [nick, code]) for (const t of ["keydown", "keyup"]) i.addEventListener(t, (e) => e.stopPropagation());
             const startB = el("button", BT + ";width:100%;margin-top:8px;display:none;background:#7ee0a0", "출발"); let pressed = false; startB.onclick = () => { pressed = true; startB.style.display = "none"; }; msg.after(startB);
-            const btns = [quick, make, enter, ghost];
             const rec = (my) => (my.gm === "rally" ? recGroup(my) : recSession(my));
             const hostLobby = (head, say) => (n, names) => { if (n < 2) pressed = false; say(head + " · " + n + "/6명" + (names.length ? " (" + names.join(", ") + ")" : "")); if (mine0 === job) startB.style.display = n > 1 && !pressed ? "" : "none"; };
             const guestLobby = (say) => (n, names) => say(n ? "방장이 출발하기를 기다리는 중 · " + n + "/6명 (" + (names || []).join(", ") + ")" : "들어갔습니다 · 방장이 출발하기를 기다리는 중…");
             let mine0 = 0;
-            const run = async (fn) => {
+            const run = async (fn, gm) => {
                 const n = G.nick(nick.value); if (!n) { msg.textContent = "닉네임을 1~12자로 적어 주세요"; return; }
                 if (!navigator.onLine) { msg.textContent = "인터넷 연결이 없습니다"; return; }
-                G.save("nick", n); const mine = ++job; mine0 = mine; pressed = false; btns.forEach((b) => { b.disabled = true; b.style.opacity = 0.5; });
+                G.save("nick", n); const mine = ++job; mine0 = mine; pressed = false; busy = true; pick.style.display = "none"; nick.style.display = "none"; shut.textContent = "그만두기"; d.scrollTop = 0;
                 const say = (t) => { if (mine === job) msg.textContent = t; };
                 try {
-                    const s = await fn(Object.assign(G.meta(), { nick: n }), mine, say);
+                    const s = await fn(Object.assign(G.meta(gm), { nick: n }), mine, say);
                     if (mine !== job) { if (s) s.close(); return; }
                     if (s) { s.nick = n; close(); sess = s; G.start(s); return; }
                 } catch (e) {
                     say(e.message === "rules" ? "서버에 대전 저장 위치가 아직 열려 있지 않습니다" : e.message === "gone" ? "방장이 방을 닫았습니다" : e.message === "link" ? "상대와 직접 연결하지 못했습니다 (통신망이 막았을 수 있음)" : "연결하지 못했습니다 · 잠시 뒤 다시 해 보세요");
                     if (e.message !== "rules" && e.message !== "link" && e.message !== "gone") console.warn("vs", e.message);
                 }
-                if (mine === job) { startB.style.display = "none"; btns.forEach((b) => { b.disabled = false; b.style.opacity = 1; }); }
+                if (mine === job) { startB.style.display = "none"; busy = false; pick.style.display = ""; nick.style.display = ""; shut.textContent = "닫기"; }
             };
             quick.onclick = () => run(async (my, mine, say) => {
                 const room = "q" + my.gm; say("기다리는 사람을 찾는 중…");
@@ -330,21 +384,27 @@
                 say("상대가 없어 기록을 불러오는 중…"); return recSession(my);
             });
             make.onclick = () => run(async (my, mine, say) => {
-                const n = String(1000 + Math.floor(Math.random() * 9000)); say("방을 만드는 중…");
-                if (my.gm === "rally") {
-                    const h = await hostGroup("r" + n, my, mine, { wait: 175000, auto: 0, go: () => pressed, lobby: hostLobby("방 번호 " + n + " · 다 모이면 [출발]", say) });
-                    if (!h) say("들어온 사람이 없습니다"); return h;
-                }
-                const s = await host("r" + n, my, 180000, mine, null, () => say("방 번호 " + n + " · 친구에게 알려 주세요 (3분 동안 기다림, [닫기]로 취소)")); if (!s) say("들어온 사람이 없습니다"); return s;
+                const n = String(1000 + Math.floor(Math.random() * 9000)), show = pubC.checked, ad = show ? announce(n, my, mine) : { set() {}, close() {} }; say("방을 만드는 중…");
+                try {
+                    for (let k = 0; k < 5 && mine === job; k++) {   // 연결 정보는 3분이 지나면 낡으므로 같은 번호로 새로 올림 (최대 15분)
+                        let h;
+                        if (my.gm === "rally") { const lb = hostLobby("방 번호 " + n + " · 다 모이면 [출발]", say); h = await hostGroup("r" + n, my, mine, { wait: 175000, auto: 0, go: () => pressed, lobby: (c, names) => { lb(c, names); ad.set(c); } }); }
+                        else h = await host("r" + n, my, 175000, mine, null, () => { ad.set(1); say("방 번호 " + n + (show ? " · 방 목록에 올라갔습니다" : " · 친구에게 번호를 알려 주세요") + " · 들어올 사람을 기다리는 중…"); }).catch((e) => { if (e.message !== "link") throw e; say("들어오던 사람과 연결되지 않아 다시 기다립니다…"); return null; });   // 한 사람과 연결이 안 돼도 방은 닫지 않음
+                        if (h || mine !== job) return h;
+                    }
+                    say("15분 동안 들어온 사람이 없어 방을 닫았습니다"); return null;
+                } finally { ad.close(); }
             });
-            enter.onclick = () => run(async (my, mine, say) => {
-                const n = code.value.trim(); if (!/^\d{4}$/.test(n)) { say("방 번호 4자리를 적어 주세요"); return null; }
-                say("방을 찾는 중…"); let w = await waiting("r" + n); for (let k = 0; k < 2 && !w.length && mine === job; k++) { await sleep(1500); w = await waiting("r" + n); } if (!w.length) { say("들어갈 방이 없습니다 (이미 출발했거나, 방을 만든 지 3분이 지났으면 새로 만들어 달라고 하세요)"); return null; }
-                say("연결 중…"); if (parse(w[0].m).g) { const g = await joinGroup("r" + n, my, mine, guestLobby(say)); if (!g) say("방에 빈자리가 없습니다"); return g; }
-                const s = await join("r" + n, w[0], my, mine); if (!s) say("상대와 직접 연결하지 못했습니다"); return s;
-            });
+            const enterRoom = (n, gm) => run(async (my, mine, say) => {
+                if (!/^[1-9]\d{3}$/.test(n)) { say("방 번호 4자리를 적어 주세요"); return null; }
+                say("방을 찾는 중…"); let w = await waiting("r" + n); for (let k = 0; k < 2 && !w.length && mine === job; k++) { await sleep(1500); w = await waiting("r" + n); } if (!w.length) { say("들어갈 방이 없습니다 (이미 출발했거나 닫힌 방)"); return null; }
+                const hm = parse(w[0].m); if (hm.gm && hm.gm !== my.gm) my = Object.assign(G.meta(hm.gm), { nick: my.nick });   // 내 차는 그 방의 모드에서 고른 차로
+                say("연결 중…"); if (hm.g) { const g = await joinGroup("r" + n, my, mine, guestLobby(say)); if (!g) say("방에 빈자리가 없습니다"); return g; }
+                const s = await join("r" + n, w[0], my, mine); if (!s && mine === job) { let two = false; try { two = new Set((await list("vs/r" + n, "a", 20)).filter((x) => x.o === w[0].id).map((x) => parse(x.m).nick)).size > 1; } catch { /* 무시 */ } say(two ? "다른 사람이 먼저 들어갔습니다" : "상대와 직접 연결하지 못했습니다 (통신망이 막았을 수 있음)"); } return s;
+            }, gm);
+            enter.onclick = () => enterRoom(code.value.trim());
             ghost.onclick = () => run(async (my, mine, say) => { say("기록을 불러오는 중…"); return rec(my); });
-            shut.onclick = close;
+            shut.onclick = () => { if (busy) open(browse); else close(); };   // 기다리는 중이면 대기만 그만두고 방 목록으로
             G.el.appendChild(d);
         }
         return { open, close, upload, place: () => { if (panel) place(); }, isOpen: () => !!panel, end() { if (sess) { sess.close(); sess = null; } } };

@@ -979,13 +979,17 @@
         let VSM = null;
         const vsOk = (m) => !!(window.R3D_VS && window.RTCPeerConnection && !m.ghost && !m.free && !m.city);
         const vsMod = () => VSM || (VSM = window.R3D_VS({ base: RK.base, el, load, save, nick: rkNick,
-            meta: () => { const m = curMap(); return { gm: st.gm, i: st.mapI[st.gm], up: !!m.rev, wx: st.wx, rn: !!st.rn, car: curCar().id, paint: st.paint, key: rkKey(m) }; },
+            courseOf: (h) => {   // 방 목록에 보일 코스 이름. 대전할 수 없는 코스면 ""
+                const m = MAPS[h.gm] && MAPS[h.gm][h.i]; if (!m || !vsOk(m)) return ""; const w = m.mode === "touge" && h.wx && WX[h.wx] && ENVS[WX[h.wx]];
+                return ({ kr: "한국 고갯길", jp: "일본 고갯길", rally: "랠리" }[h.gm] || "") + " · " + m.name.replace(/ \(.*\)$/, "") + (h.up && m.road ? " · 오르막" : "") + (m.mode === "rally" ? (h.rn ? " · 밤" : "") : w ? " · " + w.name.split(" · ").pop() : "");
+            },
+            meta: (gm) => { const m = curMap(), P = carPool(gm || st.gm); return { gm: st.gm, i: st.mapI[st.gm], up: !!m.rev, wx: st.wx, rn: !!st.rn, car: (P.find((c) => c.id === st.carId[gm || st.gm]) || P[0]).id, paint: st.paint, key: rkKey(m) }; },
             course: () => curMap().name.replace(/ \(.*\)$/, "") + (curMap().rev ? " (오르막)" : ""),
             start: (ses) => {   // 들어간 쪽은 방을 만든 쪽의 코스 · 날씨를 따름
                 const h = ses.meta; if (MAPS[h.gm] && MAPS[h.gm][h.i]) { st.gm = h.gm; st.mapI[h.gm] = h.i; st.up = !!h.up; st.wx = WX[h.wx] !== undefined ? h.wx | 0 : 0; st.rn = !!h.rn; }
-                st.note = ""; AUD.fx.ui(1); newRace(ses).catch((er) => { st.mode = "error"; st.err = String(er.message || er); });
+                st.pk = null; st.note = ""; AUD.fx.ui(1); newRace(ses).catch((er) => { st.mode = "error"; st.err = String(er.message || er); });
             } }));
-        const vsOpen = () => { rkHide(); vsMod().open(); };
+        const vsOpen = (browse) => { rkHide(); vsMod().open(browse); };
         const vsEnd = () => { if (VSM) { VSM.close(); VSM.end(); } };
         const curCar = () => { const P = carPool(st.gm); return P.find((c) => c.id === st.carId[st.gm]) || P[0]; };
         const CWX = [null, { name: "도시 · 비 오는 밤", rain: true, wet: true, fogF: 300 }, { name: "도시 · 새벽", from: "t_dawn" }, { name: "도시 · 노을", from: "t_dusk" }];
@@ -2356,6 +2360,7 @@
                 screen: () => (st.mode === "menu" ? (st.pk ? "home" : "course") : st.mode === "race" ? (race && race.phase === "done" ? "done" : "race") : st.mode === "error" ? (glLost || !renderer ? "" : "error") : st.mode === "gen" ? "gen" : ""),
                 rev: () => { const R = race0(), V = R && R.vs; return [rev, st.gm, st.mapI[st.gm], st.pk ? st.pk.lv + "." + st.pk.i : "", curCar().id, st.snd, st.view, st.q, st.vm, st.vs, !!st.tilt, R ? !!R.sum : "", V ? [V.kind, V.lost, V.meAgain, V.left].join() : ""].join(); },
                 pick: () => (st.pk.lv === 2 ? PTYPE[st.pk.md] : PICK[st.pk.lv]), last: () => (load("gm", null) ? QN2(curMap()) + " · " + MODE_N[st.gm].split(" · ").slice(0, 3).join(" · ") : ""), resume: () => { st.pk = null; AUD.fx.ui(1); setMode(st.gm); menuBgm(); },
+                canVs: !!(window.R3D_VS && window.RTCPeerConnection), rooms: () => vsOpen(true),
                 closeNet: () => { rkHide(); if (VSM) VSM.close(); },
                 course() {
                     const map = curMap(), E = envOf(map), NC = map.free && netCourses(), C = NC ? null : preview(map), L = [], n = MAPS[st.gm].length, md = MODE_N[st.gm].split(" · "), b = bestOf(map);
