@@ -2426,15 +2426,15 @@ ${B("z", "◀ 길", "", 'class="fk l" data-if=free')}${B("x", "길 ▶", "", 'cl
             const press = (b, on) => { b.busy = on; b.classList.toggle("on", on); (on ? key : keyup)(ev(b.dataset.k)); };
             const over = (b, e) => { if (b.hidden) return false; const r = b.getBoundingClientRect(); return e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom; };
             root.querySelectorAll("button[data-k]").forEach((b) => {
-                const hold = "hold" in b.dataset; let id = null, cur = null, extra = null;
-                const up = (e) => { if (id === null || (e && e.pointerId !== id)) return; id = null; if (extra) press(extra, false); if (cur) press(cur, false); cur = extra = null; };
-                b.addEventListener("pointerdown", (e) => { e.preventDefault(); if (id !== null || b.busy) return; id = e.pointerId; try { b.setPointerCapture(id); } catch { /* 무시 */ } cur = b; press(b, true); if (!hold) setTimeout(() => up(), 120); });
+                const hold = "hold" in b.dataset, fingers = new Map();   // 이 단추에서 시작한 손가락 → 지금 누르고 있는 단추
+                const drop = (id) => { const f = fingers.get(id); if (!f) return; fingers.delete(id); if (f.extra) press(f.extra, false); press(f.cur, false); };
+                b.addEventListener("pointerdown", (e) => { e.preventDefault(); const id = e.pointerId; if (b.busy) return; drop(id); try { b.setPointerCapture(id); } catch { /* 무시 */ } fingers.set(id, { cur: b, extra: null }); press(b, true); if (!hold) setTimeout(() => drop(id), 120); });
                 b.addEventListener("pointermove", (e) => {
-                    if (e.pointerId !== id || !cur) return;
-                    if (b.classList.contains("st")) { const t = [...root.querySelectorAll(".st")].find((x) => x !== cur && !x.busy && over(x, e)); if (t) { press(cur, false); cur = t; press(t, true); } }
-                    else if (b.classList.contains("gas")) { const d = q(".dr"), on = over(d, e); if (on && !extra && !d.busy) { extra = d; press(d, true); } else if (!on && extra) { press(extra, false); extra = null; } }
+                    const f = fingers.get(e.pointerId); if (!f) return;
+                    if (b.classList.contains("st")) { const t = [...root.querySelectorAll(".st")].find((x) => x !== f.cur && !x.busy && over(x, e)); if (t) { press(f.cur, false); f.cur = t; press(t, true); } }
+                    else if (b.classList.contains("gas")) { const d = q(".dr"), on = over(d, e); if (on && !f.extra && !d.busy) { f.extra = d; press(d, true); } else if (!on && f.extra) { press(f.extra, false); f.extra = null; } }
                 });
-                ups.push(() => up()); for (const t of ["pointerup", "pointercancel", "lostpointercapture"]) b.addEventListener(t, up);
+                ups.push(() => [...fingers.keys()].forEach(drop)); for (const t of ["pointerup", "pointercancel", "lostpointercapture"]) b.addEventListener(t, (e) => drop(e.pointerId));
                 b.addEventListener("contextmenu", (e) => e.preventDefault());
             });
             // 기울여 핸들: 휴대폰을 운전대처럼 돌림 — 가로 · 세로 어느 쪽으로 들어도 됨 (중력 방향으로 각도를 잼 · 3° 까지는 0, 25° 에서 끝까지)
@@ -2451,9 +2451,15 @@ ${B("z", "◀ 길", "", 'class="fk l" data-if=free')}${B("x", "길 ▶", "", 'cl
                 if (kk === last) return; last = kk; blur(); root.dataset.s = s; root.classList.toggle("port", port()); root.classList.toggle("auto", !!st.auto); ph = 0;
                 root.querySelectorAll("[data-if]").forEach((b) => { b.hidden = !F[b.dataset.if]; });
             };
-            if (load("tilt", false) === true && window.DeviceMotionEvent && !window.DeviceMotionEvent.requestPermission) tiltSet(true);
+            // 저장해 둔 기울이기 다시 켜기. 허락을 묻는 브라우저(아이폰 · 새 크롬)는 바로 안 되면 처음 화면을 누를 때 다시 물음
+            let retryTilt = null;
+            if (load("tilt", false) === true && window.DeviceMotionEvent) {
+                const D = window.DeviceMotionEvent, ask = () => D.requestPermission().then((r) => { if (r === "granted" && PAD && load("tilt", false) === true) tiltSet(true); });
+                if (!D.requestPermission) tiltSet(true);
+                else ask().catch(() => { retryTilt = () => { removeEventListener("click", retryTilt, true); ask().catch(() => { /* 무시 */ }); }; addEventListener("click", retryTilt, true); });
+            }
             sync(); const iv = setInterval(sync, 150); addEventListener("blur", blur);
-            PAD = { tilt, h: () => ph || (ph = Math.max(120, (root.querySelector(".gas").getBoundingClientRect().height || 112) + 24, race && race.free ? (root.querySelector(".st").getBoundingClientRect().height || 78) + 84 : 0)), off() { clearInterval(iv); removeEventListener("blur", blur); removeEventListener("devicemotion", onMo); root.remove(); PAD = null; } };
+            PAD = { tilt, h: () => ph || (ph = Math.max(120, (root.querySelector(".gas").getBoundingClientRect().height || 112) + 24, race && race.free ? (root.querySelector(".st").getBoundingClientRect().height || 78) + 84 : 0)), off() { clearInterval(iv); if (retryTilt) removeEventListener("click", retryTilt, true); removeEventListener("blur", blur); removeEventListener("devicemotion", onMo); root.remove(); PAD = null; } };
         }
         function peek() {
             const R = race; return { mode: st.mode, view: st.view, gm: st.gm, mapI: st.mapI[st.gm], sprites: ATL.count, msg: st.msg, err: st.err, note: st.note || "", snd: st.snd, radio: { busy: RADIO.busy, on: !!RADIO.el, msg: st.radioErr > 0 ? st.radioMsg || "" : "" },
