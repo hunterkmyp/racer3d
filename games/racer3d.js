@@ -810,7 +810,7 @@
         const setVol = () => AUD.setVol(st.vm / 10, st.vs / 10);
         const bgmStart = () => { AUD.music.stop(); if (st.snd === "music") playSong(); else if (st.snd === "radio") radioOn(false); };
         const bgmStop = () => { AUD.music.stop(); RADIO.gen++; RADIO.again = false; radioOff(); };   // gen: 기다리던 라디오 시도를 무효로 함
-        const st = { keyHelp: load("keyHelp", true) !== false, sndM: ((v) => (v === "music" || v === "off" ? v : v === "radio" ? "music" : null))(load("snd", "")) || (load("music", true) ? "music" : "off"), sndC: /^(off|music)$/.test(load("sndC", "radio")) ? load("sndC", "radio") : "radio", vm: clamp(load("vm", 10) | 0, 0, 10), vs: clamp(load("vs", 10) | 0, 0, 10), volT: 0, radioErr: 0, songI: clamp(load("songI", 0) | 0, 0, 839), q: clamp(load("q2", window.matchMedia && matchMedia("(pointer: coarse)").matches ? 1 : 2) | 0, 0, 3), qSet: load("q2", null) != null, diff: clamp(load("diff", 1) | 0, 0, 2), wx: clamp(load("wx", 0) | 0, 0, WX.length - 1), paint: clamp(load("paint", 0) | 0, 0, PAINT.length - 1), gsel: clamp(load("gsel", 0) | 0, 0, 3), rn: !!load("rn", false), gfx: 1, mode: "load", gm: MODES.includes(load("gm", "kr")) ? load("gm", "kr") : "kr", pk: { lv: 0, i: 0 }, up: !!load("up", false), cwx: clamp(load("cwx", 0) | 0, 0, 3), mapI: (() => { const o = load("mapI", {}), r = {}; for (const g of Object.keys(MAPS)) { const v = o && typeof o === "object" ? o[g] : 0, n = MAPS[g].length; r[g] = typeof v === "number" && isFinite(v) ? ((Math.floor(v) % n) + n) % n : 0; } return r; })(), carId: Object.assign({ jp: "j_hayate", kr: "k_hanul", gjp: "j_hayate", gkr: "k_hanul", rally: "j_fujin", grally: "j_fujin", city: "j_tsuba", gcity: "j_tsuba" }, load("carId", {})), car: load("car", 0), view: clamp(load("view", 0) | 0, 0, 2), music: load("music", true), msg: "그래픽 불러오는 중...", err: "" };
+        const st = { auto: load("autoGas", false) === true, keyHelp: load("keyHelp", true) !== false, sndM: ((v) => (v === "music" || v === "off" ? v : v === "radio" ? "music" : null))(load("snd", "")) || (load("music", true) ? "music" : "off"), sndC: /^(off|music)$/.test(load("sndC", "radio")) ? load("sndC", "radio") : "radio", vm: clamp(load("vm", 10) | 0, 0, 10), vs: clamp(load("vs", 10) | 0, 0, 10), volT: 0, radioErr: 0, songI: clamp(load("songI", 0) | 0, 0, 839), q: clamp(load("q2", window.matchMedia && matchMedia("(pointer: coarse)").matches ? 1 : 2) | 0, 0, 3), qSet: load("q2", null) != null, diff: clamp(load("diff", 1) | 0, 0, 2), wx: clamp(load("wx", 0) | 0, 0, WX.length - 1), paint: clamp(load("paint", 0) | 0, 0, PAINT.length - 1), gsel: clamp(load("gsel", 0) | 0, 0, 3), rn: !!load("rn", false), gfx: 1, mode: "load", gm: MODES.includes(load("gm", "kr")) ? load("gm", "kr") : "kr", pk: { lv: 0, i: 0 }, up: !!load("up", false), cwx: clamp(load("cwx", 0) | 0, 0, 3), mapI: (() => { const o = load("mapI", {}), r = {}; for (const g of Object.keys(MAPS)) { const v = o && typeof o === "object" ? o[g] : 0, n = MAPS[g].length; r[g] = typeof v === "number" && isFinite(v) ? ((Math.floor(v) % n) + n) % n : 0; } return r; })(), carId: Object.assign({ jp: "j_hayate", kr: "k_hanul", gjp: "j_hayate", gkr: "k_hanul", rally: "j_fujin", grally: "j_fujin", city: "j_tsuba", gcity: "j_tsuba" }, load("carId", {})), car: load("car", 0), view: clamp(load("view", 0) | 0, 0, 2), music: load("music", true), msg: "그래픽 불러오는 중...", err: "" };
         const cityNow = () => !!((st.mode === "race" && race ? race.map : curMap()) || {}).city;   // 밤 드라이브: 라디오 · 게임 음악 · 고갯길·랠리: 게임 음악만
         Object.defineProperty(st, "snd", { get: () => (cityNow() ? st.sndC : st.sndM), set: (v) => { if (cityNow()) st.sndC = v === "radio" || v === "music" ? v : "off"; else st.sndM = v === "music" ? "music" : "off"; } });
         const sndKey = () => (cityNow() ? "sndC" : "snd");
@@ -1868,7 +1868,7 @@
             const go = R.phase !== "count";
             // 내 차
             if (R.vs) vsBoost(R, dt); const bk = R.bk || 0;
-            const thr = go && !me.fin && (keys.ArrowUp || keys.w) ? 1 : 0, brk = go && !me.fin && (keys.ArrowDown || keys.s) ? 1 : 0;
+            const brk = go && !me.fin && (keys.ArrowDown || keys.s) ? 1 : 0, thr = go && !me.fin && (keys.ArrowUp || keys.w || (st.auto && PAD && !brk)) ? 1 : 0;
             const sIn = me.fin ? 0 : clamp(((keys.ArrowRight || keys.d) ? 1 : 0) - ((keys.ArrowLeft || keys.a) ? 1 : 0) + (st.tilt ? st.axis || 0 : 0), -1, 1);
             me.steer += (sIn - me.steer) * Math.min(1, dt * (sIn ? 6 : 9));
             // 드리프트: 핸들을 꺾은 채 브레이크(↓)나 Space 를 톡 → 차 뒤가 미끄러짐. 핸들을 풀거나 느려지면 끝
@@ -2094,8 +2094,9 @@
             if (R.ai[0] && !R.ai[0].gone && (R.battle || R.vs) && !(R.vs && R.vs.group) && R.phase !== "count" && !me.fin) { const gap = R.ai[0].s - me.s, ahead = gap < 0; const who = R.vs && R.vs.opp ? R.vs.opp.nick : "라이벌"; txt(ahead ? `${who}보다 ${Math.round(-gap)}m 앞` : `${who}까지 ${Math.round(gap)}m`, W / 2, CO + 46, ahead ? "#7ee0a0" : "#ff6b81", 11, "center"); }
             if (R.ghost && R.phase !== "count" && !me.fin) { const gap = R.ghost.s - me.s; txt(gap > 0 ? `고스트까지 ${Math.round(gap)}m` : `고스트보다 ${Math.round(-gap)}m 앞`, W / 2, CO + 46, gap > 0 ? "#ff6b81" : "#7ee0a0", 11, "center"); } else if (R.map.ghost && !R.ghost && R.phase !== "count" && !me.fin) txt("내 기록 없음 · 이번 판이 고스트가 됨", W / 2, CO + 46, "#cfe", 11, "center");
             if (RADIO.el) RADIO.el.muted = !!st.paused || !!(window.Chip && Chip.isMuted && Chip.isMuted());
-            if (st.volT > 0) { st.volT -= 1 / 60; txt("♪ " + st.volS, W - 8, 122, "#cfe", 11, "right", RW); }
-            if (st.radioErr > 0) { st.radioErr -= 1 / 60; txt(st.radioMsg || "라디오를 틀 수 없음", W - 8, 108, "#ff8a8a", 11, "right", PT ? RW : 300); } else if (R.songT > 0) txt(st.snd === "radio" ? "라디오 · " + RADIO.name : "♪ " + AUD.music.name(), W - 8, 108, "#ffd479", 11, "right", RW);
+            const NX = PAD ? W / 2 : W - 8, NY = PAD ? (PT ? H - BY - 62 : H - 44) : 108, NA = PAD ? "center" : "right", NW = PAD ? 170 : RW;
+            if (st.volT > 0) { st.volT -= 1 / 60; txt("♪ " + st.volS, NX, NY + (PAD ? -14 : 14), "#cfe", 11, NA, NW); }
+            if (st.radioErr > 0) { st.radioErr -= 1 / 60; txt(st.radioMsg || "라디오를 틀 수 없음", NX, NY, "#ff8a8a", 11, NA, PAD || PT ? NW : 300); } else if (R.songT > 0) txt(st.snd === "radio" ? "라디오 · " + RADIO.name : "♪ " + AUD.music.name(), NX, NY, "#ffd479", 11, NA, NW);
             if (!R.battle && !me.fin && Math.abs(me.lat) > ROAD_W / 2 + 0.3 && Math.floor(R.t * 3) % 2) txt("코스 이탈 · 감속", W / 2, CO + 138, "#ffb86b", 13, "center");
             txt(fmtT(Math.max(0, me.fin || R.t)), 10, 46, "#fff", 11);
             if (!R.free) txt(`남은 ${Math.max(0, (C.L - 12 - me.s) / 1000).toFixed(2)}km`, 10, 60, "#cfe", 11);
@@ -2135,7 +2136,7 @@
             if (st.keyHelp && !PT) { const L = [["↑ ↓", "가속 · 브레이크"], ["← →", "핸들"], ["Space", "드리프트"], ...(R.free ? [["Z X", "갈림길 좌 · 우"]] : []), ["C", "시점"], ["R", "길 가운데로"], ["B", R.map.city ? "라디오 · 음악 · 끔" : "음악 켬 · 끔"], ["- =", "음악 크기"], ["9 0", "효과음 크기"], ["N", R.map.city ? "다음 방송" : "다음 곡"], ["Q", "메뉴로"], ["H", "이 설명 숨김"]];
                 hx.fillStyle = "#0008"; hx.fillRect(W - 132, 113, 128, L.length * 12 + 4); L.forEach(([a, b], k) => { txt(a, W - 129, 124 + k * 12, "#ffd479", 11); txt(b, W - 7, 124 + k * 12, "#e8e4f0", 11, "right", 84); }); }
             else if (!PAD) txt("H 단축키", W - 7, 124, "#ffffff88", 11, "right");
-            { const now = performance.now(); FPSM.n++; if (now - FPSM.t > 500) { FPSM.v = Math.round(FPSM.n * 1000 / (now - FPSM.t)); FPSM.n = 0; FPSM.t = now; } txt(`${FPSM.v} fps`, PT ? W - 6 : W / 2, H - 5, "#ffffff77", 8, PT ? "right" : "center"); }   // 화면 아래 가운데: 1초에 그리는 장 수
+            { const now = performance.now(); FPSM.n++; if (now - FPSM.t > 500) { FPSM.v = Math.round(FPSM.n * 1000 / (now - FPSM.t)); FPSM.n = 0; FPSM.t = now; } if (!PAD) txt(`${FPSM.v} fps`, PT ? W - 6 : W / 2, H - 5, "#ffffff77", 8, PT ? "right" : "center"); }   // 화면 아래 가운데: 1초에 그리는 장 수
             drawMinimap(R);
             if (C.real) txt(C.rel ? "© OpenStreetMap contributors · Copernicus DEM (DLR · Airbus)" : "© OpenStreetMap contributors", 6, H - 5, "#ffffffaa", 11, "left", 205);   // 왼쪽 아래 (오른쪽 아래는 [☰ 메뉴] 손잡이에 가려짐)
             if (!R.free) txt(`${C.startName || "출발"} → ${C.endName || "도착"}`, W - 8, 94, "#ddd", 11, "right", PT ? RW : 200);
@@ -2330,6 +2331,7 @@
             rev++;
             if (n === "snd") { st.snd = v; if (st.snd === "radio" && !navigator.onLine) { st.snd = "music"; st.radioErr = 3; st.radioMsg = "인터넷이 안 됨 → 게임 음악"; if (UI) UI.toast(st.radioMsg); } save(sndKey(), st.snd); bgmStop(); st.note = "배경 소리: " + { music: "게임 음악", radio: "라디오 (온라인)", off: "끔" }[st.snd]; if (st.mode === "race" && race && race.phase !== "done") { bgmStart(); if (st.paused) hush(true); } else menuBgm(); return; }
             if (n === "tilt") { if (PAD) PAD.tilt(!!v); return; }
+            if (n === "auto") { st.auto = !!v; save("autoGas", st.auto); rev++; return; }
             if (n === "full") { const d = document.documentElement; if (document.fullscreenElement) document.exitFullscreen(); else if (d.requestFullscreen) d.requestFullscreen().catch(() => {}); return; }
             if (n === "up" || n === "rn" || n === "keyHelp") v = !!v;
             st[n] = v; save(n === "q" ? "q2" : n, v);
@@ -2358,7 +2360,7 @@
             UI = window.R3D_UI({
                 wrap, st, touch: isTouch(), canFull: !!document.documentElement.requestFullscreen, key: (k) => { const e = { key: k, code: "", target: null, preventDefault() {} }; key(e); keyup(e); }, beep: () => AUD.fx.ui(0), set: setOpt, retry, paused: setPaused,
                 screen: () => (st.mode === "menu" ? (st.pk ? "home" : "course") : st.mode === "race" ? (race && race.phase === "done" ? "done" : "race") : st.mode === "error" ? (glLost || !renderer ? "" : "error") : st.mode === "gen" ? "gen" : ""),
-                rev: () => { const R = race0(), V = R && R.vs; return [rev, st.gm, st.mapI[st.gm], st.pk ? st.pk.lv + "." + st.pk.i : "", curCar().id, st.snd, st.view, st.q, st.vm, st.vs, !!st.tilt, R ? !!R.sum : "", V ? [V.kind, V.lost, V.meAgain, V.left].join() : ""].join(); },
+                rev: () => { const R = race0(), V = R && R.vs; return [rev, st.gm, st.mapI[st.gm], st.pk ? st.pk.lv + "." + st.pk.i : "", curCar().id, st.snd, st.view, st.q, st.vm, st.vs, !!st.tilt, !!st.auto, R ? !!R.sum : "", V ? [V.kind, V.lost, V.meAgain, V.left].join() : ""].join(); },
                 pick: () => (st.pk.lv === 2 ? PTYPE[st.pk.md] : PICK[st.pk.lv]), last: () => (load("gm", null) ? QN2(curMap()) + " · " + MODE_N[st.gm].split(" · ").slice(0, 3).join(" · ") : ""), resume: () => { st.pk = null; AUD.fx.ui(1); setMode(st.gm); menuBgm(); },
                 canVs: !!(window.R3D_VS && window.RTCPeerConnection), rooms: () => vsOpen(true),
                 closeNet: () => { rkHide(); if (VSM) VSM.close(); },
@@ -2412,16 +2414,26 @@
 .r3dpad .l{left:var(--m)}.r3dpad .r{left:calc(var(--m) + var(--s) + 10px)}.r3dpad .fk{bottom:calc(var(--mb) + var(--s) + 10px);width:var(--s);height:46px;font-size:14px}
 .r3dpad .gas{right:var(--mr);bottom:var(--mb);width:88px;height:104px}.r3dpad .brk{right:calc(var(--mr) + 98px);bottom:var(--mb);width:74px;height:74px}.r3dpad .dr{right:var(--mr);bottom:calc(var(--mb) + 114px);width:88px;height:52px;font-size:15px}
 .r3dpad.port{--mb:max(24px,env(safe-area-inset-bottom));--m:10px;--mr:10px;--s:min(20vw,92px)}.r3dpad.port .gas{width:min(23vw,104px);height:112px}.r3dpad.port .brk{right:calc(var(--mr) + min(23vw,104px) + 8px);width:min(20vw,92px);height:78px}.r3dpad.port .dr{bottom:calc(var(--mb) + 120px);width:min(30vw,120px)}
+.r3dpad:not(.port){--s:min(24vh,96px)}.r3dpad .fk{height:58px;font-size:16px}.r3dpad .fk.dim{opacity:.4}.r3dpad .fk.near{border-color:#7ee0a0;background:rgba(16,58,36,.78)}
+.r3dpad.auto .brk{right:var(--mr);width:88px;height:104px;font-size:19px}.r3dpad.auto.port .brk{right:var(--mr);width:min(23vw,104px);height:112px}
 .r3dpad [hidden]{display:none!important}</style>
 ${B("ArrowLeft", "◀", "", 'class="st l" data-hold data-if=keys aria-label="왼쪽"')}${B("ArrowRight", "▶", "", 'class="st r" data-hold data-if=keys aria-label="오른쪽"')}
-${B("ArrowUp", "가속", "", 'class="gas" data-hold')}${B("ArrowDown", "브레<br>이크", "", 'class="brk" data-hold')}${B(" ", "드리프트", "", 'class="dr" data-hold')}
+${B("ArrowUp", "가속", "", 'class="gas" data-hold data-if=gas')}${B("ArrowDown", "브레<br>이크", "", 'class="brk" data-hold')}${B(" ", "드리프트", "", 'class="dr" data-hold')}
 ${B("z", "◀ 길", "", 'class="fk l" data-if=free')}${B("x", "길 ▶", "", 'class="fk r" data-if=free')}`;
             wrap.appendChild(root);
             const ev = (k) => ({ key: k, code: "", target: null, preventDefault() {} }), ups = [], q = (s) => root.querySelector(s);
+            // 누른 채 밀기: ◀ ↔ ▶ 는 손가락이 옮겨 간 쪽으로 바뀌고, 가속에서 드리프트 단추로 올리면 둘 다 눌림
+            const press = (b, on) => { b.busy = on; b.classList.toggle("on", on); (on ? key : keyup)(ev(b.dataset.k)); };
+            const over = (b, e) => { if (b.hidden) return false; const r = b.getBoundingClientRect(); return e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom; };
             root.querySelectorAll("button[data-k]").forEach((b) => {
-                const k = b.dataset.k, hold = "hold" in b.dataset; let id = null;
-                const up = (e) => { if (id === null || (e && e.pointerId !== id)) return; id = null; b.classList.remove("on"); keyup(ev(k)); };
-                b.addEventListener("pointerdown", (e) => { e.preventDefault(); if (id !== null) return; id = e.pointerId; try { b.setPointerCapture(id); } catch { /* 무시 */ } b.classList.add("on"); key(ev(k)); if (!hold) setTimeout(() => up(), 120); });
+                const hold = "hold" in b.dataset; let id = null, cur = null, extra = null;
+                const up = (e) => { if (id === null || (e && e.pointerId !== id)) return; id = null; if (extra) press(extra, false); if (cur) press(cur, false); cur = extra = null; };
+                b.addEventListener("pointerdown", (e) => { e.preventDefault(); if (id !== null || b.busy) return; id = e.pointerId; try { b.setPointerCapture(id); } catch { /* 무시 */ } cur = b; press(b, true); if (!hold) setTimeout(() => up(), 120); });
+                b.addEventListener("pointermove", (e) => {
+                    if (e.pointerId !== id || !cur) return;
+                    if (b.classList.contains("st")) { const t = [...root.querySelectorAll(".st")].find((x) => x !== cur && !x.busy && over(x, e)); if (t) { press(cur, false); cur = t; press(t, true); } }
+                    else if (b.classList.contains("gas")) { const d = q(".dr"), on = over(d, e); if (on && !extra && !d.busy) { extra = d; press(d, true); } else if (!on && extra) { press(extra, false); extra = null; } }
+                });
                 ups.push(() => up()); for (const t of ["pointerup", "pointercancel", "lostpointercapture"]) b.addEventListener(t, up);
                 b.addEventListener("contextmenu", (e) => e.preventDefault());
             });
@@ -2431,8 +2443,12 @@ ${B("z", "◀ 길", "", 'class="fk l" data-if=free')}${B("x", "길 ▶", "", 'cl
             const tilt = (on) => { if (!on) return tiltSet(false); const D = window.DeviceMotionEvent; if (!D) { if (UI) UI.toast("이 기기는 기울기 센서를 쓸 수 없음"); return; } if (D.requestPermission) D.requestPermission().then((r) => { tiltSet(r === "granted"); if (r !== "granted" && UI) UI.toast("기울기 센서 사용이 허락되지 않았습니다"); }).catch(() => tiltSet(false)); else tiltSet(true); };
             let last = "", ph = 0; const blur = () => ups.forEach((f) => f());
             const sync = () => {
-                const s = st.mode === "race" && race && race.phase !== "done" && !(UI && UI.sheet()) ? "race" : "", F = { free: !!(race && race.free), keys: !st.tilt }, kk = s + port() + JSON.stringify(F);
-                if (kk === last) return; last = kk; blur(); root.dataset.s = s; root.classList.toggle("port", port()); ph = 0;
+                const s = st.mode === "race" && race && race.phase !== "done" && !(UI && UI.sheet()) ? "race" : "", F = { free: !!(race && race.free), keys: !st.tilt, gas: !st.auto }, kk = s + port() + JSON.stringify(F);
+                if (s && F.free) {   // 갈림길 단추: 고를 길이 없으면 흐리게, 250m 안이면 초록
+                    const R = race.free, pick = netOpts(R.cur).length > 1 && !R.lock, near = pick && R.sJ - race.me.s < 250;
+                    root.querySelectorAll(".fk").forEach((b) => { b.classList.toggle("dim", !pick); b.classList.toggle("near", near); });
+                }
+                if (kk === last) return; last = kk; blur(); root.dataset.s = s; root.classList.toggle("port", port()); root.classList.toggle("auto", !!st.auto); ph = 0;
                 root.querySelectorAll("[data-if]").forEach((b) => { b.hidden = !F[b.dataset.if]; });
             };
             if (load("tilt", false) === true && window.DeviceMotionEvent && !window.DeviceMotionEvent.requestPermission) tiltSet(true);
@@ -2467,6 +2483,6 @@ ${B("z", "◀ 길", "", 'class="fk l" data-if=free')}${B("x", "길 ▶", "", 'cl
     if (window.GameHub) GameHub.register({
         id: "racer3d", name: "3D 레이서", group: "액션", icon, start,
         desc: "3D 레이싱 — 고갯길(한국 20 · 일본 20) · 랠리 20맵 · 밤 드라이브(서울 25개 구 실제 도로) × 겨루기 / 고스트 타임어택 · 드리프트 · 차 뒤 시점 · 운전석 시점",
-        help: "모드 3개 × 방식 2개: 고갯길(한국 20 · 일본 20, 실제 고갯길) · 랠리(흙길·눈길 20맵) · 밤 드라이브(서울 25개 구 실제 도로) × 겨루기(고갯길은 1:1 라이벌 배틀, 랠리는 10대 레이스, 밤 드라이브는 자유 드라이브) / 고스트 타임어택(혼자 달리기 · 내 최고 기록이나 메달 고스트와 겨룸)\n모든 메뉴는 화면의 카드와 단추를 눌러서 할 수 있고, 가로 화면과 세로 화면에 맞춰 배치가 바뀜 · 달리는 중 Ⅱ 단추로 일시정지 (온라인 대전은 멈추지 않음)\n메뉴 키: 시작하면 모드 → 고갯길은 지역(한국 / 일본) → 방식을 [↑ ↓] · [Enter] 로 고름 · [Q] 모드 메뉴로 · [← →] 맵 · [V] 차 · [F] 차 색 · [C] 시점 · [P] 화질 (굵은 픽셀 · 가볍게 · 선명 · 최고) · [B] 배경 소리 (고갯길·랠리: 게임 음악 / 끔 · 밤 드라이브: 라디오(온라인) / 끔) · [U] 고갯길 오르막/내리막 · [T] 시간·날씨 · [D] 난이도 · [G] 고스트 종류 · Enter 출발\n달리기: ↑/W 가속 · ↓/S 브레이크 · ←→/A D 핸들 · C 시점 바꾸기 · R 길 가운데로 · Q 메뉴 · B 배경 소리 켬/끔 · N 다음 곡 / 다음 방송 · H 오른쪽 단축키 설명 보이기/숨기기 · Z X 자유 드라이브 갈림길 방향 · 도착 뒤 R 다시 달리기\n드리프트: 핸들을 꺾은 채 ↓ 또는 Space 를 톡 → 뒤가 미끄러짐, 핸들을 풀면 끝 (눈길·모래길은 더 미끄러움)\n위쪽 가운데 숫자는 앞 굽이의 급한 정도 (1 헤어핀 ~ 6 완만)\n라디오는 인터넷에 연결되어 있고 [B] 로 고를 때만 나감 (방송 목록: Radio Browser) · 그 밖에는 인터넷을 쓰지 않음\n그래픽: three.js (MIT) · 차: Blender로 만든 새 디자인 20대 · 도로·건물 © OpenStreetMap contributors · 표고 Open-Meteo · 배경 그림은 코드로 그린 것 · 온라인 순위: 맵 화면에서 [L], 코스를 끝까지 달리면 닉네임을 적어 기록을 올릴 수 있음 (인터넷이 될 때만, Firebase)",
+        help: "모드 3개 × 방식 2개: 고갯길(한국 20 · 일본 20, 실제 고갯길) · 랠리(흙길·눈길 20맵) · 밤 드라이브(서울 25개 구 실제 도로) × 겨루기(고갯길은 1:1 라이벌 배틀, 랠리는 10대 레이스, 밤 드라이브는 자유 드라이브) / 고스트 타임어택(혼자 달리기 · 내 최고 기록이나 메달 고스트와 겨룸)\n모든 메뉴는 화면의 카드와 단추를 눌러서 할 수 있고, 가로 화면과 세로 화면에 맞춰 배치가 바뀜 · 달리는 중 Ⅱ 단추로 일시정지 (온라인 대전은 멈추지 않음)\n휴대폰: ◀ ▶ 는 손가락을 밀어 바꿀 수 있고, 가속에서 드리프트 단추로 올리면 함께 눌림 · 설정의 [가속 → 자동]을 고르면 브레이크만 누르면 됨\n메뉴 키: 시작하면 모드 → 고갯길은 지역(한국 / 일본) → 방식을 [↑ ↓] · [Enter] 로 고름 · [Q] 모드 메뉴로 · [← →] 맵 · [V] 차 · [F] 차 색 · [C] 시점 · [P] 화질 (굵은 픽셀 · 가볍게 · 선명 · 최고) · [B] 배경 소리 (고갯길·랠리: 게임 음악 / 끔 · 밤 드라이브: 라디오(온라인) / 끔) · [U] 고갯길 오르막/내리막 · [T] 시간·날씨 · [D] 난이도 · [G] 고스트 종류 · Enter 출발\n달리기: ↑/W 가속 · ↓/S 브레이크 · ←→/A D 핸들 · C 시점 바꾸기 · R 길 가운데로 · Q 메뉴 · B 배경 소리 켬/끔 · N 다음 곡 / 다음 방송 · H 오른쪽 단축키 설명 보이기/숨기기 · Z X 자유 드라이브 갈림길 방향 · 도착 뒤 R 다시 달리기\n드리프트: 핸들을 꺾은 채 ↓ 또는 Space 를 톡 → 뒤가 미끄러짐, 핸들을 풀면 끝 (눈길·모래길은 더 미끄러움)\n위쪽 가운데 숫자는 앞 굽이의 급한 정도 (1 헤어핀 ~ 6 완만)\n라디오는 인터넷에 연결되어 있고 [B] 로 고를 때만 나감 (방송 목록: Radio Browser) · 그 밖에는 인터넷을 쓰지 않음\n그래픽: three.js (MIT) · 차: Blender로 만든 새 디자인 20대 · 도로·건물 © OpenStreetMap contributors · 표고 Open-Meteo · 배경 그림은 코드로 그린 것 · 온라인 순위: 맵 화면에서 [L], 코스를 끝까지 달리면 닉네임을 적어 기록을 올릴 수 있음 (인터넷이 될 때만, Firebase)",
     });
 })();
