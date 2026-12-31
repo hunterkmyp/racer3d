@@ -810,7 +810,7 @@
         const setVol = () => AUD.setVol(st.vm / 10, st.vs / 10);
         const bgmStart = () => { AUD.music.stop(); if (st.snd === "music") playSong(); else if (st.snd === "radio") radioOn(false); };
         const bgmStop = () => { AUD.music.stop(); RADIO.gen++; RADIO.again = false; radioOff(); };   // gen: 기다리던 라디오 시도를 무효로 함
-        const st = { auto: load("autoGas", false) === true, keyHelp: load("keyHelp", true) !== false, sndM: ((v) => (v === "music" || v === "off" ? v : v === "radio" ? "music" : null))(load("snd", "")) || (load("music", true) ? "music" : "off"), sndC: /^(off|music)$/.test(load("sndC", "radio")) ? load("sndC", "radio") : "radio", vm: clamp(load("vm", 10) | 0, 0, 10), vs: clamp(load("vs", 10) | 0, 0, 10), volT: 0, radioErr: 0, songI: clamp(load("songI", 0) | 0, 0, 839), q: clamp(load("q2", window.matchMedia && matchMedia("(pointer: coarse)").matches ? 1 : 2) | 0, 0, 3), qSet: load("q2", null) != null, diff: clamp(load("diff", 1) | 0, 0, 2), wx: clamp(load("wx", 0) | 0, 0, WX.length - 1), paint: clamp(load("paint", 0) | 0, 0, PAINT.length - 1), gsel: clamp(load("gsel", 0) | 0, 0, 3), rn: !!load("rn", false), gfx: 1, mode: "load", gm: MODES.includes(load("gm", "kr")) ? load("gm", "kr") : "kr", pk: { lv: 0, i: 0 }, up: !!load("up", false), cwx: clamp(load("cwx", 0) | 0, 0, 3), mapI: (() => { const o = load("mapI", {}), r = {}; for (const g of Object.keys(MAPS)) { const v = o && typeof o === "object" ? o[g] : 0, n = MAPS[g].length; r[g] = typeof v === "number" && isFinite(v) ? ((Math.floor(v) % n) + n) % n : 0; } return r; })(), carId: Object.assign({ jp: "j_hayate", kr: "k_hanul", gjp: "j_hayate", gkr: "k_hanul", rally: "j_fujin", grally: "j_fujin", city: "j_tsuba", gcity: "j_tsuba" }, load("carId", {})), car: load("car", 0), view: clamp(load("view", 0) | 0, 0, 2), music: load("music", true), msg: "그래픽 불러오는 중...", err: "" };
+        const st = { mb: load("mb", true) !== false ? 1 : 0, auto: load("autoGas", false) === true, keyHelp: load("keyHelp", true) !== false, sndM: ((v) => (v === "music" || v === "off" ? v : v === "radio" ? "music" : null))(load("snd", "")) || (load("music", true) ? "music" : "off"), sndC: /^(off|music)$/.test(load("sndC", "radio")) ? load("sndC", "radio") : "radio", vm: clamp(load("vm", 10) | 0, 0, 10), vs: clamp(load("vs", 10) | 0, 0, 10), volT: 0, radioErr: 0, songI: clamp(load("songI", 0) | 0, 0, 839), q: clamp(load("q2", window.matchMedia && matchMedia("(pointer: coarse)").matches ? 1 : 2) | 0, 0, 3), qSet: load("q2", null) != null, diff: clamp(load("diff", 1) | 0, 0, 2), wx: clamp(load("wx", 0) | 0, 0, WX.length - 1), paint: clamp(load("paint", 0) | 0, 0, PAINT.length - 1), gsel: clamp(load("gsel", 0) | 0, 0, 3), rn: !!load("rn", false), gfx: 1, mode: "load", gm: MODES.includes(load("gm", "kr")) ? load("gm", "kr") : "kr", pk: { lv: 0, i: 0 }, up: !!load("up", false), cwx: clamp(load("cwx", 0) | 0, 0, 3), mapI: (() => { const o = load("mapI", {}), r = {}; for (const g of Object.keys(MAPS)) { const v = o && typeof o === "object" ? o[g] : 0, n = MAPS[g].length; r[g] = typeof v === "number" && isFinite(v) ? ((Math.floor(v) % n) + n) % n : 0; } return r; })(), carId: Object.assign({ jp: "j_hayate", kr: "k_hanul", gjp: "j_hayate", gkr: "k_hanul", rally: "j_fujin", grally: "j_fujin", city: "j_tsuba", gcity: "j_tsuba" }, load("carId", {})), car: load("car", 0), view: clamp(load("view", 0) | 0, 0, 2), music: load("music", true), msg: "그래픽 불러오는 중...", err: "" };
         const cityNow = () => !!((st.mode === "race" && race ? race.map : curMap()) || {}).city;   // 밤 드라이브: 라디오 · 게임 음악 · 고갯길·랠리: 게임 음악만
         Object.defineProperty(st, "snd", { get: () => (cityNow() ? st.sndC : st.sndM), set: (v) => { if (cityNow()) st.sndC = v === "radio" || v === "music" ? v : "off"; else st.sndM = v === "music" ? "music" : "off"; } });
         const sndKey = () => (cityNow() ? "sndC" : "snd");
@@ -1046,7 +1046,7 @@
             renderer.toneMapping = st.gfx ? T.ACESFilmicToneMapping : T.NoToneMapping; renderer.shadowMap.enabled = !!st.gfx;
             if (M.night && !M.urban && !M.rain && !M.snow && M.fogF > 150) { M.fog = 0x0e1524; M.sky = 0x060a18; M.fogF *= 1.6; M.sunI = 0.5; scene.fog.color.setHex(M.fog); scene.fog.far = M.fogF; }
             const sunP = M.night ? new T.Vector3(-55, 50, 62) : M.low ? new T.Vector3(-60, M.urban ? 34 : 24, 40) : new T.Vector3(-38, 72, 40), SK = GX.sky(M, sunP), sky = SK.mesh; scene.add(sky);
-            world3.look = { exp: M.night ? 1.0 : M.urban ? 1.12 : 1.02, bloom: M.night ? 0.13 : 0.05, thr: M.night ? 0.9 : 1.9, vig: M.night ? 0.42 : 0.22, sat: M.night ? 1.12 : 1.06, ao: M.night ? 0.7 : 0.95 };
+            world3.look = { exp: M.night ? 1.0 : M.urban ? 1.12 : 1.02, bloom: M.night ? 0.13 : 0.05, thr: M.night ? 0.9 : 1.9, vig: M.night ? 0.42 : 0.22, sat: M.night ? 1.12 : 1.06, ao: M.night ? 0.7 : 0.95, wet: M.wet ? 1 : 0 };
             scene.add(new T.HemisphereLight(M.hemi[0], M.hemi[1], M.hemi[2] * (M.night ? 0.8 : 0.35)));
             const sun = new T.DirectionalLight(M.sun, (M.night && REAL ? Math.max(M.sunI, M.moon || 0.55) : M.sunI) * (REAL ? (M.night ? 0.9 : 1.9) : 1));   // 밤: 달빛 (해가 실제로 켜진 뒤 밝기 맞춤: 1.6 → 낮 0.95 · 밤 0.9)
             sun.position.copy(sunP); scene.add(sun); scene.add(sun.target);
@@ -1089,7 +1089,7 @@
                 const g = new T.BufferGeometry(); g.setAttribute("position", new T.Float32BufferAttribute(pos, 3)); g.setAttribute("uv", new T.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals();
                 const tx = TXC.r || (TXC.r = new T.CanvasTexture(roadTex(M.surf))); tx.wrapS = tx.wrapT = T.RepeatWrapping; tx.magFilter = T.NearestFilter; tx.colorSpace = T.SRGBColorSpace;
                 if (/^(touge|tarmac)$/.test(M.surf)) { GX.roadAttr(g, n, STEP, ROAD_W); const rk = "rd" + ROAD_LN + (!CITY_RD && ROAD_OW ? "w" : ""), rm = new T.Mesh(g, TXC[rk] || (TXC[rk] = GX.road({ city: CITY_RD, lanes: ROAD_LN, ow: !CITY_RD && (ROAD_OW || !M.touge), wet: M.wet, night: M.night }))); rm.receiveShadow = true; scene.add(rm); }
-                else if (REAL) { const at2 = TXC["a" + ROAD_LN] || (TXC["a" + ROAD_LN] = new T.CanvasTexture(asphaltTex(M.surf, M.touge))); at2.wrapS = at2.wrapT = T.RepeatWrapping; at2.colorSpace = T.SRGBColorSpace; at2.anisotropy = 8; const rm = new T.Mesh(g, TXC.rl || (TXC.rl = GX.concrete(new T.MeshStandardMaterial({ map: at2, side: T.DoubleSide })))); rm.receiveShadow = true; scene.add(rm); }
+                else if (REAL) { const at2 = TXC["a" + ROAD_LN] || (TXC["a" + ROAD_LN] = new T.CanvasTexture(asphaltTex(M.surf, M.touge))); at2.wrapS = at2.wrapT = T.RepeatWrapping; at2.colorSpace = T.SRGBColorSpace; at2.anisotropy = 8; const rm = new T.Mesh(g, TXC.rl || (TXC.rl = ((m9) => (/now$/.test(M.surf) ? GX.snowy(m9, M.night) : m9))(GX.concrete(new T.MeshStandardMaterial({ map: at2, side: T.DoubleSide }))))); rm.receiveShadow = true; scene.add(rm); }
                 else scene.add(new T.Mesh(g, M.wet ? new T.MeshPhongMaterial({ map: tx, shininess: 90, specular: 0x8899aa, side: T.DoubleSide }) : Mat({ map: tx, side: T.DoubleSide })));
             }
             // 땅 높이 (길 기준, off>0 오른쪽): 마디 사이를 곧게 이음 — 땅 그물과 배경 그림이 같은 높이를 씀
@@ -1124,7 +1124,7 @@
                 }
                 for (let t = 0; t < idx.length; t += 3) { const a = idx[t] * 3, b = idx[t + 1] * 3, c = idx[t + 2] * 3, ny = (pos[b + 2] - pos[a + 2]) * (pos[c] - pos[a]) - (pos[b] - pos[a]) * (pos[c + 2] - pos[a + 2]); if (ny < 0) { const q = idx[t + 1]; idx[t + 1] = idx[t + 2]; idx[t + 2] = q; } }   // 접힌 세모(옆 여유로 당겨진 곳)도 위를 보게 — 밤에 새까만 땅 조각이 생기던 것
                 const g = new T.BufferGeometry(); g.setAttribute("position", new T.Float32BufferAttribute(pos, 3)); g.setAttribute("color", new T.Float32BufferAttribute(cols, 3)); g.setIndex(idx); g.computeVertexNormals();
-                { const gm2 = new T.Mesh(g, TXC.gnd || (TXC.gnd = GX.ground(Mat({ vertexColors: true, side: T.DoubleSide }), M))); gm2.receiveShadow = true; scene.add(gm2); }
+                { const gm2 = new T.Mesh(g, TXC.gnd || (TXC.gnd = ((m9) => (!M.urban && /now$/.test(M.surf) ? GX.snowy(m9, M.night) : m9))(GX.ground(Mat({ vertexColors: true, side: T.DoubleSide }), M)))); gm2.receiveShadow = true; scene.add(gm2); }
                 if (oN) {   // 지하차도: 깊은 곳(5m 넘게 내려간 곳)은 위를 덮는 판 + 안쪽 벽 위 등 줄
                     const hw = ROAD_W / 2, RP = [], RI = [], LP2 = [], LI2 = []; let pr = -1, pl = -1;
                     const at3 = (i, off, y) => { const p = C.pts[i], th = C.th[i], x = p[0] - Math.sin(th) * off, z = p[1] + Math.cos(th) * off; return [x, y + cf(i, x, z), z]; };
@@ -1554,11 +1554,15 @@
             fitFar();
             // 비 · 먼지 입자
             world = { C, M, map, sun, sunOff, sky, ...world3 };
-            if (M.rain || M.snow) { const N = 1400, g = new T.BufferGeometry(), a = new Float32Array(N * 3); for (let i = 0; i < N * 3; i++) a[i] = (Math.random() - 0.5) * 60; g.setAttribute("position", new T.BufferAttribute(a, 3)); world.rain = new T.Points(g, M.snow ? new T.PointsMaterial({ color: 0xffffff, size: 0.22, transparent: true, opacity: 0.9 }) : new T.PointsMaterial({ color: 0x9fb4d8, size: 0.12, transparent: true, opacity: 0.7 })); world.rainV = M.snow ? 3.5 : 28; scene.add(world.rain); }
+            if (M.rain || M.snow) { world.rain = GX.fall(M); scene.add(world.rain); }
             const puffTex = new T.CanvasTexture(cvs(32, 32, (g) => { const gr = g.createRadialGradient(16, 16, 1, 16, 16, 15); gr.addColorStop(0, "rgba(255,255,255,.9)"); gr.addColorStop(0.5, "rgba(255,255,255,.4)"); gr.addColorStop(1, "rgba(255,255,255,0)"); g.fillStyle = gr; g.fillRect(0, 0, 32, 32); }));   // 연기·먼지: 둥글고 부드러운 뭉치
-            { const N = 160, g = new T.BufferGeometry(); g.setAttribute("position", new T.BufferAttribute(new Float32Array(N * 3).fill(-9999), 3)); world.dust = new T.Points(g, new T.PointsMaterial({ color: M.surf === "dirt" ? 0xd89a58 : 0xb8b0a0, size: 1.5, map: puffTex, transparent: true, opacity: 0.5, depthWrite: false })); world.dustP = Array.from({ length: N }, () => ({ life: 0, x: 0, y: -9999, z: 0, vx: 0, vy: 0, vz: 0 })); world.dustI = 0; world.dust.frustumCulled = false; scene.add(world.dust); }
-            { const N = 260, g = new T.BufferGeometry(); g.setAttribute("position", new T.BufferAttribute(new Float32Array(N * 3).fill(-9999), 3)); world.smoke = new T.Points(g, new T.PointsMaterial({ color: 0xe8e8ec, size: 2.0, map: puffTex, transparent: true, opacity: M.night ? 0.3 : 0.5, depthWrite: false })); world.smokeP = Array.from({ length: N }, () => ({ life: 0, x: 0, y: -9999, z: 0, vx: 0, vy: 0, vz: 0 })); world.smokeI = 0; world.smoke.frustumCulled = false; scene.add(world.smoke); }
-            { const N = 700, im = new T.InstancedMesh(new T.PlaneGeometry(0.32, 0.7).rotateX(-Math.PI / 2), new T.MeshBasicMaterial({ color: 0x0a0a0a, transparent: true, opacity: 0.55, depthWrite: false }), N); const z = new T.Matrix4().makeScale(0, 0, 0); for (let i = 0; i < N; i++) im.setMatrixAt(i, z); im.frustumCulled = false; scene.add(im); world.skid = im; world.skidI = 0; }
+            { const N = 320, g = new T.BufferGeometry(); g.setAttribute("position", new T.BufferAttribute(new Float32Array(N * 3).fill(-9999), 3)); world.dust = new T.Points(g, new T.PointsMaterial({ color: M.wet ? (M.night ? 0x6d7788 : 0xc6ced8) : /now$/.test(M.surf) ? (M.night ? 0x8b95aa : 0xf4f8ff) : { dirt: 0xd89a58, sand: 0xd9a878 }[M.surf] || 0xb8b0a0, size: M.wet ? 1.15 : 1.5, map: puffTex, transparent: true, opacity: M.wet ? 0.42 : /now$/.test(M.surf) ? 0.62 : 0.5, depthWrite: false })); GX.puff(world.dust.material); g.setAttribute("aL", new T.BufferAttribute(new Float32Array(N), 1)); world.dustP = Array.from({ length: N }, () => ({ life: 0, x: 0, y: -9999, z: 0, vx: 0, vy: 0, vz: 0 })); world.dustI = 0; world.dust.frustumCulled = false; scene.add(world.dust); }
+            { const N = 260, g = new T.BufferGeometry(); g.setAttribute("position", new T.BufferAttribute(new Float32Array(N * 3).fill(-9999), 3)); world.smoke = new T.Points(g, new T.PointsMaterial({ color: 0xe8e8ec, size: 2.0, map: puffTex, transparent: true, opacity: M.night ? 0.3 : 0.5, depthWrite: false })); GX.puff(world.smoke.material); g.setAttribute("aL", new T.BufferAttribute(new Float32Array(N), 1)); world.smokeP = Array.from({ length: N }, () => ({ life: 0, x: 0, y: -9999, z: 0, vx: 0, vy: 0, vz: 0 })); world.smokeI = 0; world.smoke.frustumCulled = false; scene.add(world.smoke); }
+            { const N = 700, im = new T.InstancedMesh(new T.PlaneGeometry(0.32, 0.7).rotateX(-Math.PI / 2), new T.MeshBasicMaterial({ color: /now$/.test(M.surf) ? (M.night ? 0x39434f : 0x8fa2bd) : 0x0a0a0a, transparent: true, opacity: 0.55, depthWrite: false }), N); const z = new T.Matrix4().makeScale(0, 0, 0); for (let i = 0; i < N; i++) im.setMatrixAt(i, z); im.frustumCulled = false; scene.add(im); world.skid = im; world.skidI = 0; }
+            // 바퀴 자국 (눈 · 흙 · 모래 · 자갈길): 지나간 자리에 고무 무늬가 파인 자국이 이어짐
+            { const tc = { snow: M.night ? 0x5a677c : 0x93a8c6, tougeSnow: 0x5a677c, dirt: 0x4a3018, sand: 0x8a5230, gravel: 0x4c463c }[M.surf]; if (tc !== undefined) { const N = 1500, im = new T.InstancedMesh(new T.PlaneGeometry(0.34, 1.12).rotateX(-Math.PI / 2), GX.trackMat(tc, M.night), N), z = new T.Matrix4().makeScale(0, 0, 0); for (let i = 0; i < N; i++) im.setMatrixAt(i, z); im.frustumCulled = false; im.receiveShadow = true; scene.add(im); world.trk = im; world.trkI = 0; } }
+            // 가로등 빛줄기 (비 · 눈 · 안개 · 도시 밤): 가까운 14개만
+            if (M.night && world.lamps && world.lamps.length) { const im = new T.InstancedMesh(GX.beamGeo().clone(), GX.beamMat(0xffc27a, M.rain || M.snow || M.fogF < 150 ? 0.32 : 0.13, M), 14); im.count = 0; im.frustumCulled = false; im.renderOrder = 4; (world.root || scene).add(im); world.lampB = im; }
             // 헤드라이트 (밤)
             if (M.night) { const sl = new T.SpotLight(0xfff0d0, 900, 110, 0.42, 0.55, 1.6); sl.target = new T.Object3D(); scene.add(sl); scene.add(sl.target); world.head = sl; if (map.mode === "touge" && !map.ghost) { const s2 = new T.SpotLight(0xfff0d0, 600, 80, 0.42, 0.55, 1.6); s2.target = new T.Object3D(); scene.add(s2); scene.add(s2.target); world.head2 = s2; } const pl = new T.PointLight(0xb0c0ff, 25, 14, 1.5); scene.add(pl); world.carLight = pl; }   // 내 차가 보이게 위에서 약한 빛
         }
@@ -1701,6 +1705,10 @@
                 me.lat = -2.6; me.s = START_S - 2 - 4 * 9;
             }
             for (const c of [me, ...ai]) scene.add(c.mesh);
+            if (M.night) {   // 전조등 빛줄기 (안개 · 비 · 눈에서 진함)
+                const bm = GX.beamMat(0xfff0d0, M.fogF < 150 ? 0.6 : M.rain || M.snow ? 0.4 : 0.14, M), bg = GX.beamGeo().clone();
+                for (const c of [me, ...ai]) for (const sd of [-0.62, 0.62]) { const b = new T.Mesh(bg, bm); b.name = "beam"; b.position.set(sd, 0.62, 2.0); b.rotation.x = 0.025; b.rotation.y = sd * 0.06; b.scale.set(1.9, 1.25, 17); b.renderOrder = 4; c.mesh.add(b); }
+            }
             if (M.night && !battle && ai.length) { const htx = new T.CanvasTexture(cvs(32, 64, (g2) => { const gr2 = g2.createRadialGradient(16, 50, 0, 16, 40, 30); gr2.addColorStop(0, "rgba(255,240,200,.75)"); gr2.addColorStop(1, "rgba(255,230,180,0)"); g2.fillStyle = gr2; g2.fillRect(0, 0, 32, 64); })), hm = new T.MeshBasicMaterial({ map: htx, transparent: true, opacity: 0.45, depthWrite: false, blending: T.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -3 }), hg = new T.PlaneGeometry(3.6, 10).rotateX(-Math.PI / 2);
                 for (const c of ai) { const b = new T.Mesh(hg, hm); b.position.set(0, 0.08, 6.6); b.renderOrder = 2; c.mesh.add(b); } }   // 밤 랠리: 상대 차 앞 땅에 헤드라이트 빛
             let ghost = null;
@@ -1718,7 +1726,7 @@
             if (!alive) return;
             try {
                 const dt = Math.min(0.05, last ? (ts - last) / 1000 : 0.016); last = ts;
-                if (st.mode === "menu" && menu) { menu.ct = (menu.ct || 0) - dt; if (menu.ct <= 0) { menu.ct = 0.2; const h = UI && UI.hole(); if (h && h.join() + W + H !== menu.hk) menuCam(); } menu.a += dt * 0.5; menu.car.rotation.y = menu.a; GX.look.exp = 0.95; GX.look.bloom = 0.06; GX.look.vig = 0.3; GX.look.ao = 0.8; GX.look.thr = 1.4; GX.render(scene, cam); }
+                if (st.mode === "menu" && menu) { menu.ct = (menu.ct || 0) - dt; if (menu.ct <= 0) { menu.ct = 0.2; const h = UI && UI.hole(); if (h && h.join() + W + H !== menu.hk) menuCam(); } menu.a += dt * 0.5; menu.car.rotation.y = menu.a; GX.look.exp = 0.95; GX.look.bloom = 0.06; GX.look.vig = 0.3; GX.look.ao = 0.8; GX.look.thr = 1.4; GX.look.wet = 0; GX.motion(null, [], 0, 0, false); GX.render(scene, cam); }
                 if (st.mode === "race" && race) { if (race.vs) vsClock(race, dt); if (!st.paused) { step(dt); place(dt); autoQ(dt); } GX.U.uT.value = (GX.U.uT.value + dt) % 1000; Object.assign(GX.look, world.look); GX.render(scene, cam); }
                 drawHud(); if (UI) UI.sync();
                 if (st.mode === "race" && race && race.vs && race.vs.newGame) { const V = race.vs; V.newGame = false; clearOv(); endSound(); newRace(V).catch((er) => { st.mode = "error"; st.err = String(er.message || er); }); }   // 한 판 더
@@ -1904,7 +1912,7 @@
             const wall = world.M.touge ? ROAD_W / 2 - 1.0 : ROAD_W / 2 + 40;   // 고갯길: 바위벽 · 가드레일 밖으로 못 나감 / 랠리: 40m 까지 자유
             if (Math.abs(me.lat) > wall) { me.lat = Math.sign(me.lat) * wall; R.scrapeT = 0.15; if (R.hitCd <= 0) { if (me.v > 8) { AUD.fx.hit(Math.min(1, me.v / 25)); R.shake = 0.5; } R.hitCd = 0.9; me.v *= world.M.touge ? 0.8 : 0.55; } if (Math.sign(me.yaw) === Math.sign(me.lat)) me.yaw *= -0.3; me.drift = false; }   // 벽에 한 번 부딪힐 때만 감속 (긁고 지나가면 그대로)
             if (Math.abs(me.slip) > 0.14 && me.v > 8) { emitSmoke(me); R.skidT -= dt; if (R.skidT <= 0) { R.skidT = 0.04; skid(me); } }
-            if (off && me.v > 5) emitDust(me, 2); else if (world.M.dust && me.v > 12) emitDust(me, 1);
+            if (off && me.v > 5) emitDust(me, 2); else if (world.M.dust && me.v > 12) emitDust(me, world.trk && /now$/.test(world.M.surf) ? 2 : 1); else if (world.M.wet && me.v > 11) emitDust(me, 1);
             // 상대 차
             if (R.vs) vsTick(R, dt);
             for (const c of R.ai) {
@@ -1922,7 +1930,7 @@
                     if (c.errT > 0) { c.errT -= dt; vt *= 0.72; } else if (kmax > 1 / 50 && c.v > 11 && R.t > 6 && Math.random() < PACE.err[st.diff] * dt) { c.errT = 1.5; c.errD = -Math.sign(at(C, c.s + 12).k) || 1; }
                     const kh = at(C, c.s).k, ld = c.v * c.v * Math.abs(kh) / c.kc, sl = ld > 0.5 || c.errT > 0 ? Math.sign(kh) * Math.min(0.42, Math.max(0, ld - 0.35) * (world.M.dust ? 0.75 : 0.5) + (c.errT > 0 ? 0.15 : 0)) : 0;
                     c.yaw = 0; c.slip = (c.slip || 0) + (sl - (c.slip || 0)) * Math.min(1, dt * 4);   // 코너에서 뒤가 미끄러짐 (보이는 것만)
-                    if (Math.abs(c.s - me.s) < 90) { if (world.M.dust && c.v > 12 && Math.random() < 0.5) emitDust(c, 1); if (Math.abs(c.slip) > 0.16 && c.v > 9 && !world.M.dust) { if (Math.random() < 0.6) emitSmoke(c); if ((c.skT = (c.skT || 0) - dt) <= 0) { c.skT = 0.06; skid(c); } } }
+                    if (Math.abs(c.s - me.s) < 90) { if ((world.M.dust || world.M.wet) && c.v > 12 && Math.random() < 0.5) emitDust(c, 1); if (Math.abs(c.slip) > 0.16 && c.v > 9 && !world.M.dust) { if (Math.random() < 0.6) emitSmoke(c); if ((c.skT = (c.skT || 0) - dt) <= 0) { c.skT = 0.06; skid(c); } } }
                 }
                 c.brk = vt < c.v - 0.8;
                 c.v += clamp(vt - c.v, -14 * dt, Math.max(0.5 * dt, (R.map.city ? 9 : 7.5) * dt * (1 - c.v / (R.map.city ? 62 : 40)) - 9.8 * sg * dt));
@@ -2006,6 +2014,17 @@
             for (const [x, z] of r.p) { _m4.m.compose(new T3.Vector3(x, r.y + 0.04, z), _m4.q, new T3.Vector3(1, 1, 1)); W2.skid.setMatrixAt(W2.skidI++ % W2.skid.count, _m4.m); }
             W2.skid.instanceMatrix.needsUpdate = true;
         }
+        const AIR = { m: null };
+        function airTick(R, dt) {   // 바퀴 자국 · 가로등 빛줄기
+            const W2 = world, me = R.me; if (!AIR.m) { AIR.m = new T.Matrix4(); AIR.q = new T.Quaternion(); AIR.p = new T.Vector3(); AIR.s = new T.Vector3(1, 1, 1); }
+            if (W2.trk && dt > 0) { let ch = false;
+                for (const c of R.all) { if (c.gone || c.v < 1 || Math.abs(c.s - me.s) > 70 || Math.abs(c.lat) > ROAD_W / 2 + 0.4) { c.tkS = null; continue; } if (c.tkS != null && Math.abs(c.s - c.tkS) < 1) continue; const jump = c.tkS == null || Math.abs(c.s - c.tkS) > 8, n = jump ? 1 : Math.min(4, Math.floor(Math.abs(c.s - c.tkS))), o = c.mesh, P0 = o.position, L0 = c.tkP || P0.clone();
+                    for (let q = 1; q <= n; q++) for (const sd of [-0.78, 0.78]) { AIR.p.set(sd, 0.05, -1.35).applyQuaternion(o.quaternion).add(jump ? P0 : AIR.t || (AIR.t = new T.Vector3()).copy(L0).lerp(P0, q / n)); if (AIR.t) AIR.t = null; AIR.m.compose(AIR.p, o.quaternion, AIR.s); W2.trk.setMatrixAt(W2.trkI++ % W2.trk.count, AIR.m); }
+                    c.tkS = c.s; (c.tkP || (c.tkP = new T.Vector3())).copy(P0); ch = true; }
+                if (ch) W2.trk.instanceMatrix.needsUpdate = true; }
+            if (W2.lampB && (W2.lbT = (W2.lbT || 0) - dt) <= 0) { W2.lbT = 0.25; const x = cam.position.x, z = cam.position.z, L = W2.lamps.map((l) => [l, (l.x - x) ** 2 + (l.z - z) ** 2]).filter((a) => a[1] < 16900).sort((a, b) => a[1] - b[1]).slice(0, 14); AIR.q.setFromAxisAngle(AIR.p.set(1, 0, 0), Math.PI / 2);
+                L.forEach(([l], k) => { AIR.m.compose(AIR.p.set(l.x, l.y - 0.1, l.z), AIR.q, new T.Vector3(2.9, 2.9, 6.9)); W2.lampB.setMatrixAt(k, AIR.m); }); W2.lampB.count = L.length; W2.lampB.instanceMatrix.needsUpdate = true; }
+        }
         const _v = { x: 0, y: 0, z: 0 };
         function carWorld(c) { const h = at(race.C, c.s), nx = -Math.sin(h.th), nz = Math.cos(h.th); _v.x = h.x + nx * c.lat; _v.z = h.z + nz * c.lat; _v.y = h.y; if (race.C.rel) { const k = 1 - inTun(race.C.rel[h.i]); if (k > 0) _v.y += k * (hq(_v.x, _v.z) - hq(h.x, h.z)); } return { x: _v.x, y: _v.y, z: _v.z, th: h.th, i: h.i }; }
         function place(dt) {
@@ -2021,8 +2040,9 @@
                 c.wx = w.x; c.wz = w.z; c.hd = hd - (c.slip || 0);
             }
             if (R.ghost) { const G = R.ghost, w = carWorld(G), hd = w.th + G.yaw, ah = at(C, G.s + 2), bh = at(C, G.s - 2); G.mesh.position.set(w.x, w.y, w.z); G.mesh.rotation.set(0, 0, 0); G.mesh.rotation.y = Math.PI / 2 - hd; G.mesh.rotateX(-Math.atan2(ah.y - bh.y, 4)); for (const wh of G.mesh.userData.wheels) wh.rotation.x += G.v * dt / 0.35; G.mesh.visible = R.t > 0 && Math.hypot(w.x - cam.position.x, w.z - cam.position.z) > 3.4; }
-            const me = R.me, shk = Math.min(1, (me.v / 32) ** 2) * 0.05 + R.shake * 0.35, rs = () => (Math.random() - 0.5) * shk, w = { x: me.mesh.position.x, y: me.mesh.position.y, z: me.mesh.position.z }, dx = Math.cos(me.hd), dz = Math.sin(me.hd);
+            const me = R.me, shk = Math.min(1, (me.v / 32) ** 2) * 0.05 + R.shake * 0.35, sh3 = [0, 0, 0].map(() => (Math.random() - 0.5) * shk), w = { x: me.mesh.position.x, y: me.mesh.position.y, z: me.mesh.position.z }, dx = Math.cos(me.hd), dz = Math.sin(me.hd);
             me.mesh.visible = st.view !== 2;
+            const aim = (p, l, z) => { for (let q = 0; q < 2; q++) { cam.position.set(p[0] + sh3[0] * q, p[1] + sh3[1] * q, p[2] + sh3[2] * q); cam.lookAt(l[0], l[1], l[2]); if (z) cam.rotateZ(z); if (!q) { cam.updateMatrixWorld(); calm = cam.matrixWorld.clone(); } } }; let calm = null;   // calm: 흔들림을 뺀 카메라 (속도 번짐 계산용 — 떨림이 번짐으로 커지지 않게)
             if (st.view !== 2) {
                 // 카메라는 길을 따라 뒤에 둠 (굽이에서 산·벽을 가로지르지 않게), 차 방향은 조금만 섞음
                 const near = st.view === 1, back = near ? 3.5 : 5, hgt = near ? 1.6 : 2.3;   // 멀리: 뒤 5m · 가까이: 화면 맨 아래에 후미등이 걸리는 자리
@@ -2031,12 +2051,11 @@
                 const tp = { x: pathP.x * (1 - mixk) + headP.x * mixk, y: Math.max(bp.y, w.y) + hgt, z: pathP.z * (1 - mixk) + headP.z * mixk };
                 if (!R.camP) R.camP = { ...tp }; const f = near ? 1 : 1 - Math.exp(-dt * (9 + me.v * 0.25)); R.camP.x += (tp.x - R.camP.x) * f; R.camP.y += (tp.y - R.camP.y) * f; R.camP.z += (tp.z - R.camP.z) * f;
                 const ap = at(C, me.s + (near ? 7 : 9));
-                cam.fov = fovP((near ? 74 : Math.min(76, 66 + me.v * 0.25)) + 8 * (R.bk || 0)); cam.position.set(R.camP.x + rs(), R.camP.y + rs(), R.camP.z + rs());
-                cam.lookAt((w.x + dx * 5) * 0.6 + (ap.x - Math.sin(ap.th) * me.lat) * 0.4, w.y + (near ? 1.25 : 1.0), (w.z + dz * 5) * 0.6 + (ap.z + Math.cos(ap.th) * me.lat) * 0.4);
+                cam.fov = fovP((near ? 74 : Math.min(76, 66 + me.v * 0.25)) + 8 * (R.bk || 0)); const LK = [(w.x + dx * 5) * 0.6 + (ap.x - Math.sin(ap.th) * me.lat) * 0.4, w.y + (near ? 1.25 : 1.0), (w.z + dz * 5) * 0.6 + (ap.z + Math.cos(ap.th) * me.lat) * 0.4]; aim([R.camP.x, R.camP.y, R.camP.z], LK, 0);
             } else {
-                cam.fov = fovP(72 + 8 * (R.bk || 0)); R.camP = null; cam.position.set(w.x + dx * 0.1 + Math.sin(me.hd) * 0.38 + rs(), w.y + 1.25 + rs(), w.z + dz * 0.1 - Math.cos(me.hd) * 0.38 + rs());
-                const sd2 = Math.sin(me.slip) * 6; cam.lookAt(w.x + dx * 20 - dz * sd2, w.y + 1.0 + (at(C, me.s + 20).y - at(C, me.s).y), w.z + dz * 20 + dx * sd2);
-                if (R.free) cam.rotateZ(-me.steer * 0.08 * Math.min(1, me.v / 25));   // 핸들을 꺾으면 화면이 기울어짐
+                cam.fov = fovP(72 + 8 * (R.bk || 0)); R.camP = null;
+                const sd2 = Math.sin(me.slip) * 6;
+                aim([w.x + dx * 0.1 + Math.sin(me.hd) * 0.38, w.y + 1.25, w.z + dz * 0.1 - Math.cos(me.hd) * 0.38], [w.x + dx * 20 - dz * sd2, w.y + 1.0 + (at(C, me.s + 20).y - at(C, me.s).y), w.z + dz * 20 + dx * sd2], R.free ? -me.steer * 0.08 * Math.min(1, me.v / 25) : 0);   // 핸들을 꺾으면 화면이 기울어짐
             }
             cam.updateProjectionMatrix(); if (world.sky) world.sky.position.copy(cam.position);
             if (world.stream && race && race.me) { world.stream(cam.position.x, cam.position.z, 1 / 60); }
@@ -2056,9 +2075,11 @@
             if (world.head2 && R.ai[0]) { const c = R.ai.find((o) => !o.gone); world.head2.visible = !!c; if (c) { const cx = Math.cos(c.hd), cz = Math.sin(c.hd), py = c.mesh.position.y; world.head2.position.set(c.wx + cx * 1.8, py + 1, c.wz + cz * 1.8); world.head2.target.position.set(c.wx + cx * 30, py, c.wz + cz * 30); } }
             if (world.lampL) { const L = R.free ? world.lamps.filter((l) => Math.abs(l.x - w.x) < 70 && Math.abs(l.z - w.z) < 70).map((l) => [l, (l.x - w.x - dx * 25) ** 2 + (l.z - w.z - dz * 25) ** 2]).sort((a, b) => a[1] - b[1]).slice(0, 3).map((a) => a[0]) : world.lamps.filter((l) => l.s > me.s - 25).slice(0, 3); world.lampL.forEach((pl, k) => { const l = L[k]; if (l) { pl.position.set(l.x, l.y - 0.5, l.z); pl.intensity = 220; } else pl.intensity = 0; }); }
             if (world.head) { world.head.position.set(w.x + dx * 1.8, w.y + 1.0, w.z + dz * 1.8); world.head.target.position.set(w.x + dx * 30, w.y, w.z + dz * 30); }
-            if (world.rain) { const a = world.rain.geometry.attributes.position; for (let i = 0; i < a.count; i++) { let y = a.getY(i) - dt * world.rainV; if (y < -10) y += 30; a.setY(i, y); if (world.rainV < 10) a.setX(i, a.getX(i) + Math.sin(y + i) * dt * 0.8); } a.needsUpdate = true; world.rain.position.set(cam.position.x, cam.position.y, cam.position.z); }
-            if (world.smoke) { const a = world.smoke.geometry.attributes.position; world.smokeP.forEach((p, i) => { if (p.life > 0) { p.life -= dt; p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; a.setXYZ(i, p.x, p.y, p.z); } else a.setXYZ(i, 0, -9999, 0); }); a.needsUpdate = true; }
-            if (world.dust) { const a = world.dust.geometry.attributes.position; world.dustP.forEach((p, i) => { if (p.life > 0) { p.life -= dt; p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; a.setXYZ(i, p.x, p.y, p.z); } else a.setXYZ(i, 0, -9999, 0); }); a.needsUpdate = true; }
+            if (world.rain) world.rain.userData.tick(cam, dt);
+            airTick(R, dt);
+            GX.motion(calm, [me.mesh, ...R.ai.filter((c) => c.mesh.visible && !c.gone && Math.abs(c.s - me.s) < 90).sort((a, b) => Math.abs(a.s - me.s) - Math.abs(b.s - me.s)).slice(0, 5).map((c) => c.mesh)], dt, me.v, !!st.mb && st.q > 0);
+            if (world.smoke) { const a = world.smoke.geometry.attributes.position, aL = world.smoke.geometry.attributes.aL; world.smokeP.forEach((p, i) => { aL.array[i] = Math.max(0, p.life / 1.4); if (p.life > 0) { p.life -= dt; p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; a.setXYZ(i, p.x, p.y, p.z); } else a.setXYZ(i, 0, -9999, 0); }); aL.needsUpdate = true; a.needsUpdate = true; }
+            if (world.dust) { const a = world.dust.geometry.attributes.position, aL = world.dust.geometry.attributes.aL; world.dustP.forEach((p, i) => { aL.array[i] = Math.max(0, p.life / 1.2); if (p.life > 0) { p.life -= dt; p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; a.setXYZ(i, p.x, p.y, p.z); } else a.setXYZ(i, 0, -9999, 0); }); aL.needsUpdate = true; a.needsUpdate = true; }
         }
 
         // ---------------------------------------------------- 화면 위 글자 · 계기판 · 미니맵
@@ -2333,7 +2354,7 @@
             if (n === "tilt") { if (PAD) PAD.tilt(!!v); return; }
             if (n === "auto") { st.auto = !!v; save("autoGas", st.auto); rev++; return; }
             if (n === "full") { const d = document.documentElement; if (document.fullscreenElement) document.exitFullscreen(); else if (d.requestFullscreen) d.requestFullscreen().catch(() => {}); return; }
-            if (n === "up" || n === "rn" || n === "keyHelp") v = !!v;
+            if (n === "up" || n === "rn" || n === "keyHelp" || n === "mb") v = !!v;
             st[n] = v; save(n === "q" ? "q2" : n, v);
             if (n === "q") { st.qSet = true; applyPix(); } else if (n === "view") { if (race) race.camP = null; } else if (n === "paint") setCarMenu(); else if (n === "up" || n === "rn" || n === "wx" || n === "cwx") buildMenu();
         }
