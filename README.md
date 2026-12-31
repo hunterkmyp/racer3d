@@ -5,6 +5,7 @@
 - 하러 가기: https://hunterkmyp.github.io/racer3d/
 - 조작 설명: [설정] → [게임 방법]
 - 화면 효과: 속도 번짐([설정]에서 끌 수 있음) · 젖은 길 반사 · 전조등과 가로등 빛줄기 · 비와 눈 · 물보라 · 바퀴 자국
+- 오프라인 설치(PWA): 한 번 연 뒤에는 인터넷 없이도 혼자 달릴 수 있음 (`sw.js`, `pwa.js`)
 - 그래픽 라이브러리: three.js (MIT) — `games/racer3d/LICENSE-three.txt`
 - 도로 · 건물: © OpenStreetMap contributors (ODbL 1.0) · 표고: Open-Meteo (CC BY 4.0) — 출처 전체는 `games/racer3d/CREDITS.md`
 - 차 20대: Blender 스크립트로 만든 새 디자인 (실제 차종 아님) · 소리 · 음악: 게임 안에서 코드로 만듦

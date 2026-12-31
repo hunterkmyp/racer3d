@@ -1,6 +1,6 @@
 // 3D 레이서 온라인 대전 — 상대 찾기(Firestore REST) · 직접 연결(WebRTC) · 기록 대전
-//   vs/{방}/o = 방을 만든 쪽의 연결 정보, vs/{방}/a = 들어온 쪽의 답, gh/{코스}/s = 다른 사람이 달린 주행
-//   vs/r0000/o = 열린 방 목록 게시판 (방장이 20초마다 "방 열림"을 올림, 닫으면 z:1). 게임 방 번호는 1000~9999 라 겹치지 않음
+//   vt/{10분 칸}/r/{방}/o = 방을 만든 쪽의 연결 정보, .../a = 들어온 쪽의 답 (v92: 칸이 지나면 서버가 아무에게도 안 보여 줌 — 연결 정보에 인터넷 주소가 들어 있어서), gh/{코스}/s = 다른 사람이 달린 주행
+//   방 r0000 의 o = 열린 방 목록 게시판 (방장이 20초마다 "방 열림"을 올림, 닫으면 z:1). 게임 방 번호는 1000~9999 라 겹치지 않음
 //   방 = "r" + 숫자 4자리 (친구) 또는 "q" + 모드 (빠른 대전 — 코스는 먼저 기다린 사람의 것)
 (function () {
     const STUN = [{ urls: "stun:stun.l.google.com:19302" }, { urls: "stun:stun1.l.google.com:19302" }];
@@ -10,20 +10,31 @@
         const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
         async function call(url, body) {
             const ac = new AbortController(), tm = setTimeout(() => ac.abort(), 8000);
-            try { const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal: ac.signal }); if (!r.ok) throw new Error(r.status === 403 ? "rules" : "net" + r.status); return await r.json(); }
+            try { const r = await fetch(url, { method: "POST", headers: Object.assign({ "Content-Type": "application/json" }, G.head ? await G.head() : null), body: JSON.stringify(body), signal: ac.signal }); if (!r.ok) throw new Error(r.status === 403 ? "rules" : "net" + r.status); return await r.json(); }
             finally { clearTimeout(tm); }
         }
         const S = (v) => ({ stringValue: String(v) }), I = (v) => ({ integerValue: String(Math.round(v)) });
         const val = (f) => (f ? (f.stringValue != null ? f.stringValue : Number(f.integerValue)) : "");
         let skew = 0;   // 서버 시계 - 이 기기 시계 (ms): 기기 시계가 틀려도 방 목록이 맞게 보이게
         const srv = () => Date.now() + skew, sync = (t) => { const v = Date.parse(t); if (v) skew = v - Date.now(); };
+        // 연결 정보 자리: 서버 시각을 10분씩 자른 칸 안에만 씀. 규칙이 지금 칸과 바로 앞 칸만 읽게 하므로 늦어도 20분 뒤에는 아무도 못 읽음
+        const SLOT = 600000, slot = () => Math.floor(srv() / SLOT), at0 = (room, k) => "vt/" + k + "/r/" + room;
+        let old = null, chk = 0;   // old: 새 규칙이 아직 게시되지 않은 서버면 true → 예전 자리(vs)를 씀
+        const here = (room) => (old ? "vs/" + room : at0(room, slot()));
+        async function ready() {   // 서버 시계를 맞추고 새 자리가 열려 있는지 봄 (5분에 한 번)
+            if (old !== null && Date.now() - chk < 300000) return; const one = { structuredQuery: { from: [{ collectionId: "s" }], orderBy: [{ field: { fieldPath: "t" }, direction: "ASCENDING" }], limit: 1 } };
+            const j = await call(G.base + "/rk/kr0:runQuery", one), rt = (Array.isArray(j) ? j : []).find((x) => x.readTime); if (rt) sync(rt.readTime);
+            try { await call(G.base + "/" + at0("r0000", slot()) + ":runQuery", { structuredQuery: { from: [{ collectionId: "o" }], orderBy: [{ field: { fieldPath: "at" }, direction: "DESCENDING" }], limit: 1 } }); old = false; } catch (e) { if (e.message !== "rules") throw e; old = true; }
+            chk = Date.now();
+        }
         const add = async (path, fields) => { const j = await call(G.base + "/" + path, { fields }); sync(j.createTime); return j; };
         // 더는 받지 않는 연결 정보를 닫음 (창을 닫는 중에도 전해지게 keepalive). 안 닫으면 들어오는 사람이 없는 방에 붙으려고 기다림
-        function retire(room, id) { try { fetch(G.base + "/vs/" + room + "/a", { method: "POST", keepalive: true, headers: { "Content-Type": "application/json" }, body: JSON.stringify({ fields: { s: S("x"), m: S("x"), o: S(id), at: I(srv()) } }) }).catch(() => {}); } catch { /* 무시 */ } }
+        function retire(room, id) { try { fetch(G.base + "/" + here(room) + "/a", { method: "POST", keepalive: true, headers: Object.assign({ "Content-Type": "application/json" }, G.headNow && G.headNow()), body: JSON.stringify({ fields: { s: S("x"), m: S("x"), o: S(id), at: I(srv()) } }) }).catch(() => {}); } catch { /* 무시 */ } }
         // ---- 열린 방 목록
-        const LOBBY = "vs/r0000", BEAT = 20000, ALIVE = 36000;
+        const LOBBY = "r0000", BEAT = 20000, ALIVE = 36000;
         async function rooms() {
-            const ask = () => call(G.base + "/" + LOBBY + ":runQuery", { structuredQuery: { from: [{ collectionId: "o" }], where: { compositeFilter: { op: "AND", filters: [["GREATER_THAN", srv() - ALIVE], ["LESS_THAN", srv() + 15000]].map(([op, v]) => ({ fieldFilter: { field: { fieldPath: "at" }, op, value: I(v) } })) } }, orderBy: [{ field: { fieldPath: "at" }, direction: "DESCENDING" }], limit: 20 } });
+            await ready(); const ask0 = (p) => call(G.base + "/" + p + ":runQuery", { structuredQuery: { from: [{ collectionId: "o" }], where: { compositeFilter: { op: "AND", filters: [["GREATER_THAN", srv() - ALIVE], ["LESS_THAN", srv() + 15000]].map(([op, v]) => ({ fieldFilter: { field: { fieldPath: "at" }, op, value: I(v) } })) } }, orderBy: [{ field: { fieldPath: "at" }, direction: "DESCENDING" }], limit: 20 } });
+            const ask = async () => { const p = [here(LOBBY)]; if (!old && srv() % SLOT < ALIVE + 15000) p.push(at0(LOBBY, slot() - 1)); return [].concat(...(await Promise.all(p.map(ask0)))); };   // 칸이 막 바뀌었으면 앞 칸도 봄
             const k0 = skew; let j = await ask(); const rt = (Array.isArray(j) ? j : []).find((x) => x.readTime); if (rt) sync(rt.readTime); if (Math.abs(skew - k0) > 5000) j = await ask();
             const seen = new Set(), out = [];
             for (const x of Array.isArray(j) ? j : []) {
@@ -37,8 +48,8 @@
         function announce(r, my, mine) {
             let c = 0, sent = 0, at = 0, tm = 0, done = false;
             const doc = (z) => { at = Math.max(at + 1, Math.round(srv())); return { s: S("L"), m: S(JSON.stringify({ r, nick: my.nick, gm: my.gm, i: my.i, up: my.up, wx: my.wx, rn: my.rn, c, z: z ? 1 : 0 })), at: I(at) }; };
-            const post = () => { sent = Date.now(); add(LOBBY + "/o", doc(false)).catch(() => {}); };
-            const bye = () => { if (c) try { fetch(G.base + "/" + LOBBY + "/o", { method: "POST", keepalive: true, headers: { "Content-Type": "application/json" }, body: JSON.stringify({ fields: doc(true) }) }).catch(() => {}); } catch { /* 무시 */ } };
+            const post = () => { sent = Date.now(); add(here(LOBBY) + "/o", doc(false)).catch(() => {}); };
+            const bye = () => { if (c) try { fetch(G.base + "/" + here(LOBBY) + "/o", { method: "POST", keepalive: true, headers: Object.assign({ "Content-Type": "application/json" }, G.headNow && G.headNow()), body: JSON.stringify({ fields: doc(true) }) }).catch(() => {}); } catch { /* 무시 */ } };
             const close = () => { if (done) return; done = true; clearInterval(tm); removeEventListener("pagehide", bye); bye(); };
             tm = setInterval(() => { if (mine !== job) return close(); if (c && Date.now() - sent > BEAT) post(); }, 500); addEventListener("pagehide", bye);
             return { set(n) { if (!done && n !== c) { c = n; post(); } }, close };
@@ -47,11 +58,22 @@
             const j = await call(G.base + "/" + parent + ":runQuery", { structuredQuery: { from: [{ collectionId: col }], orderBy: [{ field: { fieldPath: "at" }, direction: "DESCENDING" }], limit } });
             return (Array.isArray(j) ? j : []).filter((x) => x.document).map((x) => { const d = x.document, o = { id: d.name.split("/").pop(), ct: Date.parse(d.createTime), age: Date.parse(x.readTime) - Date.parse(d.createTime) }; for (const k in d.fields) o[k] = val(d.fields[k]); return o; });
         }
+        // 방의 연결 정보 읽기: 지금 칸 + (칸이 바뀐 지 200초 안이면) 앞 칸. 연결 정보는 180초까지만 쓰므로 이것으로 충분함
+        async function look(room, col, limit) {
+            if (old || srv() % SLOT >= 200000) return list(here(room), col, limit); const k = slot(), [a, b] = await Promise.all([list(at0(room, k), col, limit), list(at0(room, k - 1), col, limit)]);
+            return a.concat(b).sort((x, y) => y.at - x.at).slice(0, limit);
+        }
         const parse = (s) => { try { return JSON.parse(s) || {}; } catch { return {}; } };
         const cleanOpp = (m) => ({ nick: G.nick(m.nick) || "상대", car: String(m.car || "").slice(0, 16), paint: m.paint | 0 });
 
         // ---- 직접 연결
-        function peer() { return new RTCPeerConnection({ iceServers: STUN }); }
+        let ice = STUN;
+        const peer = () => new RTCPeerConnection({ iceServers: ice });
+        async function relay() {   // 중계 서버(TURN): online.js 에 주소가 있을 때만. 직접 연결이 막힌 통신망에서 대신 이어 줌
+            const u = (window.R3D_ONLINE || {}).ice; if (!u || (ice !== STUN && Date.now() - ice.at < 3600000)) return;
+            const ac = new AbortController(), tm = setTimeout(() => ac.abort(), 5000);
+            try { const r = await fetch(u, { method: "POST", signal: ac.signal }), j = r.ok && (await r.json()), L = j && [].concat(j.iceServers || []).filter((x) => x && x.urls); if (L && L.length) { ice = STUN.slice(0, 1).concat(L); ice.at = Date.now(); } } catch { /* 못 받으면 직접 연결만 */ } finally { clearTimeout(tm); }
+        }
         function gathered(pc) { return new Promise((ok) => { if (pc.iceGatheringState === "complete") return ok(); const t = setTimeout(ok, 3000); pc.addEventListener("icegatheringstatechange", () => { if (pc.iceGatheringState === "complete") { clearTimeout(t); ok(); } }); }); }
         function liveSession(pc, ch, host, meta, opp) {
             const s = { kind: "live", meta, opp, host, goAt: 0, rx: 0, meAgain: false, peerAgain: false, newGame: false, peerReady: false, meReady: false, state: null, fin: 0, lost: false, rtt: 100 };
@@ -87,8 +109,8 @@
         // 자리 맡기: 두 사람이 같은 연결 정보에 동시에 붙으면 양쪽 다 깨지므로, 먼저 "c" 를 올리고 서버 시각으로 가장 앞선 사람만 연결함. 옛 방(cl 없음)은 그냥 붙음
         async function claim(room, offer, my) {
             if (!parse(offer.m).cl) return true;
-            const id = (await add("vs/" + room + "/a", { s: S("c"), m: S(JSON.stringify({ nick: my.nick })), o: S(offer.id), at: I(srv()) })).name.split("/").pop();
-            const c = (await list("vs/" + room, "a", 20)).filter((x) => x.o === offer.id).sort((a, b) => a.ct - b.ct || (a.id < b.id ? -1 : 1))[0]; return !c || c.id === id;
+            const id = (await add(here(room) + "/a", { s: S("c"), m: S(JSON.stringify({ nick: my.nick })), o: S(offer.id), at: I(srv()) })).name.split("/").pop();
+            const c = (await look(room, "a", 20)).filter((x) => x.o === offer.id).sort((a, b) => a.ct - b.ct || (a.id < b.id ? -1 : 1))[0]; return !c || c.id === id;
         }
         const CLAIM = 15000;   // 자리만 맡고 이 시간 안에 연결 정보를 안 보내면 그 자리는 버림
         // 방 만들기: 연결 정보를 올리고 답을 기다림. better() 가 참이면 그만둠 (먼저 기다리던 방이 생김)
@@ -99,11 +121,11 @@
             addEventListener("pagehide", gone);
             try {
                 await pc.setLocalDescription(await pc.createOffer()); await gathered(pc);
-                const made = await add("vs/" + room + "/o", { s: S(pc.localDescription.sdp), m: S(JSON.stringify(Object.assign({ cl: 1 }, my))), at: I(srv()) });
+                const made = await add(here(room) + "/o", { s: S(pc.localDescription.sdp), m: S(JSON.stringify(Object.assign({ cl: 1 }, my))), at: I(srv()) });
                 const oid = open_ = made.name.split("/").pop(), until = Date.now() + wait; if (posted && mine === job) posted();
                 while (Date.now() < until) {
                     await sleep(1800); if (mine !== job) break;
-                    const as = (await list("vs/" + room, "a", 20)).filter((x) => x.o === oid), a = as.find((x) => x.s.length > 9); if (!a && as.some((x) => x.age > CLAIM)) throw new Error("link");
+                    const as = (await look(room, "a", 20)).filter((x) => x.o === oid), a = as.find((x) => x.s.length > 9); if (!a && as.some((x) => x.age > CLAIM)) throw new Error("link");
                     if (a) {
                         open_ = "";
                         await pc.setRemoteDescription({ type: "answer", sdp: a.s }); await opened(ch, 15000);
@@ -124,13 +146,13 @@
                 await pc.setRemoteDescription({ type: "offer", sdp: offer.s });
                 await pc.setLocalDescription(await pc.createAnswer()); await gathered(pc);
                 if (mine !== job) { pc.close(); return null; }
-                await add("vs/" + room + "/a", { s: S(pc.localDescription.sdp), m: S(JSON.stringify(my)), o: S(offer.id), at: I(srv()) });
+                await add(here(room) + "/a", { s: S(pc.localDescription.sdp), m: S(JSON.stringify(my)), o: S(offer.id), at: I(srv()) });
                 const ch = await Promise.race([chP, sleep(15000).then(() => null)]); if (!ch) throw new Error("link");
                 await opened(ch, 8000);
                 const hm = parse(offer.m); return liveSession(pc, ch, false, hm, cleanOpp(hm));
             } catch (e) { pc.close(); if (e.message === "link") return null; throw e; }
         }
-        const waiting = async (room) => { const [o, a] = await Promise.all([list("vs/" + room, "o", 20), list("vs/" + room, "a", 20)]); const used = new Set(a.map((x) => x.o)); return o.filter((x) => x.age < fresh(room) && !used.has(x.id)); };
+        const waiting = async (room) => { const [o, a] = await Promise.all([look(room, "o", 20), look(room, "a", 20)]); const used = new Set(a.map((x) => x.o)); return o.filter((x) => x.age < fresh(room) && !used.has(x.id)); };
 
         // ---- 기록 대전
         async function recSession(my) {
@@ -247,7 +269,7 @@
                     const x = { pc: peer(), ch: null, id: "", used: false, taken: false, failed: false }; seats.push(x);
                     x.ch = x.pc.createDataChannel("vs"); await x.pc.setLocalDescription(await x.pc.createOffer()); await gathered(x.pc); return x;
                 }));
-                for (const x of made0) { if (mine !== job) break; const made = await add("vs/" + room + "/o", { s: S(x.pc.localDescription.sdp), m: S(JSON.stringify(meta)), at: I(srv()) }); x.id = made.name.split("/").pop(); }
+                for (const x of made0) { if (mine !== job) break; const made = await add(here(room) + "/o", { s: S(x.pc.localDescription.sdp), m: S(JSON.stringify(meta)), at: I(srv()) }); x.id = made.name.split("/").pop(); }
             };
             try {
                 await newSeats(MAX - 1);
@@ -261,7 +283,7 @@
                     if (lack > 0 && seats.length < 30) { try { await newSeats(lack); } catch { /* 다음 차례에 다시 */ } }
                     if (o.auto) { if (n > 1 && Date.now() - first > o.auto) break; if (n === 1 && Date.now() - t0 > o.wait) { quit(); s.close(); return null; } }
                     else if (Date.now() - t0 > o.wait) { if (n > 1) break; quit(); s.close(); return null; }
-                    let as; try { as = await list("vs/" + room, "a", 20); } catch { continue; }
+                    let as; try { as = await look(room, "a", 20); } catch { continue; }
                     for (const a of as) {
                         const x = seats.find((y) => y.id === a.o); if (!x || x.used || a.s === "x") continue; if (a.s === "c") { if (a.age > CLAIM && !as.some((y) => y.o === a.o && y.s.length > 9)) { x.used = x.failed = true; x.pc.close(); } continue; } x.used = true;
                         (async () => { try { await x.pc.setRemoteDescription({ type: "answer", sdp: a.s }); await opened(x.ch, 12000); x.taken = true; if (mine === job && s.lobby) s.add(x.pc, x.ch, parse(a.m)); else x.pc.close(); } catch { x.failed = true; x.pc.close(); } })();
@@ -288,7 +310,7 @@
                     await pc.setRemoteDescription({ type: "offer", sdp: offer.s });
                     await pc.setLocalDescription(await pc.createAnswer()); await gathered(pc);
                     if (mine !== job) { pc.close(); return null; }
-                    await add("vs/" + room + "/a", { s: S(pc.localDescription.sdp), m: S(JSON.stringify(my)), o: S(offer.id), at: I(srv()) });
+                    await add(here(room) + "/a", { s: S(pc.localDescription.sdp), m: S(JSON.stringify(my)), o: S(offer.id), at: I(srv()) });
                     const ch = await Promise.race([chP, sleep(10000).then(() => null)]); if (!ch) throw new Error("link");
                     let started = false; s.go = () => { started = true; }; s.lobby = lobby; s.bind(pc, ch);
                     await opened(ch, 6000); lobby(0, []);
@@ -362,6 +384,7 @@
                 G.save("nick", n); const mine = ++job; mine0 = mine; pressed = false; busy = true; pick.style.display = "none"; nick.style.display = "none"; shut.textContent = "그만두기"; d.scrollTop = 0;
                 const say = (t) => { if (mine === job) msg.textContent = t; };
                 try {
+                    await Promise.all([ready(), relay()]); if (mine !== job) return;
                     const s = await fn(Object.assign(G.meta(gm), { nick: n }), mine, say);
                     if (mine !== job) { if (s) s.close(); return; }
                     if (s) { s.nick = n; close(); sess = s; G.start(s); return; }
@@ -408,7 +431,7 @@
                 say("방을 찾는 중…"); let w = await waiting("r" + n); for (let k = 0; k < 2 && !w.length && mine === job; k++) { await sleep(1500); w = await waiting("r" + n); } if (!w.length) { say("들어갈 방이 없습니다 (이미 출발했거나 닫힌 방)"); return null; }
                 const hm = parse(w[0].m); if (hm.gm && hm.gm !== my.gm) my = Object.assign(G.meta(hm.gm), { nick: my.nick });   // 내 차는 그 방의 모드에서 고른 차로
                 say("연결 중…"); if (hm.g) { const g = await joinGroup("r" + n, my, mine, guestLobby(say)); if (!g) say("방에 빈자리가 없습니다"); return g; }
-                const s = await join("r" + n, w[0], my, mine); if (!s && mine === job) { let two = false; try { two = new Set((await list("vs/r" + n, "a", 20)).filter((x) => x.o === w[0].id).map((x) => parse(x.m).nick)).size > 1; } catch { /* 무시 */ } say(two ? "다른 사람이 먼저 들어갔습니다" : "상대와 직접 연결하지 못했습니다 (통신망이 막았을 수 있음)"); } return s;
+                const s = await join("r" + n, w[0], my, mine); if (!s && mine === job) { let two = false; try { two = new Set((await look("r" + n, "a", 20)).filter((x) => x.o === w[0].id).map((x) => parse(x.m).nick)).size > 1; } catch { /* 무시 */ } say(two ? "다른 사람이 먼저 들어갔습니다" : "상대와 직접 연결하지 못했습니다 (통신망이 막았을 수 있음)"); } return s;
             }, gm);
             enter.onclick = () => enterRoom(code.value.trim());
             ghost.onclick = () => run(async (my, mine, say) => { say("기록을 불러오는 중…"); return rec(my); });

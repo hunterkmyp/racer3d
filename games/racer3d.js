@@ -929,7 +929,21 @@
         //   자료: /rk/{코스}/s/{자동 id} = { n: 닉네임, t: 기록(1/1000초), c: 차 id } · 콘솔 보안 규칙이 추가만 허용
         const RK = { base: "https://firestore.googleapis.com/v1/projects/racer3d-41fe2/databases/(default)/documents", cache: {}, el: null, map: null, sendT: 0, sent: false };
         const rkKey = (m) => (m.region || m.mode) + (m.idx + (m.mode === "touge" && !m.city ? 40 : 0)) + (m.rev ? "r" : "");
-        const rkFetch = (url, body) => { const ac = new AbortController(), tm = setTimeout(() => ac.abort(), 6000); return fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal: ac.signal }).then((r) => { clearTimeout(tm); if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); }).catch((er) => { clearTimeout(tm); throw er; }); };
+        // 정식 웹에서 온 요청이라는 표(App Check): online.js 에 설정이 있을 때만 받아 붙임. 없거나 못 받으면 예전처럼 보냄
+        const ACK = { t: "", end: 0, p: null };
+        const ackNow = () => (ACK.t && Date.now() < ACK.end ? { "X-Firebase-AppCheck": ACK.t } : {});
+        async function ackHead() {
+            const c = (window.R3D_ONLINE || {}).appCheck; if (!c || !c.siteKey || !c.appId || !c.apiKey || Date.now() < ACK.end) return ackNow();
+            ACK.p = ACK.p || (async () => {
+                try {
+                    if (!window.grecaptcha || !window.grecaptcha.enterprise) await limit(loadScript("https://www.google.com/recaptcha/enterprise.js?render=" + encodeURIComponent(c.siteKey)), 8000);
+                    const g = window.grecaptcha.enterprise; await limit(new Promise((ok) => g.ready(ok)), 8000); const tok = await limit(g.execute(c.siteKey, { action: "racer3d" }), 8000);
+                    const r = await limit(fetch("https://firebaseappcheck.googleapis.com/v1/projects/racer3d-41fe2/apps/" + encodeURIComponent(c.appId) + ":exchangeRecaptchaEnterpriseToken?key=" + encodeURIComponent(c.apiKey), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ recaptchaEnterpriseToken: tok }) }), 8000);
+                    if (!r.ok) throw new Error("HTTP " + r.status); const j = await r.json(); ACK.t = j.token || ""; ACK.end = Date.now() + Math.max(60, (parseFloat(j.ttl) || 3600) * 0.8) * 1000;
+                } catch (e) { ACK.t = ""; ACK.end = Date.now() + 60000; } finally { ACK.p = null; }
+            })(); await ACK.p; return ackNow();
+        }
+        const rkFetch = async (url, body) => { const hd = await ackHead(), ac = new AbortController(), tm = setTimeout(() => ac.abort(), 6000); return fetch(url, { method: "POST", headers: { "Content-Type": "application/json", ...hd }, body: JSON.stringify(body), signal: ac.signal }).then((r) => { clearTimeout(tm); if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); }).catch((er) => { clearTimeout(tm); throw er; }); };
         async function rkLoad(m, force) {   // 상위 10개 (60초 동안 기억)
             const k = rkKey(m), c = RK.cache[k]; if (!force && c && Date.now() - c.at < 60000) return c.list;
             if (!navigator.onLine) throw new Error("오프라인");
@@ -978,7 +992,7 @@
         // 온라인 대전 (vs3d.js): 고갯길 · 랠리 (타임어택 · 도시 제외) — [O]
         let VSM = null;
         const vsOk = (m) => !!(window.R3D_VS && window.RTCPeerConnection && !m.ghost && !m.free && !m.city);
-        const vsMod = () => VSM || (VSM = window.R3D_VS({ base: RK.base, el, load, save, nick: rkNick,
+        const vsMod = () => VSM || (VSM = window.R3D_VS({ base: RK.base, head: ackHead, headNow: ackNow, el, load, save, nick: rkNick,
             courseOf: (h) => {   // 방 목록에 보일 코스 이름. 대전할 수 없는 코스면 ""
                 const m = MAPS[h.gm] && MAPS[h.gm][h.i]; if (!m || !vsOk(m)) return ""; const w = m.mode === "touge" && h.wx && WX[h.wx] && ENVS[WX[h.wx]];
                 return ({ kr: "한국 고갯길", jp: "일본 고갯길", rally: "랠리" }[h.gm] || "") + " · " + m.name.replace(/ \(.*\)$/, "") + (h.up && m.road ? " · 오르막" : "") + (m.mode === "rally" ? (h.rn ? " · 밤" : "") : w ? " · " + w.name.split(" · ").pop() : "");
@@ -1025,7 +1039,15 @@
             // 고스트 기록의 차가 지금 차 목록(MYCARS)에 없으면 그 기록은 무시 (setupRace 도 같은 확인을 함)
             { const pool = carPool(map.region || "rally").map((c) => c.id).filter((id) => id !== curCar().id); const gd = map.ghost ? ghostOk(load(ghostKey(map), null)) : null; if (map.ghost) await ensureCars([curCar().id, ...(gd && MYCARS.some((c) => c.id === gd.car) ? [gd.car] : [])]); else await ensureCars([curCar().id, ...(map.free ? [] : map.mode === "touge" ? [pool[map.idx % pool.length]] : Array.from({ length: 9 }, (_, k) => pool[(k * 2 + 1) % pool.length]))]); await ensureCity(); if (!alive || glLost || st.mode !== "gen") return; }
             if (vs && vsP(vs).length) { for (const q of vsP(vs)) if (!MYCARS.some((c) => c.id === q.opp.car)) q.opp.car = curCar().id; await ensureCars([curCar().id, ...vsP(vs).map((q) => q.opp.car)]); if (!alive) return; }
-            buildWorld(C, map); setupRace(C, map, vs);
+            buildWorld(C, map); setupRace(C, map, vs); warm();
+        }
+        // 예열: 재질마다 물체 하나씩만 미리 그려 둠. 달리다가 처음 보는 재질이 나올 때 그래픽 프로그램을 만드느라 잠깐 멈추는 것을 막음
+        function warm() {
+            const keep = [], seen = new Set();
+            scene.traverse((o) => { keep.push([o, o.visible, o.frustumCulled]); o.frustumCulled = false; if (!(o.isMesh || o.isPoints || o.isLine)) { if (!o.isLight) o.visible = true; return; }
+                const k = [].concat(o.material).map((m) => m.uuid).join() + (o.isInstancedMesh ? (o.instanceColor ? "c" : "i") : "") + (o.castShadow ? "s" : ""); o.visible = !seen.has(k); seen.add(k); });
+            try { place(0); for (const [o, v] of keep) if (o === race.me.mesh) o.visible = true; Object.assign(GX.look, world.look); GX.render(scene, cam); }
+            finally { for (const [o, v, f] of keep) { o.visible = v; o.frustumCulled = f; } last = 0; }
         }
         function disposeWorld() {
             if (scene) scene.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material) { (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => { for (const tk of ["map", "emissiveMap"]) { const tx = m[tk]; if (tx && tx.isCanvasTexture && tx !== ATL.tex) tx.dispose(); } m.dispose(); }); } });

@@ -2,6 +2,7 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://www.google.com/recaptcha/ https://www.gstatic.com/recaptcha/; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src https: data: blob:; connect-src 'self' data: blob: https://firestore.googleapis.com https://de1.api.radio-browser.info https://firebaseappcheck.googleapis.com https://www.google.com/recaptcha/ https://*.workers.dev; frame-src https://www.google.com/recaptcha/ https://recaptcha.google.com/recaptcha/; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#0b0e1a">
 <title>3D 레이서</title>
@@ -10,34 +11,16 @@
   html, body { margin: 0; height: 100%; overflow: hidden; background: #000; font-family: "Pretendard", "Malgun Gothic", "Apple SD Gothic Neo", system-ui, sans-serif; overscroll-behavior: none; -webkit-user-select: none; user-select: none; }
   #app { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; }
 </style>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="mobile-web-app-capable" content="yes">
 </head>
 <body>
 <div id="app"></div>
-<script>
-// 게임 모음(hub) 없이 이 게임만 띄우는 작은 껍데기
-window.Chip = { sfx() {}, play() {}, stop() {}, mute() {}, isMuted() { return false; } };
-window.GameHub = { register(g) { window.__game = g; } };
-let AC = null; window.__R3D_AC = () => AC || (AC = new (window.AudioContext || window.webkitAudioContext)());
-window.__touch = matchMedia("(pointer: coarse)").matches || /[?&]touch=1/.test(location.search);
-if (window.__touch) try { localStorage.setItem("racer3d.keyHelp", "false"); } catch (e) {}   // 터치 화면에서는 키보드 단축키 설명을 숨김
-</script>
+<script src="shell-a.js"></script>
+<script src="games/racer3d/online.js"></script>
 <script src="games/racer3d.js"></script>
-<script>
-(function () {
-  const g = window.__game, el = document.getElementById("app");
-  const inst = g.start({ el, status() {}, sfx() {}, score() {}, record() {}, over() {}, clearOver() {} });
-  addEventListener("keydown", (e) => {
-    if (e.ctrlKey || e.metaKey || e.altKey) return;
-    if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", " "].includes(e.key)) e.preventDefault();
-    inst.key && inst.key(e);
-  });
-  addEventListener("keyup", (e) => { inst.keyup && inst.keyup(e); });
-  addEventListener("pagehide", () => { try { inst.stop && inst.stop(); } catch (e) {} });
-  // 터치 조작 (휴대폰 · 태블릿): 화면 단추가 키보드 키를 대신 누름 — ◀ ▶ 핸들 · 가속 · 브레이크 · 드리프트 (메뉴에서는 ◀ ▶ = 맵, 가속/브레이크 = 위/아래)
-  if (window.__touch) {   // 터치 단추는 게임(racer3d.js)이 직접 만듦 · 여기서는 소리만: 손가락을 뗄 때(브라우저가 인정하는 조작)마다 다시 켬
-    for (const t of ["pointerup", "touchend", "click"]) addEventListener(t, () => { if (AC && AC.state === "suspended") AC.resume().catch(() => {}); }, true);
-  }
-})();
-</script>
+<script src="shell-b.js"></script>
+<script src="pwa.js"></script>
 </body>
 </html>

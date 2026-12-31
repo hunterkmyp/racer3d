@@ -1,21 +1,21 @@
-    // ===== 3D 레이서 온라인 대전 (v77) — 기존 규칙은 그대로 두고, 이 덩어리를 더함 =====
-    // 붙여넣을 자리: "match /databases/{database}/documents {" 바로 아랫줄
+    // ===== 3D 레이서 온라인 대전 (v92) — 콘솔 규칙에서 "3D 레이서 온라인 대전" 덩어리를 통째로 이것으로 바꿈 (rk 순위 규칙은 그대로) =====
 
-    // 상대 찾기: 방을 만든 쪽의 연결 정보
-    match /vs/{room}/o/{id} {
-      allow get: if true;
-      allow list: if request.query.limit <= 20;
-      allow create: if room.matches('^(r[0-9]{4}|q(kr|jp|rally))$')
+    // 상대 찾기: 연결 정보(인터넷 주소가 들어 있음)는 서버 시각 10분 칸 안에만 쓰고, 지금 칸과 바로 앞 칸만 읽힘 → 늦어도 20분 뒤에는 아무도 못 읽음
+    function vsRoom(room) { return room.matches('^(r[0-9]{4}|q(kr|jp|rally))$'); }
+    function vsNow(slot) { return slot.matches('^[0-9]{7}$') && int(slot) >= int(request.time.toMillis() / 600000) - 1 && int(slot) <= int(request.time.toMillis() / 600000) + 1; }
+    match /vt/{slot}/r/{room}/o/{id} {
+      allow get: if vsNow(slot) && vsRoom(room);
+      allow list: if vsNow(slot) && vsRoom(room) && request.query.limit <= 20;
+      allow create: if vsNow(slot) && vsRoom(room)
         && request.resource.data.keys().hasOnly(['s', 'm', 'at'])
         && request.resource.data.s is string && request.resource.data.s.size() < 20000
         && request.resource.data.m is string && request.resource.data.m.size() < 400
         && request.resource.data.at is int;
     }
-    // 상대 찾기: 들어온 쪽의 답
-    match /vs/{room}/a/{id} {
-      allow get: if true;
-      allow list: if request.query.limit <= 20;
-      allow create: if room.matches('^(r[0-9]{4}|q(kr|jp|rally))$')
+    match /vt/{slot}/r/{room}/a/{id} {
+      allow get: if vsNow(slot) && vsRoom(room);
+      allow list: if vsNow(slot) && vsRoom(room) && request.query.limit <= 20;
+      allow create: if vsNow(slot) && vsRoom(room)
         && request.resource.data.keys().hasOnly(['s', 'm', 'o', 'at'])
         && request.resource.data.s is string && request.resource.data.s.size() < 20000
         && request.resource.data.m is string && request.resource.data.m.size() < 400
