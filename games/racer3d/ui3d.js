@@ -187,7 +187,7 @@ ${touch ? "" : `<div class="foot dim sm">마우스로 누르거나 <kbd>← →<
         root.addEventListener("click", (e) => {
             const b = e.target.closest("button,[data-act],[data-stop]"); if (!b || !root.contains(b)) return; e.stopPropagation(); const d = b.dataset;
             if ("stop" in d) return;
-            if (d.pick != null) { st.pk.i = +d.pick; G.key("Enter"); }
+            if (d.pick != null) { G.closeNet(); st.pk.i = +d.pick; G.key("Enter"); }
             else if (d.key) G.key(d.key);
             else if (d.set) { G.set(d.set, d.set === "snd" ? d.v : +d.v); G.beep(); }
             else if (d.inc) { G.inc(d.inc, +d.v); G.beep(); }
@@ -201,6 +201,7 @@ ${touch ? "" : `<div class="foot dim sm">마우스로 누르거나 <kbd>← →<
             if (a === "help") return setSheet("help");
             if (a === "close") return setSheet("");
             if (a === "back") return G.key("q");
+            if (a === "resume" || a === "day" || a === "ach" || a === "help" || a === "back") G.closeNet();
             if (a === "resume") return G.resume();
             if (a === "day") return setSheet("day");
             if (a === "daygo") { setSheet(""); return G.dayGo(); }

@@ -1066,6 +1066,7 @@
             } }));
         // ---- 오늘의 코스 · 연습 주행: 고른 설정은 그대로 두고 잠깐 다른 코스로 달림 (메뉴로 나오면 되돌림)
         function tmpStart(map, gm, car, o) {
+            if (st.tmp || st.mode !== "menu") return;   // 두 번 눌러도 한 번만 (원래 설정을 잃지 않게)
             const K = ["gm", "up", "wx", "cwx", "rn", "gsel", "pk"], keep = {}; for (const k of K) keep[k] = st[k];
             st.tmp = { map, keep, car: [gm, st.carId[gm]] }; Object.assign(st, { gm, up: false, wx: 0, cwx: 0, rn: false, gsel: 0, pk: null, note: "" }, o || {}); if (car) st.carId[gm] = car;
             AUD.fx.ui(1); rkHide(); newRace().catch((er) => { st.mode = "error"; st.err = String(er.message || er); });
@@ -2476,6 +2477,9 @@
         function key(e) {
             if (e && e.target && /^(INPUT|TEXTAREA)$/.test(e.target.tagName)) return;   // 닉네임 적는 중
             const k = keyOf(e);
+            if (e.repeat && !/^(Arrow|[-=90]$)/.test(k)) { if (k === " ") e.preventDefault(); return; }   // 누르고 있어도 한 번만 (Enter 로 화면을 연달아 건너뛰지 않게)
+            if (RK.el && (k === "Escape" || k === "q" || k === "Backspace") && (st.mode === "menu" || k === "Escape") && !(UI && UI.sheet())) { e.preventDefault(); rkHide(); return; }   // 순위판부터 닫음
+            if (RK.el && st.mode === "menu" && st.pk) return;   // 첫 화면에서 순위판이 열려 있으면 다른 키는 받지 않음
             if (st.mode === "menu" && VSM && VSM.isOpen()) { if (k === "o" || k === "q" || k === "Escape") { e.preventDefault(); VSM.close(); } return; }   // 대전 창이 열려 있으면 다른 키는 받지 않음
             if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", " "].includes(k)) e.preventDefault();
             if (k === "Escape" && UI && (st.mode === "race" || UI.sheet())) { e.preventDefault(); UI.open(UI.sheet() ? "" : race && race.phase !== "done" ? "pause" : ""); return; }
