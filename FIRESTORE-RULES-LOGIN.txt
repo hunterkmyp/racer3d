@@ -1,0 +1,79 @@
+rules_version = '2';
+// 3D 레이서 (racer3d-41fe2) — 익명 로그인 판: 코스마다 한 브라우저에 기록 하나
+// 콘솔: Firestore Database → 규칙 → 있던 내용을 모두 지우고 이 파일 전체를 붙여 넣은 뒤 [게시]
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // 코스마다 이보다 빠를 수 없는 시간(1/1000초) = 코스 길이 ÷ 게임 안의 속도 상한. 게임에서 코스를 고치면 이 표도 다시 만들기
+    function least() {
+      return {
+        'city0': 170816, 'city1': 132755, 'city2': 126025, 'jp40': 118384, 'jp40r': 118384, 'jp41': 117943, 'jp41r': 117943, 'jp42': 142051,
+        'jp42r': 142051, 'jp43': 142051, 'jp43r': 142051, 'jp44': 133378, 'jp44r': 133378, 'jp45': 142345, 'jp45r': 142345, 'jp46': 143227,
+        'jp46r': 143227, 'jp47': 141169, 'jp47r': 141169, 'jp48': 89278, 'jp48r': 89278, 'jp49': 117649, 'jp49r': 117649, 'jp50': 118384,
+        'jp50r': 118384, 'jp51': 118237, 'jp51r': 118237, 'jp52': 118972, 'jp52r': 118972, 'jp53': 144403, 'jp53r': 144403, 'jp54': 117061,
+        'jp54r': 117061, 'jp55': 93100, 'jp55r': 93100, 'jp56': 143080, 'jp56r': 143080, 'jp57': 117796, 'jp57r': 117796, 'jp58': 70609,
+        'jp58r': 70609, 'jp59': 119266, 'jp59r': 119266, 'kr40': 118972, 'kr40r': 118972, 'kr41': 118384, 'kr41r': 118384, 'kr42': 144109,
+        'kr42r': 144109, 'kr43': 143668, 'kr43r': 143668, 'kr44': 118825, 'kr44r': 118825, 'kr45': 144403, 'kr45r': 144403, 'kr46': 118384,
+        'kr46r': 118384, 'kr47': 142492, 'kr47r': 142492, 'kr48': 117796, 'kr48r': 117796, 'kr49': 119119, 'kr49r': 119119, 'kr50': 118531,
+        'kr50r': 118531, 'kr51': 118825, 'kr51r': 118825, 'kr52': 119266, 'kr52r': 119266, 'kr53': 118237, 'kr53r': 118237, 'kr54': 119266,
+        'kr54r': 119266, 'kr55': 78547, 'kr55r': 78547, 'kr56': 119560, 'kr56r': 119560, 'kr57': 118825, 'kr57r': 118825, 'kr58': 117649,
+        'kr58r': 117649, 'kr59': 118678, 'kr59r': 118678, 'rally0': 71491, 'rally1': 76342, 'rally2': 76342, 'rally3': 81340, 'rally4': 83692,
+        'rally5': 83692, 'rally6': 86191, 'rally7': 91042, 'rally8': 91042, 'rally9': 96040, 'rally10': 96040, 'rally11': 100891, 'rally12': 105742,
+        'rally13': 105742, 'rally14': 110740, 'rally15': 110740, 'rally16': 115591, 'rally17': 120442, 'rally18': 125440, 'rally19': 144991
+      };
+    }
+    // 오늘의 코스(day + 연월일): 서버의 한국 날짜와 그 전날만
+    function ymd(t) { return (t.year() - 2000) * 10000 + t.month() * 100 + t.day(); }
+    function okDay(c) { return c.matches('^day[0-9]{6}$') && (int(c[3:9]) == ymd(request.time + duration.value(9, 'h')) || int(c[3:9]) == ymd(request.time - duration.value(15, 'h'))); }
+    function okScore(c, d) {
+      return d.keys().hasOnly(['n', 't', 'c']) && d.keys().hasAll(['n', 't', 'c'])
+        && d.n is string && d.n.size() >= 1 && d.n.size() <= 12 && d.c is string && d.c.size() <= 16
+        && d.t is int && d.t <= 3600000 && ((c in least() && d.t >= least()[c]) || (okDay(c) && d.t >= 70609));
+    }
+
+    // 코스 순위: 누구나 읽고(한 번에 20개까지) 새 기록만 더함
+    match /rk/{course}/s/{id} {
+      allow get: if true;
+      allow list: if request.query.limit <= 20;
+      // 기록 자리는 로그인한 브라우저의 것 하나뿐. 고칠 때는 더 빠른 기록으로만
+      allow create: if request.auth != null && request.auth.uid == id && okScore(course, request.resource.data);
+      allow update: if request.auth != null && request.auth.uid == id && okScore(course, request.resource.data) && request.resource.data.t < resource.data.t;
+      allow delete: if false;
+    }
+
+    // 상대 찾기: 연결 정보(인터넷 주소가 들어 있음)는 서버 시각 10분 칸 안에만 쓰고, 지금 칸과 바로 앞 칸만 읽힘 → 늦어도 20분 뒤에는 아무도 못 읽음
+    function vsRoom(room) { return room.matches('^(r[0-9]{4}|q(kr|jp|rally))$'); }
+    function vsNow(slot) { return slot.matches('^[0-9]{7}$') && int(slot) >= int(request.time.toMillis() / 600000) - 1 && int(slot) <= int(request.time.toMillis() / 600000) + 1; }
+    match /vt/{slot}/r/{room}/o/{id} {
+      allow get: if vsNow(slot) && vsRoom(room);
+      allow list: if vsNow(slot) && vsRoom(room) && request.query.limit <= 20;
+      allow create: if vsNow(slot) && vsRoom(room)
+        && request.resource.data.keys().hasOnly(['s', 'm', 'at'])
+        && request.resource.data.s is string && request.resource.data.s.size() < 20000
+        && request.resource.data.m is string && request.resource.data.m.size() < 400
+        && request.resource.data.at is int;
+    }
+    match /vt/{slot}/r/{room}/a/{id} {
+      allow get: if vsNow(slot) && vsRoom(room);
+      allow list: if vsNow(slot) && vsRoom(room) && request.query.limit <= 20;
+      allow create: if vsNow(slot) && vsRoom(room)
+        && request.resource.data.keys().hasOnly(['s', 'm', 'o', 'at'])
+        && request.resource.data.s is string && request.resource.data.s.size() < 20000
+        && request.resource.data.m is string && request.resource.data.m.size() < 400
+        && request.resource.data.o is string && request.resource.data.o.size() < 40
+        && request.resource.data.at is int;
+    }
+    // 기록 대전: 다른 사람이 달린 주행
+    match /gh/{key}/s/{id} {
+      allow get: if true;
+      allow list: if request.query.limit <= 20;
+      allow create: if key.matches('^(kr|jp|rally)[0-9]{1,2}r?$')
+        && request.resource.data.keys().hasOnly(['n', 't', 'c', 'd', 'at'])
+        && request.resource.data.n is string && request.resource.data.n.size() >= 1 && request.resource.data.n.size() <= 12
+        && request.resource.data.t is int && key in least() && request.resource.data.t >= int(least()[key] * 0.79) && request.resource.data.t <= 900000
+        && request.resource.data.c is string && request.resource.data.c.size() <= 16
+        && request.resource.data.d is string && request.resource.data.d.size() <= 100000
+        && request.resource.data.at is int;
+    }
+  }
+}

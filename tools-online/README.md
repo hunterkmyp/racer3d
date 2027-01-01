@@ -13,3 +13,8 @@
 2. Firebase 콘솔(racer3d-41fe2) → 프로젝트 설정에서 웹 앱을 등록하고, App Check 에 그 앱과 사이트 키를 등록합니다.
 3. 사이트 키 · `appId` · `apiKey` 를 `online.js` 에 적고 배포합니다. (이 세 값은 공개돼도 되는 값)
 4. App Check 화면에서 Firestore 요청이 "확인됨"으로 잡히는 것을 본 **뒤에** 적용(Enforce)을 켭니다. 먼저 켜면 순위와 대전이 모두 막힙니다.
+
+## 3. 익명 로그인 — 한 브라우저가 순위를 채우지 못하게
+1. Firebase 콘솔(racer3d-41fe2) → Authentication → 로그인 방법에서 **익명**을 켭니다.
+2. 프로젝트 설정의 웹 API 키를 `online.js` 의 `authKey` 에 적고 배포합니다. (공개돼도 되는 값)
+3. 배포가 끝나면 바로 `FIRESTORE-RULES-LOGIN.txt` 전체를 규칙에 게시합니다. 2번 없이 3번만 하면 기록이 올라가지 않습니다.

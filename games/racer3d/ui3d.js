@@ -60,6 +60,8 @@
 .r3u.port .map{max-height:7em;object-fit:contain}
 .r3u.port .cards{flex-direction:column;justify-content:flex-start;padding-top:.2em}.r3u.port .card{flex:1 1 9.5em;min-height:6.4em;max-height:13em}.r3u.port .card svg{height:100%;width:62%}.r3u.port .card span{max-width:62%}
 .r3u.port .cont{margin-top:.2em}
+.r3u .day{display:flex;gap:.5em;margin:0 1em .7em}.r3u .day button{display:flex;align-items:center;gap:.7em;min-height:46px;padding:.5em .9em;border-radius:.9em;background:#232a48;color:#fff;text-align:left}.r3u .day button:first-child{flex:1;min-width:0}.r3u .day b{white-space:nowrap;color:#ffd479}.r3u .day span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:.9em}.r3u .day .hot{background:#7ee0a0}.r3u .day .hot b{color:#14251b}
+.r3u.land .day{align-self:center;min-width:26em;max-width:62em}.r3u.land.low .day{margin-bottom:.4em}
 .r3u .veil{position:absolute;inset:0;background:rgba(6,8,18,.62);pointer-events:auto;display:flex;align-items:center;justify-content:center;padding:.7em}
 .r3u .box{width:min(32em,100%);max-height:100%;background:#12162a;border-radius:1.1em;display:flex;flex-direction:column;min-height:0;pointer-events:auto}
 .r3u .box .head{border-bottom:1px solid #262c42}.r3u .box .scroll{padding:.5em 1em 1em;min-height:0}
@@ -108,7 +110,7 @@
             const art = (i) => (lv === 0 ? ["touge", "rally", "city"][i] : lv === 1 ? "touge" : i ? "time" : md === 2 ? "city" : "duel");
             const hue = (i) => (lv === 0 ? HUE[i] : lv === 1 ? [["#2f7d5b", "#17443a"], ["#a83e4e", "#571f2c"]][i] : i ? ["#3d4a78", "#1f2744"] : HUE[md]);
             return `<div class="page home"><div class="head">${lv ? B("back", "‹ 뒤로", "", "Q") : ""}<div class="t"><h1>${lv ? esc(P.t) : "3D 레이서"}</h1>${lv ? "" : `<div class="dim sm">어디를 달릴까요?</div>`}</div>${!lv && G.canVs ? B("rooms", "열린 방") : ""}${B("settings", "설정")}</div>
-${cont ? `<button tabindex="-1" class="cont" data-act="resume"><b>이어서 달리기</b><span>${esc(cont)}</span><b>›</b></button>` : ""}
+${cont ? `<button tabindex="-1" class="cont" data-act="resume"><b>이어서 달리기</b><span>${esc(cont)}</span><b>›</b></button>` : ""}${lv ? "" : ((D) => `<div class="day"><button tabindex="-1" data-act="day"><b>오늘의 코스</b><span>${esc(D.name)} · ${esc(D.env)} · ${esc(D.car)} · ${esc(D.best)}</span><b>›</b></button><button tabindex="-1" data-act="tut" class="${G.tutNew ? "hot" : ""}"><b>${G.tutNew ? "처음이면 연습" : "연습 주행"}</b></button></div>`)(G.day())}
 <div class="cards">${P.o.map(([n, d], i) => `<button tabindex="-1" class="card ${!touch && i === st.pk.i ? "sel" : ""}" style="--c1:${hue(i)[0]};--c2:${hue(i)[1]}" data-pick="${i}">${ART[art(i)]}<b>${esc(n)}</b><span>${esc(d)}</span></button>`).join("")}</div>
 ${touch ? "" : `<div class="foot dim sm">마우스로 누르거나 <kbd>← →</kbd> <kbd>Enter</kbd></div>`}</div>`;
         }
@@ -139,9 +141,10 @@ ${touch ? "" : `<div class="foot dim sm">마우스로 누르거나 <kbd>← →<
         const helpBody = () => `<div class="help">${touch ? `<h3>달리기</h3><dl><dt>◀ ▶</dt><dd>핸들 (설정에서 기울이기로 바꿀 수 있음)</dd><dt>가속</dt><dd>누르고 있는 동안 빨라짐</dd><dt>브레이크</dt><dd>굽이 앞에서 미리</dd><dt>드리프트</dt><dd>핸들을 꺾은 채 톡 누름</dd><dt>Ⅱ</dt><dd>일시정지 · 길 가운데로 · 나가기</dd></dl>`
             : `<h3>달리기</h3><dl><dt>↑ ↓ · W S</dt><dd>가속 · 브레이크</dd><dt>← → · A D</dt><dd>핸들</dd><dt>Space</dt><dd>드리프트 (핸들을 꺾은 채 톡)</dd><dt>R</dt><dd>길 가운데로</dd><dt>C</dt><dd>시점 바꾸기</dd><dt>Z X</dt><dd>밤 드라이브 갈림길 고르기</dd><dt>B · N</dt><dd>소리 켬/끔 · 다음 곡</dd><dt>- = · 9 0</dt><dd>음악 · 효과음 크기</dd><dt>H</dt><dd>키 설명 보이기/숨기기</dd><dt>Q</dt><dd>메뉴로</dd></dl>`}
 <h3>화면 읽기</h3><p>위쪽 가운데 숫자는 앞 굽이의 급한 정도입니다. 1은 헤어핀, 6은 완만한 굽이입니다.</p><h3>방식</h3><p>겨루기: 고갯길은 1:1, 랠리는 10대, 밤 드라이브는 시간 안에 배달하기.</p><p>고스트 타임어택: 혼자 달리며 내 최고 기록이나 메달 기록과 겨룹니다.</p><p>온라인 대전: 고갯길 1:1, 랠리 최대 6명. 처음 화면의 [열린 방]이나 코스 화면의 [대전]에서 다른 사람이 만든 방을 눌러 들어갑니다.</p>
-<h3>인터넷</h3><p>온라인 순위 · 온라인 대전 · 라디오를 고를 때만 인터넷을 씁니다.</p><h3>출처</h3><p class="dim sm">도로 · 건물 © OpenStreetMap contributors (ODbL) · 표고 Open-Meteo · three.js (MIT) · 라디오 목록 Radio Browser · 전체 목록: games/racer3d/CREDITS.md</p></div>`;
+<p>오늘의 코스: 하루 동안 모두 같은 코스 · 날씨 · 차로 겨루는 순위입니다.</p><h3>인터넷</h3><p>온라인 순위 · 온라인 대전 · 라디오를 고를 때만 인터넷을 씁니다.</p><h3>출처</h3><p class="dim sm">도로 · 건물 © OpenStreetMap contributors (ODbL) · 표고 Open-Meteo · three.js (MIT) · 라디오 목록 Radio Browser · 전체 목록: games/racer3d/CREDITS.md</p></div>`;
         function sheetHtml() {
-            if (sheet === "settings") return box("설정", setBody() + `<div class="acts">${B("help", "게임 방법", "wide")}</div>`);
+            if (sheet === "settings") return box("설정", setBody() + `<div class="acts">${B("help", "게임 방법")}${B("tut", "연습 주행")}${B("bkout", "기록 내보내기")}${B("bkin", "기록 가져오기")}</div><p class="dim sm">최고 기록 · 메달 · 배달 기록은 이 브라우저에만 저장됩니다. 기기를 바꾸기 전에 내보내 두세요.</p>`);
+            if (sheet === "day") { const D = G.day(); return box("오늘의 코스", `<div class="help"><p><b>${esc(D.name)}</b></p><p>${esc(D.env)} · ${esc(D.car)} · 혼자 달리기</p><p class="dim sm">하루 동안 모두 같은 코스 · 날씨 · 차로 겨룹니다. 밤 12시(한국 시각)에 바뀌고, 몇 번이든 다시 달릴 수 있습니다.</p><p>${esc(D.best)}</p></div><div class="acts">${B("daygo", "출발", "main wide")}${B("dayrank", "오늘 순위", "wide")}</div>`); }
             if (sheet === "help") return box("게임 방법", helpBody());
             if (sheet === "list") return box("코스 고르기", `<div class="grid2">${G.list().map((m, i) => `<button tabindex="-1" class="li ${m.on ? "on" : ""}" data-map-i="${i}"><i>${i + 1}</i><b>${esc(m.name)}</b><span class="sm ${m.done ? "ok" : "dim"}">${esc(m.note)}</span></button>`).join("")}</div>`);
             if (sheet === "pause") { const p = G.pauseInfo(); return box(p.live ? "메뉴 · 대전은 멈추지 않습니다" : "일시정지", `<div class="acts">${B("close", "계속 달리기", "main wide")}${B("center", "길 가운데로", "", "R")}${p.retry ? B("retry", "처음부터 다시") : ""}${p.next ? B("next", "다음 곡", "", "N") : ""}${B("menu", p.live ? "대전 그만두기" : "나가기", "warn", "Q")}</div>` + setBody()); }
@@ -195,6 +198,12 @@ ${touch ? "" : `<div class="foot dim sm">마우스로 누르거나 <kbd>← →<
             if (a === "close") return setSheet("");
             if (a === "back") return G.key("q");
             if (a === "resume") return G.resume();
+            if (a === "day") return setSheet("day");
+            if (a === "daygo") { setSheet(""); return G.dayGo(); }
+            if (a === "dayrank") { setSheet(""); return G.dayRank(); }
+            if (a === "tut") { setSheet(""); return G.tutGo(); }
+            if (a === "bkout") return G.bkOut();
+            if (a === "bkin") return G.bkIn();
             if (a === "go") return G.key("Enter");
             if (a === "rooms") return G.rooms();
             if (a === "rank") return G.key("l");
