@@ -64,6 +64,13 @@
             return a.concat(b).sort((x, y) => y.at - x.at).slice(0, limit);
         }
         const parse = (s) => { try { return JSON.parse(s) || {}; } catch { return {}; } };
+        // 상대가 보내는 글: 너무 크거나(4천 자) 쉬지 않고 쏟아지면(초당 400개를 넘는 상태가 이어짐) 연결을 끊음. 창을 내렸다 돌아와 밀린 것은 받아 줌
+        const gate = (kill) => { let n = 8000, t = performance.now(), dead = false; return (d) => { if (dead) return {}; const k = performance.now(); n = Math.min(8000, n + (k - t) * 0.4); t = k; if (typeof d !== "string" || d.length > 4000 || --n < 0) { dead = true; kill(); return {}; } return parse(d); }; };
+        // 상대가 실제로 달렸는지: 시각과 거리가 맞는지 위치를 받을 때마다 봄 (가장 빠른 차 + 부스터가 초속 약 50m → 70m 를 넘게 건너뛴 거리만 더함)
+        const track0 = () => ({ tt: null, ts: 0, jump: 0, gap: 0, tx: 0, fe: 0 });
+        const track = (q, m) => { const k = performance.now(); if (q.tt != null) { q.jump += Math.max(0, m.s - q.ts - 70 * Math.max(0, m.t - q.tt) - 1); q.gap = Math.max(q.gap, k - q.tx); } q.tt = q.tt == null ? m.t : Math.max(q.tt, m.t); q.ts = m.s; q.tx = k; };
+        const ran = (q, L) => q.jump <= 40 && q.ts >= L - 60 && q.fin >= (L - 100) / 52 && q.fin <= q.fe + 2 && (q.gap > 2000 || q.fin >= q.fe - 8);
+        const real = (x) => { for (let i = 3; i < x.d.length; i += 3) if (x.d[i] - x.d[i - 3] > 15) return false; return Math.abs(x.d.length / 15 - x.t) < 3; };   // 저장된 주행: 0.2초마다 한 점 · 낼 수 없는 속도로 건너뛴 곳이 없어야 함
         const cleanOpp = (m) => ({ nick: G.nick(m.nick) || "상대", car: String(m.car || "").slice(0, 16), paint: m.paint | 0 });
 
         // ---- 직접 연결
@@ -76,20 +83,21 @@
         }
         function gathered(pc) { return new Promise((ok) => { if (pc.iceGatheringState === "complete") return ok(); const t = setTimeout(ok, 3000); pc.addEventListener("icegatheringstatechange", () => { if (pc.iceGatheringState === "complete") { clearTimeout(t); ok(); } }); }); }
         function liveSession(pc, ch, host, meta, opp) {
-            const s = { kind: "live", meta, opp, host, goAt: 0, rx: 0, meAgain: false, peerAgain: false, newGame: false, peerReady: false, meReady: false, state: null, fin: 0, lost: false, rtt: 100 };
+            const s = { kind: "live", meta, opp, host, goAt: 0, rx: 0, meAgain: false, peerAgain: false, newGame: false, peerReady: false, meReady: false, state: null, fin: 0, lost: false, rtt: 100, ...track0() };
             const tx = (o) => { if (ch.readyState === "open") try { ch.send(JSON.stringify(o)); } catch { /* 무시 */ } };
             const start = () => { if (!s.host || !s.meReady || !s.peerReady || s.goAt || s.pinged) return; s.pinged = true; tx({ k: "ping", a: performance.now() }); };
             // 한 판 더: 둘 다 원하면 처음 상태로 되돌리고 newGame 을 세움 (게임이 보고 새 판을 만듦)
-            const rematch = () => { if (!s.meAgain || !s.peerAgain) return; Object.assign(s, { meAgain: false, peerAgain: false, goAt: 0, peerReady: false, meReady: false, pinged: false, state: null, fin: 0, rx: 0, newGame: true }); };
+            const rematch = () => { if (!s.meAgain || !s.peerAgain) return; Object.assign(s, { meAgain: false, peerAgain: false, goAt: 0, peerReady: false, meReady: false, pinged: false, state: null, fin: 0, rx: 0, newGame: true, ...track0() }); };
+            const read = gate(() => { s.lost = true; try { pc.close(); } catch { /* 무시 */ } }); s.check = ran;
             ch.onmessage = (e) => {
-                const m = parse(e.data); s.rx = performance.now();
+                const m = read(e.data); s.rx = performance.now();
                 if (m.k === "r") { s.peerReady = true; s.state = null; s.fin = 0; start(); }
                 else if (m.k === "again") { s.peerAgain = true; rematch(); }
                 else if (m.k === "ping") tx({ k: "pong", a: m.a });
                 else if (m.k === "pong") { s.rtt = Math.min(1500, Math.max(0, performance.now() - m.a)); tx({ k: "go", d: 900 - s.rtt / 2 }); s.goAt = performance.now() + 900; }
                 else if (m.k === "go") s.goAt = performance.now() + Math.max(0, Math.min(2000, +m.d || 0));
-                else if (m.k === "p") { if ([m.t, m.s, m.l, m.y, m.p, m.v].every(Number.isFinite)) s.state = m; }
-                else if (m.k === "f") { if (m.t > 0 && m.t < 3600) s.fin = m.t; }
+                else if (m.k === "p") { if ([m.t, m.s, m.l, m.y, m.p, m.v].every(Number.isFinite)) { s.state = m; track(s, m); } }
+                else if (m.k === "f") { if (m.t > 0 && m.t < 3600 && !s.fin) { s.fin = m.t; s.fe = s.elapsed() - 3.5; } }
                 else if (m.k === "bye") s.lost = s.left = true;
             };
             ch.onclose = () => { s.lost = true; };
@@ -156,7 +164,7 @@
 
         // ---- 기록 대전
         async function recSession(my) {
-            const l = (await list("gh/" + my.key, "s", 10)).map((x) => ({ n: x.n, t: x.t / 1000, c: x.c, d: parse(x.d) })).filter((x) => Array.isArray(x.d) && x.d.length >= 6 && x.d.length % 3 === 0 && x.d.every(Number.isFinite) && x.t > 0);
+            const l = (await list("gh/" + my.key, "s", 10)).map((x) => ({ n: x.n, t: x.t / 1000, c: x.c, d: parse(x.d) })).filter((x) => Array.isArray(x.d) && x.d.length >= 6 && x.d.length % 3 === 0 && x.d.every(Number.isFinite) && x.t > 0 && real(x));
             const ot = l.filter((x) => x.n !== my.nick), P = ot.length ? ot : l, r = P.length ? P[Math.floor(Math.random() * P.length)] : null;   // 다른 사람 것부터, 없으면 내 것
             const s = { kind: "rec", meta: my, opp: r ? { nick: G.nick(r.n) || "상대", car: r.c, paint: 0 } : null, rec: r, ready() {}, started: () => true, quiet: () => false, send() {}, close() {}, lost: false };
             s.again = () => { if (s.meAgain) return; s.meAgain = true; recSession(my).then((n) => { s.rec = n.rec; s.opp = n.opp; }).catch(() => { /* 못 불러오면 같은 기록으로 */ }).then(() => { s.meAgain = false; s.newGame = true; }); };
@@ -173,11 +181,11 @@
         function groupSession(host, meta, my) {
             const s = { kind: "live", group: true, host, meta, opp: null, peers: [], slot: host ? 0 : -1, goAt: 0, meReady: false, meAgain: false, peerAgain: false, agN: 0, agM: 0, newGame: false, lost: false };
             const now = () => performance.now(), num = (v) => Number.isFinite(v), good = (m) => [m.t, m.s, m.l, m.y, m.p, m.v].every(num);
-            const mkPeer = (slot, info) => { const q = { slot, opp: cleanOpp(info), state: null, fin: 0, lost: false, left: false, rx: 0, quiet: (ms = 4000) => !q.lost && s.goAt > 0 && q.rx > 0 && now() - Math.max(q.rx, s.goAt) > ms }; return q; };
+            const mkPeer = (slot, info) => { const q = { slot, opp: cleanOpp(info), state: null, fin: 0, lost: false, left: false, rx: 0, ...track0(), quiet: (ms = 4000) => !q.lost && s.goAt > 0 && q.rx > 0 && now() - Math.max(q.rx, s.goAt) > ms }; return q; };
             const tx = (ch, o) => { if (ch.readyState === "open") try { ch.send(JSON.stringify(o)); } catch { /* 무시 */ } };
             const fresh0 = () => Object.assign(s, { goAt: 0, meReady: false, meAgain: false, peerAgain: false, agN: 0, agM: 0 });
             s.started = () => s.goAt > 0 && now() >= s.goAt;
-            s.elapsed = () => (now() - s.goAt) / 1000;
+            s.elapsed = () => (now() - s.goAt) / 1000; s.check = ran;
             s.quiet = (ms = 4000) => !s.lost && s.peers.some((q) => !q.fin && q.quiet(ms));
             if (host) {
                 const links = [], alive = () => links.filter((l) => !l.dead), all = (o, but) => { for (const l of alive()) if (l !== but) tx(l.ch, o); };
@@ -202,12 +210,13 @@
                 s.add = (pc, ch, info) => {
                     if (s.peers.length || alive().length >= MAX - 1) { pc.close(); return; }
                     const l = { pc, ch, info: cleanOpp(info), dead: false, rtt: 100, ponged: false, again: false, slot: 0, peer: null }; links.push(l);
+                    const read = gate(() => { drop(l, false); try { pc.close(); } catch { /* 무시 */ } });
                     ch.onmessage = (e) => {
-                        if (l.dead) return; const m = parse(e.data), q = l.peer; if (q) q.rx = now();
+                        if (l.dead) return; const m = read(e.data), q = l.peer; if (q) q.rx = now();
                         if (m.k === "r") tx(ch, { k: "ping", a: now() });
                         else if (m.k === "pong") { l.rtt = Math.min(1500, Math.max(0, now() - m.a)) || 0; l.ponged = true; maybeGo(); }
-                        else if (m.k === "p") { if (q && s.goAt && good(m)) { q.state = m; all({ k: "p", i: l.slot, t: m.t, s: m.s, l: m.l, y: m.y, p: m.p, v: m.v, b: m.b }, l); } }
-                        else if (m.k === "f") { if (q && s.goAt && m.t > 0 && m.t < 3600) { q.fin = m.t; all({ k: "f", i: l.slot, t: m.t }, l); } }
+                        else if (m.k === "p") { if (q && s.goAt && good(m)) { q.state = m; track(q, m); all({ k: "p", i: l.slot, t: m.t, s: m.s, l: m.l, y: m.y, p: m.p, v: m.v, b: m.b }, l); } }
+                        else if (m.k === "f") { if (q && s.goAt && !q.fin && m.t > 0 && m.t < 3600) { q.fin = m.t; q.fe = s.elapsed() - 3.5; all({ k: "f", i: l.slot, t: m.t }, l); } }
                         else if (m.k === "again") { l.again = true; tally(); }
                         else if (m.k === "bye") drop(l, true);
                     };
@@ -233,14 +242,15 @@
                 const seat = (m) => { s.slot = m.you; s.peers = (Array.isArray(m.list) ? m.list : []).filter((x) => x.slot !== m.you).slice(0, MAX - 1).map((x) => mkPeer(x.slot | 0, x)); };
                 s.bind = (p, c) => {
                     pc = p; ch = c;
+                    const read = gate(() => { allLost(false); try { pc.close(); } catch { /* 무시 */ } });
                     ch.onmessage = (e) => {
-                        const m = parse(e.data), q = m.i != null ? by(m.i) : null; if (q) q.rx = now();
+                        const m = read(e.data), q = m.i != null ? by(m.i) : null; if (q) q.rx = now();
                         if (m.k === "ping") tx(ch, { k: "pong", a: m.a });
                         else if (m.k === "lobby") { if (s.lobby) s.lobby(m.n, m.names); }
                         else if (m.k === "start") { seat(m); s.meta = m.meta || meta; if (s.go) s.go(); }
                         else if (m.k === "go") { s.goAt = now() + Math.max(0, Math.min(2000, +m.d || 0)); for (const x of s.peers) x.rx = s.goAt; }
-                        else if (m.k === "p") { if (q && s.goAt && good(m)) q.state = m; }
-                        else if (m.k === "f") { if (q && s.goAt && m.t > 0 && m.t < 3600) q.fin = m.t; }
+                        else if (m.k === "p") { if (q && s.goAt && good(m)) { q.state = m; track(q, m); } }
+                        else if (m.k === "f") { if (q && s.goAt && !q.fin && m.t > 0 && m.t < 3600) { q.fin = m.t; q.fe = s.elapsed() - 3.5; } }
                         else if (m.k === "x") { if (q) { q.lost = true; q.left = !!m.left; if (s.peers.every((x) => x.lost)) s.lost = true; } }
                         else if (m.k === "ag") { s.agN = m.n | 0; s.agM = m.m | 0; s.peerAgain = s.agN - (s.meAgain ? 1 : 0) > 0; }
                         else if (m.k === "new") { fresh0(); seat(m); s.newGame = true; }
@@ -325,7 +335,7 @@
         }
         // 기록 대전 (랠리): 다른 사람 주행 최대 5개와 함께 달림
         async function recGroup(my) {
-            const l = (await list("gh/" + my.key, "s", 15)).map((x) => ({ n: x.n, t: x.t / 1000, c: x.c, d: parse(x.d) })).filter((x) => Array.isArray(x.d) && x.d.length >= 6 && x.d.length % 3 === 0 && x.d.every(Number.isFinite) && x.t > 0);
+            const l = (await list("gh/" + my.key, "s", 15)).map((x) => ({ n: x.n, t: x.t / 1000, c: x.c, d: parse(x.d) })).filter((x) => Array.isArray(x.d) && x.d.length >= 6 && x.d.length % 3 === 0 && x.d.every(Number.isFinite) && x.t > 0 && real(x));
             const ot = l.filter((x) => x.n !== my.nick), P = (ot.length ? ot : l).map((x) => [Math.random(), x]).sort((a, b) => a[0] - b[0]).map((a) => a[1]);
             const seen = new Set(), pick = []; for (const x of P) if (pick.length < MAX - 1 && !seen.has(x.n)) { seen.add(x.n); pick.push(x); }
             const s = { kind: "rec", group: true, meta: my, opp: null, slot: 0, peers: pick.map((r, i) => ({ slot: i + 1, opp: { nick: G.nick(r.n) || "상대", car: r.c, paint: 0 }, rec: r, fin: 0, lost: false, left: false, quiet: () => false })), ready() {}, started: () => true, quiet: () => false, send() {}, close() {}, lost: false };

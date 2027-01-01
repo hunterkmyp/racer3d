@@ -25,11 +25,12 @@ service cloud.firestore {
     // 오늘의 코스(day + 연월일): 서버의 한국 날짜와 그 전날만
     function ymd(t) { return (t.year() - 2000) * 10000 + t.month() * 100 + t.day(); }
     function okDay(c) { return c.matches('^day[0-9]{6}$') && (int(c[3:9]) == ymd(request.time + duration.value(9, 'h')) || int(c[3:9]) == ymd(request.time - duration.value(15, 'h'))); }
-    function okScore(c, d) {
-      return d.keys().hasOnly(['n', 't', 'c']) && d.keys().hasAll(['n', 't', 'c'])
-        && d.n is string && d.n.size() >= 1 && d.n.size() <= 12 && d.c is string && d.c.size() <= 16
+    function okBase(c, d) {
+      return d.n is string && d.n.size() >= 1 && d.n.size() <= 12 && d.c is string && d.c.size() <= 16
         && d.t is int && d.t <= 3600000 && ((c in least() && d.t >= least()[c]) || (okDay(c) && d.t >= 70609));
     }
+    function okScore(c, d) { return d.keys().hasOnly(['n', 't', 'c']) && d.keys().hasAll(['n', 't', 'c']) && okBase(c, d); }
+    function okRun(c, d) { return d.keys().hasOnly(['n', 't', 'c', 'd']) && d.keys().hasAll(['n', 't', 'c', 'd']) && okBase(c, d) && d.d is string && d.d.size() >= 600 && d.d.size() <= 100000; }
 
     // 코스 순위: 누구나 읽고(한 번에 20개까지) 새 기록만 더함
     match /rk/{course}/s/{id} {
@@ -38,6 +39,15 @@ service cloud.firestore {
       // 기록 자리는 로그인한 브라우저의 것 하나뿐. 고칠 때는 더 빠른 기록으로만
       allow create: if request.auth != null && request.auth.uid == id && okScore(course, request.resource.data);
       allow update: if request.auth != null && request.auth.uid == id && okScore(course, request.resource.data) && request.resource.data.t < resource.data.t;
+      allow delete: if false;
+    }
+    // 온라인 1등 주행: 순위에 올린 기록의 주행 자료 (고스트로 불러옴). 한 번에 3개까지 읽음
+    match /top/{course}/s/{id} {
+      allow get: if true;
+      allow list: if request.query.limit <= 3;
+      // 기록 자리는 로그인한 브라우저의 것 하나뿐. 고칠 때는 더 빠른 기록으로만
+      allow create: if request.auth != null && request.auth.uid == id && okRun(course, request.resource.data);
+      allow update: if request.auth != null && request.auth.uid == id && okRun(course, request.resource.data) && request.resource.data.t < resource.data.t;
       allow delete: if false;
     }
 
