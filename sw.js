@@ -5,7 +5,7 @@
 const PRE = "racer3d-pwa-", C = PRE + "1", ROOT = self.registration.scope, WAIT = 5000;
 const SKIP = [];   // 다루지 않는 하위 주소
 const EXT = [];     // 함께 저장할 바깥 파일 (주소에 판 번호가 있어 내용이 안 바뀌는 것만)
-const LIST = ["games/racer3d/seoul3d.js","games/racer3d.js","games/racer3d/alley3d.js","games/racer3d/bg3d.js","games/racer3d/cars3.js","games/racer3d/city3d.js","games/racer3d/gfx3d.js","games/racer3d/online.js","games/racer3d/roads3d.js","games/racer3d/sound3d.js","games/racer3d/terrain3d.js","games/racer3d/three3d.js","games/racer3d/ui3d.js","games/racer3d/vs3d.js","icon-192.png","icon-512.png","manifest.webmanifest","pwa.js","shell-a.js","shell-b.js"];
+const LIST = ["games/racer3d.js","games/racer3d/alley3d.js","games/racer3d/bg3d.js","games/racer3d/cars3.js","games/racer3d/city3d.js","games/racer3d/gfx3d.js","games/racer3d/online.js","games/racer3d/roads3d.js","games/racer3d/seoul3d.js","games/racer3d/sound3d.js","games/racer3d/terrain3d.js","games/racer3d/three3d.js","games/racer3d/ui3d.js","games/racer3d/vs3d.js","icon-192.png","icon-512.png","manifest.webmanifest","pwa.js","shell-a.js","shell-b.js"];
 const own = (u) => u.startsWith(ROOT) && !SKIP.some((s) => u.startsWith(ROOT + s));
 const bare = (u) => u.split(/[?#]/)[0];
 // 저장: 같은 파일의 옛 판(?v= 만 다른 것)은 지우고 하나만 둠

@@ -364,7 +364,7 @@
             const box = el("div", "margin-top:8px;background:#1a1f34;border-radius:10px;padding:8px 10px"), head = el("div", "display:flex;justify-content:space-between;font-weight:700", "열린 방"), rl = el("div", "margin-top:4px"), pick = el("div"); box.append(head, rl);
             const pub = el("label", "display:flex;align-items:center;gap:8px;min-height:36px;cursor:pointer"), pubC = el("input", "width:20px;height:20px"); pubC.type = "checkbox"; pubC.checked = G.load("vsPub", 1) !== 0; pubC.onchange = () => G.save("vsPub", pubC.checked ? 1 : 0); pub.append(pubC, el("span", "", "내 방을 목록에 보이기 (끄면 방 번호로만 들어옴)"));
             if (browse) pick.append(box, row, el("div", "margin-top:8px;opacity:.75;font-size:.9em", "방을 만들려면 고갯길이나 랠리 코스를 고른 뒤 [대전]을 누르세요")); else pick.append(box, make, pub, quick, row, ghost);
-            top.appendChild(shut); d.append(nick, msg, pick, el("div", "margin-top:6px;opacity:.6;font-size:.8em", "방을 목록에 보이면 닉네임 · 코스가 공개됩니다. 대전에서 완주하면 닉네임 · 기록 · 주행 경로가 공개 저장됩니다 (다른 사람이 겨룰 수 있게). 연결할 때 상대에게 내 인터넷 주소(IP)가 전달될 수 있습니다."));
+            top.appendChild(shut); d.append(nick, msg, pick, el("div", "margin-top:8px;padding:8px 10px;border-radius:8px;background:#2b2a1c;color:#ffe2a0;font-size:.9em", "대전은 상대 기기와 바로 연결합니다. 그래서 내 인터넷 주소(IP)가 상대에게 전달될 수 있습니다."), el("div", "margin-top:6px;opacity:.75;font-size:.85em", "방을 목록에 보이면 닉네임 · 코스가 공개됩니다. 대전에서 완주하면 닉네임 · 기록 · 주행 경로가 공개 저장됩니다 (다른 사람이 겨룰 수 있게)."));
             // 방 목록: 창이 열려 있고 고르는 중일 때만 4초마다 새로 읽음
             let busy = false, sig = null;
             const draw = (L, t) => {

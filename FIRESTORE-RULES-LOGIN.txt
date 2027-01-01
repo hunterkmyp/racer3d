@@ -51,6 +51,33 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    // 이번 주 순위: 주 = 한국 시각 월요일의 wk + 연월일 (이번 주와 지난주만). t = (7 - 달린 날) × 1억 + 시간 합(1/1000초)
+    function dow() { return (request.time + duration.value(9, 'h')).dayOfWeek(); }
+    function okWeek(w, d) {
+      return w.matches('^wk[0-9]{6}$') && d.keys().hasOnly(['n', 't', 'c']) && d.keys().hasAll(['n', 't', 'c'])
+        && d.n is string && d.n.size() >= 1 && d.n.size() <= 12 && d.c == '' && d.t is int && d.t >= 0 && d.t < 700000000
+        && d.t % 100000000 >= (7 - int(d.t / 100000000)) * 70609
+        && ((int(w[2:8]) == ymd(request.time + duration.value(9, 'h') - duration.value(dow() - 1, 'd')) && 7 - int(d.t / 100000000) <= dow())
+          || int(w[2:8]) == ymd(request.time + duration.value(9, 'h') - duration.value(dow() + 6, 'd')));
+    }
+    match /wk/{course}/s/{id} {
+      allow get: if true;
+      allow list: if request.query.limit <= 20;
+      // 기록 자리는 로그인한 브라우저의 것 하나뿐. 고칠 때는 더 빠른 기록으로만
+      allow create: if request.auth != null && request.auth.uid == id && okWeek(course, request.resource.data);
+      allow update: if request.auth != null && request.auth.uid == id && okWeek(course, request.resource.data) && request.resource.data.t < resource.data.t;
+      allow delete: if false;
+    }
+    // 신고: 실제로 있는 기록만, 기록과 까닭마다 하나씩만 적힘. 읽기는 주인이 콘솔에서만
+    match /rep/{id} {
+      allow read, update, delete: if false;
+      allow create: if request.resource.data.keys().hasOnly(['k', 'c', 'i', 'r', 'n']) && request.resource.data.keys().hasAll(['k', 'c', 'i', 'r', 'n'])
+        && request.resource.data.k in ['rk', 'wk'] && request.resource.data.r in ['fake', 'name']
+        && request.resource.data.c is string && request.resource.data.c.matches('^[a-z]{2,5}[0-9]{1,6}r?$') && request.resource.data.i is string && request.resource.data.i.matches('^[A-Za-z0-9]{1,40}$')
+        && id == request.resource.data.k + '_' + request.resource.data.c + '_' + request.resource.data.i + '_' + request.resource.data.r
+        && get(/databases/$(database)/documents/$(request.resource.data.k)/$(request.resource.data.c)/s/$(request.resource.data.i)).data.n == request.resource.data.n;
+    }
+
     // 상대 찾기: 연결 정보(인터넷 주소가 들어 있음)는 서버 시각 10분 칸 안에만 쓰고, 지금 칸과 바로 앞 칸만 읽힘 → 늦어도 20분 뒤에는 아무도 못 읽음
     function vsRoom(room) { return room.matches('^(r[0-9]{4}|q(kr|jp|rally))$'); }
     function vsNow(slot) { return slot.matches('^[0-9]{7}$') && int(slot) >= int(request.time.toMillis() / 600000) - 1 && int(slot) <= int(request.time.toMillis() / 600000) + 1; }
