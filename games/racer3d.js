@@ -1888,7 +1888,7 @@
                 for (const c of ai) { const b = new T.Mesh(hg, hm); b.position.set(0, 0.08, 6.6); b.renderOrder = 2; c.mesh.add(b); } }   // 밤 랠리: 상대 차 앞 땅에 헤드라이트 빛
             let ghost = null;
             if (map.ghost) { const gd = st.gsel === 4 ? topOf(map) || load(ghostKey(map), null) : st.gsel ? { ...simGhost(C, st.gsel, gr, ghostKey(map)), car: curCar().id } : load(ghostKey(map), null); if (ghostOk(gd) && MYCARS.some((c) => c.id === gd.car)) { const m = cloneCar(gd.car); m.traverse((o) => { if (o.material) { o.material = o.material.clone(); o.material.transparent = true; o.material.opacity = 0.35; o.material.depthWrite = false; if (gd.medal && o.material.color) o.material.color.setHex(MEDAL[gd.medal].c); } }); scene.add(m); ghost = { gd, mesh: m, s: 0, lat: 0, yaw: 0, v: 0, me: false }; } }
-            race = { C, map, me, ai, all: [me, ...ai], t: -3.5, phase: "count", hitCd: 0, finT: 0, rank: 0, beep: 4, camP: null, battle, shake: 0, skidT: 0, grip: gr, ghost, rec: [], recT: 0, free: map.free ? FREE0 : null };
+            confettiOff(); race = { C, map, me, ai, all: [me, ...ai], t: -3.5, phase: "count", hitCd: 0, finT: 0, rank: 0, beep: 4, camP: null, battle, shake: 0, skidT: 0, grip: gr, ghost, rec: [], recT: 0, free: map.free ? FREE0 : null };
             if (!map.free && !map.city && !map.tut) { const bk = "best." + (map.ghost ? "ghost." : "") + regK(map) + "." + map.idx + (map.rev ? "r" : ""), sp = load("split." + bk, null); race.cp = { s: cpS(C), i: 0, t: [], best: Array.isArray(sp) && sp.length === 3 && sp.every((v) => typeof v === "number" && v > 0) ? sp : null, bk, msgT: 0 }; }
             st.mode = "race"; applyPix(); clearOv();
             if (window.Chip) Chip.stop();
@@ -1901,7 +1901,7 @@
             if (!alive) return;
             try {
                 const dt = Math.min(0.05, last ? (ts - last) / 1000 : 0.016); last = ts;
-                if (st.mode === "menu" && menu) { menu.ct = (menu.ct || 0) - dt; if (menu.ct <= 0) { menu.ct = 0.2; const h = UI && UI.hole(); if (h && h.join() + W + H !== menu.hk) menuCam(); } menu.a += dt * 0.5; menu.car.rotation.y = menu.a; GX.look.exp = 0.95; GX.look.bloom = 0.06; GX.look.vig = 0.3; GX.look.ao = 0.8; GX.look.thr = 1.4; GX.look.wet = 0; GX.motion(null, [], 0, 0, false); GX.render(scene, cam); }
+                if (st.mode === "menu" && menu) { menu.ct = (menu.ct || 0) - dt; if (menu.ct <= 0) { menu.ct = 0.2; const h = UI && UI.hole(); if (h && h.join() + W + H !== menu.hk) menuCam(); } menu.a += dt * 0.5; menu.car.rotation.y = menu.a; GX.look.exp = 0.95; GX.look.bloom = 0.06; GX.look.vig = 0.3; GX.look.ao = 0.8; GX.look.thr = 1.4; GX.look.wet = 0; GX.look.spd = 0; GX.motion(null, [], 0, 0, false); GX.render(scene, cam); }
                 padTick(); fresh(); if (TUT && st.mode !== "race") tutEnd(); if (st.mode === "race" && race) { if (race.vs) vsClock(race, dt); if (!st.paused) { step(dt); buzzTick(dt); place(dt); autoQ(dt); tutTick(dt); } GX.U.uT.value = (GX.U.uT.value + dt) % 1000; Object.assign(GX.look, world.look); GX.render(scene, cam); }
                 drawHud(); if (UI) UI.sync();
                 if (st.mode === "race" && race && race.vs && race.vs.newGame) { const V = race.vs; V.newGame = false; clearOv(); endSound(); newRace(V).catch((er) => { st.mode = "error"; st.err = String(er.message || er); }); }   // 한 판 더
@@ -2154,7 +2154,7 @@
                 if (R.battle) { if (R.rank === 1) { const o = load(winKey(R.map), 0) | 0; R.first = !o; if (st.diff + 1 > o) save(winKey(R.map), st.diff + 1); } R.drift = (R.drift || 0) + Math.round(R.dr || 0); R.dr = 0; const dk = "drift." + regK(R.map) + "." + R.map.idx + (R.map.rev ? "r" : ""); if (R.drift > (load(dk, 0) | 0)) { R.driftB = true; save(dk, R.drift); } }
                 else if (!R.map.ghost && R.map.mode === "rally") { R.pt = RP[R.rank - 1] || 0; if (R.pt > (load("rp." + R.map.idx, 0) | 0)) save("rp." + R.map.idx, R.pt); R.cup = cupOf(R.map.idx); }
                 if (!R.map.ghost) R.sumT = `${R.rank}위 · ${fmtT(me.fin)}` + (R.battle ? ` · 드리프트 ${R.drift.toLocaleString("ko-KR")}점${R.driftB ? " (최고)" : ""}${R.first ? " · 이 고개 첫 승리!" : ""}` : R.cup ? ` · +${R.pt}점 · 컵 ${R.cup.c + 1}: ${R.cup.t}/100점 (${R.cup.n})` : "");
-                bgmStop(); AUD.fx.jingle(R.rank); setTimeout(() => { if (alive) achCheck(); }, 2200);
+                bgmStop(); AUD.fx.jingle(R.rank); if (!st.still && !(R.rank > 1)) confetti(); setTimeout(() => { if (alive) achCheck(); }, 2200);
                 setTimeout(() => { if (alive && race === R && R.phase === "done" && !R.map.tut) rkShow(R.map, { t: me.fin, car: curCar().id, rec: R.map.ghost ? R.rec.slice() : null }); }, 1300);   // 온라인 순위 + 기록 올리기
                 R.sum = R.map.ghost ? [`${R.medal ? MEDAL[R.medal].n + " · " : ""}${fmtT(me.fin)}`, `${R.medal ? MEDAL[R.medal].n : "메달 없음"}${R.gdiff == null ? "" : R.gdiff < 0 ? ` · 고스트보다 ${(-R.gdiff).toFixed(2)}초 빠름` : ` · 고스트보다 ${R.gdiff.toFixed(2)}초 느림`}${R.newG ? " · 내 최고 기록 저장" : ""}${R.saveMsg ? " · " + R.saveMsg : ""}`] : [`${R.rank}위 · ${fmtT(me.fin)}`, `평균 ${kmh}km/h${R.battle ? ` · 드리프트 ${R.drift.toLocaleString("ko-KR")}점${R.driftB ? "(최고)" : ""}` : R.cup ? ` · +${R.pt}점 · 컵 ${R.cup.c + 1}: ${R.cup.t}/100점 (${R.cup.n})` : ""}${nb ? " · 최고 점수!" : ""}${R.saveMsg ? " · " + R.saveMsg : ""}`]; rev++;
                 }
@@ -2224,13 +2224,15 @@
             const aim = (p, l, z) => { for (let q = 0; q < 2; q++) { cam.position.set(p[0] + sh3[0] * q, p[1] + sh3[1] * q, p[2] + sh3[2] * q); cam.lookAt(l[0], l[1], l[2]); if (z) cam.rotateZ(z); if (!q) { cam.updateMatrixWorld(); calm = cam.matrixWorld.clone(); } } }; let calm = null;   // calm: 흔들림을 뺀 카메라 (속도 번짐 계산용 — 떨림이 번짐으로 커지지 않게)
             if (st.view !== 2) {
                 // 카메라는 길을 따라 뒤에 둠 (굽이에서 산·벽을 가로지르지 않게), 차 방향은 조금만 섞음
-                const near = st.view === 1, back = near ? 3.5 : 5, hgt = near ? 1.6 : 2.3;   // 멀리: 뒤 5m · 가까이: 화면 맨 아래에 후미등이 걸리는 자리
-                const bp = at(C, me.s - back), bnx = -Math.sin(bp.th), bnz = Math.cos(bp.th);
-                const pathP = { x: bp.x + bnx * me.lat * 0.85, z: bp.z + bnz * me.lat * 0.85 }, headP = { x: w.x - dx * back, z: w.z - dz * back }, mixk = near ? 0.85 : 0.35;
+                const near = st.view === 1, back = near ? 3.5 : 5, hgt = near ? 1.6 : 1.95;   // 멀리: 뒤 5m · 가까이: 화면 맨 아래에 후미등이 걸리는 자리
+                if (dt > 0) { const a = (me.v - (R.pv === undefined ? me.v : R.pv)) / dt; R.pv = me.v; R.acc = (R.acc || 0) + (clamp(a, -20, 20) - (R.acc || 0)) * (1 - Math.exp(-dt * 3)); }
+                const lag = st.still || near ? 0 : clamp((R.acc || 0) * 0.2, -0.4, 1.8);   // 치고 나갈 때 카메라가 조금 늦게 따라옴
+                const bp = at(C, me.s - back - lag), bnx = -Math.sin(bp.th), bnz = Math.cos(bp.th);
+                const pathP = { x: bp.x + bnx * me.lat * 0.85, z: bp.z + bnz * me.lat * 0.85 }, headP = { x: w.x - dx * (back + lag), z: w.z - dz * (back + lag) }, mixk = near ? 0.85 : 0.35;
                 const tp = { x: pathP.x * (1 - mixk) + headP.x * mixk, y: Math.max(bp.y, w.y) + hgt, z: pathP.z * (1 - mixk) + headP.z * mixk };
                 if (!R.camP) R.camP = { ...tp }; const f = near ? 1 : 1 - Math.exp(-dt * (9 + me.v * 0.25)); R.camP.x += (tp.x - R.camP.x) * f; R.camP.y += (tp.y - R.camP.y) * f; R.camP.z += (tp.z - R.camP.z) * f;
                 const ap = at(C, me.s + (near ? 7 : 9));
-                cam.fov = fovP(st.still ? (near ? 74 : 70) : (near ? 74 : Math.min(76, 66 + me.v * 0.25)) + 8 * (R.bk || 0)); const LK = [(w.x + dx * 5) * 0.6 + (ap.x - Math.sin(ap.th) * me.lat) * 0.4, w.y + (near ? 1.25 : 1.0), (w.z + dz * 5) * 0.6 + (ap.z + Math.cos(ap.th) * me.lat) * 0.4]; aim([R.camP.x, R.camP.y, R.camP.z], LK, 0);
+                cam.fov = fovP(st.still ? (near ? 74 : 70) : (near ? 74 : Math.min(82, 64 + me.v * 0.36)) + 8 * (R.bk || 0)); const LK = [(w.x + dx * 5) * 0.6 + (ap.x - Math.sin(ap.th) * me.lat) * 0.4, w.y + (near ? 1.25 : 1.0), (w.z + dz * 5) * 0.6 + (ap.z + Math.cos(ap.th) * me.lat) * 0.4]; aim([R.camP.x, R.camP.y, R.camP.z], LK, 0);
             } else {
                 cam.fov = fovP(72 + (st.still ? 0 : 8 * (R.bk || 0))); R.camP = null;
                 const sd2 = Math.sin(me.slip) * 6;
@@ -2255,6 +2257,7 @@
             if (world.lampL) { const L = R.free ? world.lamps.filter((l) => Math.abs(l.x - w.x) < 70 && Math.abs(l.z - w.z) < 70).map((l) => [l, (l.x - w.x - dx * 25) ** 2 + (l.z - w.z - dz * 25) ** 2]).sort((a, b) => a[1] - b[1]).slice(0, 3).map((a) => a[0]) : world.lamps.filter((l) => l.s > me.s - 25).slice(0, 3); world.lampL.forEach((pl, k) => { const l = L[k]; if (l) { pl.position.set(l.x, l.y - 0.5, l.z); pl.intensity = 220; } else pl.intensity = 0; }); }
             if (world.head) { world.head.position.set(w.x + dx * 1.8, w.y + 1.0, w.z + dz * 1.8); world.head.target.position.set(w.x + dx * 30, w.y, w.z + dz * 30); }
             if (world.rain) world.rain.userData.tick(cam, dt);
+            GX.look.spd = st.mb && !st.still && st.q > 0 && R.phase !== "done" ? Math.max(clamp((me.v - 28) / 20, 0, 1), clamp(R.bk || 0, 0, 1) * 0.8) : 0;   // 시속 100km 부터 속도선, 170km 에서 가장 진함
             airTick(R, dt);
             GX.motion(calm, [me.mesh, ...R.ai.filter((c) => c.mesh.visible && !c.gone && Math.abs(c.s - me.s) < 90).sort((a, b) => Math.abs(a.s - me.s) - Math.abs(b.s - me.s)).slice(0, 5).map((c) => c.mesh)], dt, me.v, !!st.mb && !st.still && st.q > 0);
             if (world.smoke) { const a = world.smoke.geometry.attributes.position, aL = world.smoke.geometry.attributes.aL; world.smokeP.forEach((p, i) => { aL.array[i] = Math.max(0, p.life / 1.4); if (p.life > 0) { p.life -= dt; p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; a.setXYZ(i, p.x, p.y, p.z); } else a.setXYZ(i, 0, -9999, 0); }); aL.needsUpdate = true; a.needsUpdate = true; }
@@ -2541,6 +2544,17 @@
         };
         const freshClick = (e) => { if (e.detail && fresh(e.timeStamp)) { e.stopPropagation(); e.preventDefault(); } else setTimeout(() => { if (alive) fresh(); }, 0); };   // 한동안 살펴보지 못했으면(그리기가 멈춘 화면) 막지 않음
         el.addEventListener("click", freshClick, true);
+        // 도착 색종이: 화면 위에 잠깐 흩날림 (순위 창보다 아래)
+        let KF = null; const confettiOff = () => { if (KF) { cancelAnimationFrame(KF.raf); KF.c.remove(); KF = null; } };
+        function confetti() {
+            confettiOff(); const c = document.createElement("canvas"), g = c.getContext("2d"); if (!g) return; const w = (c.width = el.clientWidth || 640), h = (c.height = el.clientHeight || 360);
+            c.style.cssText = "position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none;z-index:40"; if (getComputedStyle(el).position === "static") el.style.position = "relative"; el.appendChild(c);
+            const col = ["#ff5d6c", "#ffd479", "#6ee7a0", "#5ab8ff", "#c98bff", "#ffffff"], s = Math.max(1, Math.min(w, h) / 360), P = Array.from({ length: 160 }, (_, i) => ({ x: Math.random() * w, y: -Math.random() * h * 0.9, vx: (Math.random() - 0.5) * 60, vy: 120 + Math.random() * 160, a: Math.random() * 6, va: 4 + Math.random() * 8, c: col[i % col.length] }));
+            const t0 = performance.now(); let last = t0; const me = (KF = { c, raf: 0 });
+            const draw = (now) => { if (KF !== me) return; const dt = Math.min(0.05, Math.max(0, (now - last) / 1000)), age = (now - t0) / 1000; last = now; if (age > 4 || !alive) return confettiOff(); g.clearRect(0, 0, w, h); g.globalAlpha = clamp(4 - age, 0, 1);
+                for (const p of P) { p.x += (p.vx + Math.sin(p.a) * 40) * dt; p.y += p.vy * s * dt; p.a += p.va * dt; g.fillStyle = p.c; g.fillRect(p.x, p.y, 8 * s, 4 * s * Math.max(0.15, Math.abs(Math.cos(p.a)))); } me.raf = requestAnimationFrame(draw); };
+            me.raf = requestAnimationFrame(draw);
+        }
         function padTick() {
             let p = null; try { for (const q of navigator.getGamepads ? navigator.getGamepads() : []) if (q && q.connected && q.mapping === "standard") { p = q; break; } } catch { /* 막힌 브라우저 */ }
             if (!p) { if (GP.on) { Object.assign(GP, { on: false, x: 0, gas: 0, brk: 0, dr: 0, was: [], pad: null }); rev++; } return; }
@@ -2713,7 +2727,7 @@ ${B("z", "◀ 길", "", 'class="fk l" data-if=free')}${B("x", "길 ▶", "", 'cl
             ],
             choice: { label: "모드", items: ["한국 고갯길 배틀", "한국 고갯길 고스트", "일본 고갯길 배틀", "일본 고갯길 고스트", "랠리 10대", "랠리 고스트", "밤 드라이브 자유", "밤 드라이브 고스트"], get: () => MODES.indexOf(st.gm), set: (i) => { if (st.mode === "menu") { st.pk = null; setMode(MODES[i]); } void (MODES[i]); } },
             choice2: { label: "맵", items: Array.from({ length: 40 }, (_, i) => `${i + 1}번`), get: () => st.mapI[st.gm], set: (i) => { if (st.mode === "menu") setMap(i % MAPS[st.gm].length); } },
-            stop() { vsEnd(); rkHide(); if (UI) { UI.off(); UI = null; } if (PAD) PAD.off(); alive = false; cancelAnimationFrame(raf); ro.disconnect(); document.removeEventListener("visibilitychange", onVis); el.style.background = elBg; el.removeEventListener("click", freshClick, true); endSound(); AUD.close(); disposeWorld(); if (renderer) { try { if (GX) GX.free(); } catch { /* 무시 */ } renderer.dispose(); try { renderer.forceContextLoss(); } catch { /* 무시 */ } } },
+            stop() { vsEnd(); rkHide(); confettiOff(); if (UI) { UI.off(); UI = null; } if (PAD) PAD.off(); alive = false; cancelAnimationFrame(raf); ro.disconnect(); document.removeEventListener("visibilitychange", onVis); el.style.background = elBg; el.removeEventListener("click", freshClick, true); endSound(); AUD.close(); disposeWorld(); if (renderer) { try { if (GX) GX.free(); } catch { /* 무시 */ } renderer.dispose(); try { renderer.forceContextLoss(); } catch { /* 무시 */ } } },
         };
     }
 

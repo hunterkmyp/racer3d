@@ -282,7 +282,10 @@ window.R3D_SOUND = (ENG) => {
             const base = 45 + S.key + (S.key > 6 ? -12 : 0); M = { Q: { S, sty: f, F: BARS[f], base, spb: 60 / S.bpm / 4 }, B, n: 0, bi: 0, t: ac.currentTime + 0.15 }; if (k === "menu") B.master.gain.value = 0.7; if (!all) M.timer = setInterval(music.pump, 40); },   // all = 시험용 (밖에서 pump 를 부름)
         hold(h) { if (!M || !ac) return; if (h) M.held = true; else if (M.held) { M.held = false; M.t = ac.currentTime + 0.12; } },
         pump() { if (!M || M.held) return; out.gain.value = muted() ? 0 : 1; if (M.t < ac.currentTime - 0.05) M.t = ac.currentTime + 0.05;
-            while (M.t < ac.currentTime + 0.25) { step(M.Q, M.B, M.n, M.t, M.bi); M.n++; M.t += M.Q.spb; if (M.n % 16 === 0) { M.bi++; if (M.fin) { M.fin = false; const c = M.Q.F.L[M.bi]; if (!(c && c[0] === "chorus" && c[2])) { M.bi = M.Q.F.fin; hitS(M.B.drum, "crash", M.t, 0.6); } } if (M.bi >= M.Q.F.L.length) M.bi = M.Q.F.loop; } } },
+            while (M.t < ac.currentTime + 0.25) {
+                if (M.cut) { if (M.n % 16 === 0) N.riser(M.B, M.t, M.Q.spb * 12); }   // 터뜨리기 직전 한 마디: 치솟는 소리만 나다가 뚝 끊김
+                else step(M.Q, M.B, M.n, M.t, M.bi);
+                M.n++; M.t += M.Q.spb; if (M.n % 16 === 0) { if (M.cut) { M.cut = false; hitS(M.B.drum, "crash", M.t, 0.7); } else { M.bi++; if (M.fin) { M.fin = false; const c = M.Q.F.L[M.bi]; if (!(c && c[0] === "chorus" && c[2])) { M.bi = M.Q.F.fin; M.cut = true; } } if (M.bi >= M.Q.F.L.length) M.bi = M.Q.F.loop; } } } },
         final() { if (M) M.fin = true; },   // 도착이 가까움: 다음 마디부터 온음 올린 마지막 후렴
         heat(x) { if (M) M.hot = x; if (M && ac) M.B.hot.gain.setTargetAtTime(clamp(x, 0, 1) * 0.55, ac.currentTime, 0.5); },   // 접전: 타악기 겹이 커짐
         stop() { if (M) { clearInterval(M.timer); const b = M.B; M = null; try { b.master.gain.setTargetAtTime(0, ac.currentTime, 0.05); setTimeout(() => { try { b.master.disconnect(); b.rs.disconnect(); b.lfo.stop(); } catch { /* 무시 */ } }, 500); } catch { /* 무시 */ } } },
