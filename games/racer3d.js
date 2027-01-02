@@ -937,7 +937,8 @@
         const ghostKey = (m) => "ghostrec." + regK(m) + "." + m.idx + (m.rev ? "r" : "");
         // 온라인 코스 순위 (Firebase Cloud Firestore · 인터넷이 될 때만 · 순위 창을 열거나 기록을 올릴 때만 바깥에 나감)
         //   자료: /rk/{코스}/s/{자동 id} = { n: 닉네임, t: 기록(1/1000초), c: 차 id } · 콘솔 보안 규칙이 추가만 허용
-        const RK = { base: "https://firestore.googleapis.com/v1/projects/racer3d-41fe2/databases/(default)/documents", cache: {}, el: null, map: null, sendT: 0, sent: false };
+        const RK = { base: "https://firestore.googleapis.com/v1/projects/racer3d-41fe2/databases/(default)/documents", cache: {}, el: null, map: null };
+        const rkId = () => { const a = crypto.getRandomValues(new Uint8Array(20)), s = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"; return Array.from(a, (x) => s[x % 62]).join(""); };
         const rkCol = (m) => (m.week ? "wk" : "rk"), rkKey = (m) => m.week || m.day || (m.region || m.mode) + (m.idx + (m.mode === "touge" && !m.city ? 40 : 0)) + (m.rev ? "r" : "");
         // 정식 웹에서 온 요청이라는 표(App Check): online.js 에 설정이 있을 때만 받아 붙임. 없거나 못 받으면 예전처럼 보냄
         const ACK = { t: "", end: 0, p: null };
@@ -961,16 +962,17 @@
             if (!j) { const q = await ask("https://identitytoolkit.googleapis.com/v1/accounts:signUp?key=", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{\"returnSecureToken\":true}" }); j = { uid: q.localId, tok: q.idToken, ref: q.refreshToken, ex: q.expiresIn }; }
             save("anon", j.ref); return (AN = { uid: j.uid, tok: j.tok, end: Date.now() + Math.max(60, (+j.ex || 3600) - 300) * 1000 });
         }
-        const rkFetch = async (url, body, who) => { const hd = { ...(await ackHead()), ...(who ? { Authorization: "Bearer " + who.tok } : {}) }, ac = new AbortController(), tm = setTimeout(() => ac.abort(), 6000); return fetch(url, { method: who ? "PATCH" : "POST", headers: { "Content-Type": "application/json", ...hd }, body: JSON.stringify(body), signal: ac.signal }).then((r) => { clearTimeout(tm); if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); }).catch((er) => { clearTimeout(tm); throw er; }); };
+        const rkFetch = async (url, body, who) => { const hd = { ...(await ackHead()), ...(who ? { Authorization: "Bearer " + who.tok } : {}) }, ac = new AbortController(), tm = setTimeout(() => ac.abort(), 6000); return fetch(url, { method: who ? "PATCH" : "POST", headers: { "Content-Type": "application/json", ...hd }, body: JSON.stringify(body), signal: ac.signal }).then((r) => { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); }).finally(() => clearTimeout(tm)); };
         async function rkLoad(m, force) {   // 상위 10개 (60초 동안 기억)
             const k = rkKey(m), c = RK.cache[k]; if (!force && c && Date.now() - c.at < 60000) return c.list;
             if (!navigator.onLine) throw new Error("오프라인");
             const j = await rkFetch(RK.base + "/" + rkCol(m) + "/" + k + ":runQuery", { structuredQuery: { from: [{ collectionId: "s" }], orderBy: [{ field: { fieldPath: "t" }, direction: "ASCENDING" }], limit: 20 } }), hid = load("rep", null), seen = new Set();
-            const list = (Array.isArray(j) ? j : []).filter((x) => x.document).map((x) => { const f = x.document.fields || {}; return { id: String(x.document.name || "").split("/").pop(), n: String((f.n && f.n.stringValue) || "?").slice(0, 12), t: Number((f.t && f.t.integerValue) || 0) / 1000, c: String((f.c && f.c.stringValue) || "") }; }).filter((x) => x.t > 0 && !(Array.isArray(hid) && hid.includes(rkCol(m) + "_" + k + "_" + x.id)) && !(m.week && (seen.has(x.n) || !seen.add(x.n)))).slice(0, 10);   // 내가 신고한 기록은 이 기기에서 숨김 · 주간은 닉네임마다 가장 좋은 것만
+            const list = (Array.isArray(j) ? j : []).filter((x) => x.document).map((x) => { const f = x.document.fields || {}; return { id: String(x.document.name || "").split("/").pop(), n: cleanN(f.n && f.n.stringValue) || "?", t: Number((f.t && f.t.integerValue) || 0) / 1000, c: String((f.c && f.c.stringValue) || "") }; }).filter((x) => x.t > 0 && !(Array.isArray(hid) && hid.includes(rkCol(m) + "_" + k + "_" + x.id)) && !(m.week && (seen.has(x.n) || !seen.add(x.n)))).slice(0, 10);   // 내가 신고한 기록은 이 기기에서 숨김 · 주간은 닉네임마다 가장 좋은 것만
             RK.cache[k] = { at: Date.now(), list }; return list;
         }
         const BADW = ["시발", "씨발", "병신", "fuck", "shit"];
-        const rkNick = (v) => { const n = String(v || "").replace(/[\u0000-\u001f<>]/g, "").trim().slice(0, 12); return n && !BADW.some((w) => n.toLowerCase().includes(w)) ? n : ""; };
+        const cleanN = (v) => { const q = String(v || "").replace(/[\u0000-\u001f\u007f-\u009f<>\u115f\u1160\u200b\u200e\u200f\u2028-\u202e\u2060-\u2069\u2800\u3164\ufeff\uffa0]/g, "").trim(); let n = ""; for (const c of q) { if (n.length + c.length > 12) break; if (!/^[\ud800-\udfff]$/.test(c)) n += c; } return n.replace(/[\u200c\u200d\s]+$/, ""); };   // 이모지를 반으로 자르지 않고, 안 보이는 글자 · 글 방향을 뒤집는 글자는 뺌
+        const rkNick = (v) => { const n = cleanN(v); return n && !BADW.some((w) => n.toLowerCase().includes(w)) ? n : ""; };
         function rkHide() { if (RK.el) { RK.el.remove(); RK.el = null; RK.map = null; } }
         // 순위 창 (send = 올릴 수 있는 내 기록 { t, car })
         // ---- 온라인 1등 주행 (고스트로 불러옴): 기록을 순위에 올릴 때 주행도 함께 올림
@@ -991,12 +993,12 @@
         }
         async function topPut(m, n, send, who) {
             const d = send.rec; if (!d || !runOk(d, send.t, preview(m).L)) return; const s = JSON.stringify(d); if (s.length > 100000) return;
-            try { await rkFetch(RK.base + "/top/" + rkKey(m) + "/s" + (who ? "/" + who.uid : ""), { fields: { n: { stringValue: n }, t: { integerValue: String(Math.round(send.t * 1000)) }, c: { stringValue: String(send.car).slice(0, 16) }, d: { stringValue: s } } }, who); delete TOP[rkKey(m)]; } catch { /* 주행은 못 올려도 순위는 올라감 */ }
+            try { await rkFetch(RK.base + "/top/" + rkKey(m) + "/s" + (who ? "/" + who.uid : "?documentId=" + send.id), { fields: { n: { stringValue: n }, t: { integerValue: String(Math.round(send.t * 1000)) }, c: { stringValue: String(send.car).slice(0, 16) }, d: { stringValue: s } } }, who); delete TOP[rkKey(m)]; } catch { /* 주행은 못 올려도 순위는 올라감 */ }
         }
         // 주간 순위: 오늘의 코스를 달린 날이 많은 사람이 위, 같으면 시간 합이 짧은 사람이 위. 점수 = (7 - 달린 날) × 1억 + 시간 합(1/1000초)
         const rkT = (m, t) => { if (!m.week) return fmtT(t); const v = Math.round(t * 1000); return `${7 - Math.floor(v / 1e8)}일 · ${fmtT((v % 1e8) / 1000)}`; };
         function weekInfo() { const dow = (new Date(Date.now() + 324e5).getUTCDay() + 6) % 7, L = dayLog(); let n = 0, ms = 0; for (let i = 0; i <= dow; i++) { const t = L[dayN(i)]; if (t) { n++; ms += Math.round(t * 1000); } } return { key: "wk" + dayN(dow), n, v: (7 - n) * 1e8 + ms, sum: ms / 1000 }; }
-        function weekShow() { const w = weekInfo(), did = load("wkSent", "") === w.key + ":" + w.v; RK.sent = false; rkShow({ week: w.key, name: "이번 주 순위 (월요일부터)", idx: 0 }, w.n ? did ? undefined : { t: w.v / 1000, car: "" } : null); }
+        const WS = {}; function weekShow() { const w = weekInfo(), did = load("wkSent", "") === w.key + ":" + w.v; rkShow({ week: w.key, name: "이번 주 순위 (월요일부터)", idx: 0 }, w.n ? did ? undefined : WS.k === w.key + ":" + w.v ? WS.s : (WS.k = w.key + ":" + w.v, WS.s = { t: w.v / 1000, car: "" }) : null); }   // 같은 점수는 창을 다시 열어도 같은 기록으로 봄
         // ---- 도전 과제: 이미 저장된 기록에서 바로 셈 (따로 올리는 값이 없어 기록을 가져와도 맞음)
         const ACH = [["fin1", "첫 완주", "아무 코스나 끝까지", "fin", 1], ["gold1", "첫 금메달", "고스트 모드에서 금메달", "gold", 1], ["gold10", "금메달 수집가", "금메달 10개", "gold", 10], ["goldkr", "한국 고갯길 정복", "한국 고갯길 내리막 전부 금메달", "goldkr", "gkr"], ["goldjp", "일본 고갯길 정복", "일본 고갯길 내리막 전부 금메달", "goldjp", "gjp"], ["goldra", "랠리 정복", "랠리 전부 금메달", "goldra", "grally"], ["up10", "오르막의 강자", "고갯길 오르막 금메달 10개", "up", 10], ["win1", "고갯길 첫 승리", "고갯길 배틀에서 이김", "win", 1], ["win20", "고갯길의 이름", "서로 다른 고갯길 20곳에서 승리", "win", 20], ["cup1", "랠리 금컵", "랠리 컵 하나를 금컵으로", "cup", 1], ["cup5", "랠리 챔피언", "랠리 컵 5개 모두 금컵", "cup", 5], ["dlv1", "첫 배달", "밤 드라이브에서 배달 1번", "dlv", 1], ["dlv50", "동네 배달왕", "배달 50번", "dlv", 50], ["dlv300", "서울의 밤을 나르다", "배달 300번", "dlv", 300], ["day3", "사흘 연속", "오늘의 코스 3일 연속", "run", 3], ["day7", "일주일 개근", "오늘의 코스 7일 연속", "run", 7], ["day30", "한 달 개근", "오늘의 코스 30일 연속", "run", 30], ["rank1", "이름을 남기다", "온라인 순위에 기록 올리기", "up1", 1], ["vs1", "첫 대전", "온라인 대전 완주", "vs", 1], ["vs20", "대전 단골", "온라인 대전 20번 완주", "vs", 20]];
         function achCount() {
@@ -1036,12 +1038,12 @@
                 const inp = document.createElement("input"); inp.maxLength = 12; inp.placeholder = "닉네임"; inp.value = load("nick", ""); inp.style.cssText = "flex:1;min-width:0;padding:6px 8px;border-radius:8px;border:none;font:inherit";
                 const btn = document.createElement("button"); btn.type = "button"; btn.textContent = "순위에 올리기 · " + rkT(m, send.t); btn.style.cssText = "padding:6px 10px;border-radius:8px;border:none;background:#ffd479;color:#1a1d2a;font:inherit;font-weight:700;cursor:pointer;white-space:nowrap";
                 const go = async () => {
-                    if (RK.sent) return; const n = rkNick(inp.value); if (!n) { msg.textContent = "닉네임을 1~12자로 적어 주세요"; return; }
+                    if (send.up) { msg.textContent = "올리는 중…"; return; } const n = rkNick(inp.value); if (!n) { msg.textContent = "닉네임을 1~12자로 적어 주세요"; return; }
                     if (!navigator.onLine) { msg.textContent = "인터넷 연결이 없어 올릴 수 없음"; return; }
-                    btn.disabled = true; msg.textContent = "올리는 중…"; save("nick", n);
-                    try { const me0 = await anon(); await rkFetch(RK.base + "/" + rkCol(m) + "/" + rkKey(m) + "/s" + (me0 ? "/" + me0.uid : ""), { fields: { n: { stringValue: n }, t: { integerValue: String(Math.round(send.t * 1000)) }, c: { stringValue: String(send.car).slice(0, 12) } } }, me0);
-                        RK.sent = true; if (m.week) save("wkSent", m.week + ":" + Math.round(send.t * 1000)); save("rkUp", 1); topPut(m, n, send, me0); if (RK.el !== d) return; msg.textContent = "올렸습니다"; f.remove(); hint.remove(); load1(true, { n, t: Math.round(send.t * 1000) / 1000 });
-                    } catch (er) { if (RK.el !== d) return; btn.disabled = false; msg.textContent = /403/.test(er.message) && (window.R3D_ONLINE || {}).authKey ? "이미 더 빠른 내 기록이 순위에 있습니다" : "올리지 못함 (인터넷 연결이 없거나 막힘)"; }
+                    send.up = true; btn.disabled = true; msg.textContent = "올리는 중…"; save("nick", n); if (!send.id) send.id = rkId();   // 기록마다 이름표가 하나라, 답을 못 받아 다시 올려도 두 줄이 되지 않음
+                    try { const me0 = await anon(); await rkFetch(RK.base + "/" + rkCol(m) + "/" + rkKey(m) + "/s" + (me0 ? "/" + me0.uid : "?documentId=" + send.id), { fields: { n: { stringValue: n }, t: { integerValue: String(Math.round(send.t * 1000)) }, c: { stringValue: String(send.car).slice(0, 12) } } }, me0).catch((er) => { if (me0 || !/409/.test(er.message)) throw er; });   // 409 = 앞서 올린 것이 이미 들어가 있음
+                        if (m.week) save("wkSent", m.week + ":" + Math.round(send.t * 1000)); save("rkUp", 1); topPut(m, n, send, me0); if (RK.el !== d) return; msg.textContent = "올렸습니다"; f.remove(); hint.remove(); load1(true, { n, t: Math.round(send.t * 1000) / 1000 });
+                    } catch (er) { send.up = false; if (RK.el !== d) return; btn.disabled = false; msg.textContent = /403/.test(er.message) && (window.R3D_ONLINE || {}).authKey ? "이미 더 빠른 내 기록이 순위에 있습니다" : "올리지 못함 (인터넷 연결이 없거나 막힘)"; }
                 };
                 btn.onclick = go; inp.addEventListener("keydown", (e) => { e.stopPropagation(); if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); go(); } if (e.key === "Escape") inp.blur(); });
                 inp.addEventListener("keyup", (e) => e.stopPropagation());
@@ -1900,7 +1902,7 @@
             try {
                 const dt = Math.min(0.05, last ? (ts - last) / 1000 : 0.016); last = ts;
                 if (st.mode === "menu" && menu) { menu.ct = (menu.ct || 0) - dt; if (menu.ct <= 0) { menu.ct = 0.2; const h = UI && UI.hole(); if (h && h.join() + W + H !== menu.hk) menuCam(); } menu.a += dt * 0.5; menu.car.rotation.y = menu.a; GX.look.exp = 0.95; GX.look.bloom = 0.06; GX.look.vig = 0.3; GX.look.ao = 0.8; GX.look.thr = 1.4; GX.look.wet = 0; GX.motion(null, [], 0, 0, false); GX.render(scene, cam); }
-                padTick(); if (TUT && st.mode !== "race") tutEnd(); if (st.mode === "race" && race) { if (race.vs) vsClock(race, dt); if (!st.paused) { step(dt); buzzTick(dt); place(dt); autoQ(dt); tutTick(dt); } GX.U.uT.value = (GX.U.uT.value + dt) % 1000; Object.assign(GX.look, world.look); GX.render(scene, cam); }
+                padTick(); fresh(); if (TUT && st.mode !== "race") tutEnd(); if (st.mode === "race" && race) { if (race.vs) vsClock(race, dt); if (!st.paused) { step(dt); buzzTick(dt); place(dt); autoQ(dt); tutTick(dt); } GX.U.uT.value = (GX.U.uT.value + dt) % 1000; Object.assign(GX.look, world.look); GX.render(scene, cam); }
                 drawHud(); if (UI) UI.sync();
                 if (st.mode === "race" && race && race.vs && race.vs.newGame) { const V = race.vs; V.newGame = false; clearOv(); endSound(); newRace(V).catch((er) => { st.mode = "error"; st.err = String(er.message || er); }); }   // 한 판 더
                 if (window.__racer3dTest) window.__racer3dTest.peek = peek;
@@ -2152,7 +2154,7 @@
                 if (R.battle) { if (R.rank === 1) { const o = load(winKey(R.map), 0) | 0; R.first = !o; if (st.diff + 1 > o) save(winKey(R.map), st.diff + 1); } R.drift = (R.drift || 0) + Math.round(R.dr || 0); R.dr = 0; const dk = "drift." + regK(R.map) + "." + R.map.idx + (R.map.rev ? "r" : ""); if (R.drift > (load(dk, 0) | 0)) { R.driftB = true; save(dk, R.drift); } }
                 else if (!R.map.ghost && R.map.mode === "rally") { R.pt = RP[R.rank - 1] || 0; if (R.pt > (load("rp." + R.map.idx, 0) | 0)) save("rp." + R.map.idx, R.pt); R.cup = cupOf(R.map.idx); }
                 if (!R.map.ghost) R.sumT = `${R.rank}위 · ${fmtT(me.fin)}` + (R.battle ? ` · 드리프트 ${R.drift.toLocaleString("ko-KR")}점${R.driftB ? " (최고)" : ""}${R.first ? " · 이 고개 첫 승리!" : ""}` : R.cup ? ` · +${R.pt}점 · 컵 ${R.cup.c + 1}: ${R.cup.t}/100점 (${R.cup.n})` : "");
-                bgmStop(); AUD.fx.jingle(R.rank); RK.sent = false; setTimeout(() => { if (alive) achCheck(); }, 2200);
+                bgmStop(); AUD.fx.jingle(R.rank); setTimeout(() => { if (alive) achCheck(); }, 2200);
                 setTimeout(() => { if (alive && race === R && R.phase === "done" && !R.map.tut) rkShow(R.map, { t: me.fin, car: curCar().id, rec: R.map.ghost ? R.rec.slice() : null }); }, 1300);   // 온라인 순위 + 기록 올리기
                 R.sum = R.map.ghost ? [`${R.medal ? MEDAL[R.medal].n + " · " : ""}${fmtT(me.fin)}`, `${R.medal ? MEDAL[R.medal].n : "메달 없음"}${R.gdiff == null ? "" : R.gdiff < 0 ? ` · 고스트보다 ${(-R.gdiff).toFixed(2)}초 빠름` : ` · 고스트보다 ${R.gdiff.toFixed(2)}초 느림`}${R.newG ? " · 내 최고 기록 저장" : ""}${R.saveMsg ? " · " + R.saveMsg : ""}`] : [`${R.rank}위 · ${fmtT(me.fin)}`, `평균 ${kmh}km/h${R.battle ? ` · 드리프트 ${R.drift.toLocaleString("ko-KR")}점${R.driftB ? "(최고)" : ""}` : R.cup ? ` · +${R.pt}점 · 컵 ${R.cup.c + 1}: ${R.cup.t}/100점 (${R.cup.n})` : ""}${nb ? " · 최고 점수!" : ""}${R.saveMsg ? " · " + R.saveMsg : ""}`]; rev++;
                 }
@@ -2532,6 +2534,13 @@
         }
         // ---- 게임패드 (표준 배치): 왼쪽 스틱 · 십자 = 핸들, RT · A = 가속, LT · X = 브레이크, B = 드리프트, LB · RB = 갈림길, Y = 시점, Start = 일시정지
         const GP = { on: false, x: 0, gas: 0, brk: 0, dr: 0, was: [] };
+        // 빠르게 두 번 누르기: 화면이 바뀐 뒤 0.35초 안의 누름은 새 화면의 단추로 보지 않음
+        let scr = [], scrAt = -1e9, scrSee = 0; const fresh = (at) => {
+            const k = [st.mode, st.pk ? st.pk.lv + ":" + st.pk.md : "", UI ? UI.sheet() : "", !!RK.el, VSM ? VSM.isOpen() : null, !!race && race.phase === "done"], now = performance.now();
+            if (k.some((x, i) => x !== scr[i])) { scrAt = now - scrSee < 1000 ? now : -1e9; scr = k; } scrSee = now; return (at || now) - scrAt < 350;   // at = 손가락이 닿은 시각 (느린 기기에서는 누름이 늦게 처리됨)
+        };
+        const freshClick = (e) => { if (e.detail && fresh(e.timeStamp)) { e.stopPropagation(); e.preventDefault(); } else setTimeout(() => { if (alive) fresh(); }, 0); };   // 한동안 살펴보지 못했으면(그리기가 멈춘 화면) 막지 않음
+        el.addEventListener("click", freshClick, true);
         function padTick() {
             let p = null; try { for (const q of navigator.getGamepads ? navigator.getGamepads() : []) if (q && q.connected && q.mapping === "standard") { p = q; break; } } catch { /* 막힌 브라우저 */ }
             if (!p) { if (GP.on) { Object.assign(GP, { on: false, x: 0, gas: 0, brk: 0, dr: 0, was: [], pad: null }); rev++; } return; }
@@ -2541,7 +2550,7 @@
             const run = st.mode === "race" && race && race.phase !== "done" && !st.paused, dz = Math.abs(ax) < 0.12 ? 0 : (ax - Math.sign(ax) * 0.12) / 0.88;
             GP.x = run ? (b[14] ? -1 : b[15] ? 1 : Math.sign(dz) * Math.pow(Math.abs(dz), 1.4)) : 0; GP.gas = run && (b[7] || b[0]) ? 1 : 0; GP.brk = run && (b[6] || b[2]) ? 1 : 0; GP.dr = run && b[1] ? 1 : 0;
             if (run) { if (hit(3)) tap("c"); if (hit(4)) tap("z"); if (hit(5)) tap("x"); if (hit(9)) tap("Escape"); return; }
-            const sh = UI ? UI.sheet() : "";
+            const sh = UI ? UI.sheet() : ""; if (hit(0) && fresh() && !st.paused) return;
             if (st.mode === "race" && st.paused) { if (hit(0) || hit(1) || hit(9)) tap("Escape"); else if (hit(8)) { UI.open(""); tap("q"); } return; }
             if (st.mode === "race") { if (hit(0)) tap("Enter"); else if (hit(2)) tap("r"); else if (hit(3)) tap("o"); return; }
             if (st.mode === "menu" && sh === "day" && hit(0)) { UI.open(""); return dayGo(); }
@@ -2623,7 +2632,7 @@
             UI.sync(true); if (menu) menuCam();
         }
         function setMode(m) { st.gm = m; save("gm", m); buildMenu(); }
-        function setMap(i) { st.mapI[st.gm] = i; save("mapI", st.mapI); rev++; buildMenu(); if (RK.el) rkShow(curMap(), null); }
+        function setMap(i) { st.mapI[st.gm] = i; save("mapI", st.mapI); rev++; buildMenu(); if (RK.el && RK.map !== curMap()) rkShow(curMap(), null); }
         function endSound() { setPaused(false); bgmStop(); AUD.loopsOff(); if (race) { race.eng && race.eng.off(); race.reng && race.reng.off(); } }
         function keyup(e) { if (e && e.target && /^(INPUT|TEXTAREA)$/.test(e.target.tagName)) return; keys[keyOf(e)] = false; }
         // ---------------------------------------------------- 터치 조작 (휴대폰 · 태블릿): 화면 단추 + 기울여 핸들 — 화면(모드 고르기 · 맵 · 달리기 · 도착)마다 맞는 단추만
@@ -2704,7 +2713,7 @@ ${B("z", "◀ 길", "", 'class="fk l" data-if=free')}${B("x", "길 ▶", "", 'cl
             ],
             choice: { label: "모드", items: ["한국 고갯길 배틀", "한국 고갯길 고스트", "일본 고갯길 배틀", "일본 고갯길 고스트", "랠리 10대", "랠리 고스트", "밤 드라이브 자유", "밤 드라이브 고스트"], get: () => MODES.indexOf(st.gm), set: (i) => { if (st.mode === "menu") { st.pk = null; setMode(MODES[i]); } void (MODES[i]); } },
             choice2: { label: "맵", items: Array.from({ length: 40 }, (_, i) => `${i + 1}번`), get: () => st.mapI[st.gm], set: (i) => { if (st.mode === "menu") setMap(i % MAPS[st.gm].length); } },
-            stop() { vsEnd(); rkHide(); if (UI) { UI.off(); UI = null; } if (PAD) PAD.off(); alive = false; cancelAnimationFrame(raf); ro.disconnect(); document.removeEventListener("visibilitychange", onVis); el.style.background = elBg; endSound(); AUD.close(); disposeWorld(); if (renderer) { try { if (GX) GX.free(); } catch { /* 무시 */ } renderer.dispose(); try { renderer.forceContextLoss(); } catch { /* 무시 */ } } },
+            stop() { vsEnd(); rkHide(); if (UI) { UI.off(); UI = null; } if (PAD) PAD.off(); alive = false; cancelAnimationFrame(raf); ro.disconnect(); document.removeEventListener("visibilitychange", onVis); el.style.background = elBg; el.removeEventListener("click", freshClick, true); endSound(); AUD.close(); disposeWorld(); if (renderer) { try { if (GX) GX.free(); } catch { /* 무시 */ } renderer.dispose(); try { renderer.forceContextLoss(); } catch { /* 무시 */ } } },
         };
     }
 

@@ -450,6 +450,6 @@
             shut.onclick = () => { if (busy) open(browse); else close(); };   // 기다리는 중이면 대기만 그만두고 방 목록으로
             G.el.appendChild(d);
         }
-        return { open, close, upload, place: () => { if (panel) place(); }, isOpen: () => !!panel, end() { if (sess) { sess.close(); sess = null; } } };
+        return { open, close, upload, place: () => { if (panel) place(); }, isOpen: () => panel, end() { if (sess) { sess.close(); sess = null; } } };
     };
 })();
