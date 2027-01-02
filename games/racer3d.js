@@ -233,6 +233,7 @@
     const DIFF = [{ n: "쉬움", v: 0.9, k: 0.8 }, { n: "보통", v: 1, k: 1 }, { n: "어려움", v: 1.06, k: 1.18 }];   // 상대 차 최고속 · 코너 속도 배수
     const PAINT = [[null, "기본"], [0xd01828, "빨강"], [0x1848c8, "파랑"], [0xf0c020, "노랑"], [0x18a050, "초록"], [0xf06010, "주황"], [0xf4f4f4, "흰색"], [0x101014, "검정"], [0x8030c0, "보라"], [0x20b8d0, "하늘"]];
     const MEDAL = [null, { n: "동메달", v: 26, k: 10, c: 0xc87838 }, { n: "은메달", v: 28.5, k: 13, c: 0xc8ccd4 }, { n: "금메달", v: 30, k: 16, c: 0xf0c020 }];
+    const loadT = (k) => { const v = load(k, 0); return typeof v === "number" && v > 0 && v < 36000 ? v : 0; };   // 저장된 시간(초): 망가진 값은 기록 없음으로 봄
     const load = (k, d) => { try { const v = localStorage.getItem("racer3d." + k); return v == null ? d : JSON.parse(v); } catch { return d; } };
     const save = (k, v) => { try { localStorage.setItem("racer3d." + k, JSON.stringify(v)); return true; } catch { return false; } };   // 저장됐으면 true
     // 고스트 기록 저장: 실패하면(저장 공간 부족) 가장 오래된 다른 고스트 기록부터 하나씩(3개까지) 지우며 다시 해 봄. 결과 { ok, cut: 지운 개수 }
@@ -1905,19 +1906,21 @@
                 if (window.__racer3dTest) window.__racer3dTest.peek = peek;
             } catch (e) {   // 예외: 같은 오류를 매 프레임 되풀이하지 않게 멈추고 화면에 알림
                 try { console.error(e); endSound(); } catch { /* 무시 */ }
-                st.mode = "error"; dead = true; st.err = "게임 오류로 멈춤: " + String((e && e.message) || e) + " · Enter: 메뉴로 (또 멈추면 게임을 닫았다가 다시 열어 주세요)";
+                try { vsEnd(); } catch { /* 무시 */ } st.mode = "error"; dead = true; st.err = "게임 오류로 멈춤: " + String((e && e.message) || e) + " · [메뉴로]를 눌러 주세요 (또 멈추면 게임을 닫았다가 다시 열어 주세요)";
                 try { clearOv(); drawHud(); } catch { /* 무시 */ }
                 return;
             }
             raf = requestAnimationFrame(loop);
         }
         // 그래픽 장치 연결이 끊김 (드라이버 재시작 · 절전 등)
-        glc.addEventListener("webglcontextlost", (e) => { e.preventDefault(); if (!alive) return; try { endSound(); } catch { /* 무시 */ } glLost = true; st.mode = "error"; st.err = "그래픽 장치 연결이 끊겼습니다 (WebGL) · 게임을 닫았다가 다시 열어 주세요"; try { clearOv(); if (dead) drawHud(); } catch { /* 무시 */ } });
+        glc.addEventListener("webglcontextlost", (e) => { e.preventDefault(); if (!alive) return; try { endSound(); } catch { /* 무시 */ } try { vsEnd(); } catch { /* 무시 */ } glLost = true;   // 대전 중이면 상대에게 나갔다고 바로 알림
+             st.mode = "error"; st.err = "그래픽 장치 연결이 끊겼습니다 (WebGL) · 게임을 닫았다가 다시 열어 주세요"; try { clearOv(); if (dead) drawHud(); } catch { /* 무시 */ } });
         // 연결이 돌아오면 안내를 바꾸고 Enter 를 다시 받음 (Enter → recover 가 메뉴를 처음부터 다시 만듦). 그 전에는 Enter 를 받지 않음
-        glc.addEventListener("webglcontextrestored", () => { if (!alive || !glLost) return; glLost = false; if (!renderer) return; st.err = "그래픽 장치가 다시 연결되었습니다 · Enter: 메뉴로"; if (dead) { try { drawHud(); } catch { /* 무시 */ } } });
+        glc.addEventListener("webglcontextrestored", () => { if (!alive || !glLost) return; glLost = false; if (!renderer) return; st.err = "그래픽 장치가 다시 연결되었습니다 · [메뉴로]를 눌러 주세요"; if (dead) { try { drawHud(); } catch { /* 무시 */ } } });
         // 오류 화면에서 Enter: 상태를 정리하고 메뉴를 다시 만듦. loop 가 멈춰 있었으면 다시 돌림 (화면이 실제로 다시 그려지게)
         function recover() {
             if (glLost || !renderer) return;   // 그래픽 연결이 끊긴 동안 · 3D 를 못 켠 경우는 받지 않음
+            try { vsEnd(); } catch { /* 무시 */ }
             try { endSound(); clearOv(); for (const n in keys) keys[n] = false; buildMenu(); st.mode = "menu"; st.err = ""; }
             catch (e) { st.mode = "error"; st.err = "게임을 닫았다가 다시 열어 주세요 (" + String((e && e.message) || e) + ")"; try { drawHud(); } catch { /* 무시 */ } return; }
             if (dead) { dead = false; last = 0; cancelAnimationFrame(raf); raf = requestAnimationFrame(loop); }
@@ -1943,7 +1946,7 @@
         const paceOf = (R, c) => { if (c.tr || R.me.fin) return 1; const P = PACE[R.battle ? "b" : "r"][st.diff]; return 1 - clamp((c.s - R.me.s - P.g - (c.g0 || 0)) / (R.battle ? 80 : 130), -1, 1) * P.amp; };
         const say = (R, t, col, sec) => { R.say = { t, col: col || "#ffd479", T: sec || 2 }; };   // 화면 가운데 짧은 알림
         const DLV_R = [[0, "새내기"], [50000, "동네 배달원"], [200000, "단골 기사"], [600000, "베테랑"], [1500000, "서울의 전설"]], dlvRank = (w) => DLV_R.filter((a) => w >= a[0]).pop()[1], won = (n) => Math.round(n).toLocaleString("ko-KR") + "원";
-        const DLV = () => { const d = load("dlv", null); return d && typeof d === "object" && isFinite(d.n) && isFinite(d.w) ? { n: d.n, w: d.w, b: d.b || 0 } : { n: 0, w: 0, b: 0 }; };
+        const DLV = () => { const d = load("dlv", null); return d && typeof d === "object" && d.n >= 0 && d.w >= 0 && typeof d.n === "number" && typeof d.w === "number" ? { n: d.n, w: d.w, b: d.b > 0 && typeof d.b === "number" ? d.b : 0 } : { n: 0, w: 0, b: 0 }; };
         const RP = [25, 18, 15, 12, 10, 8, 6, 4, 2, 1], cupOf = (i) => { const c = Math.floor(i / 4), v = [0, 1, 2, 3].map((k) => load("rp." + (c * 4 + k), 0) | 0), t = v.reduce((a, b) => a + b, 0); return { c, t, n: v.every((x) => x) ? (t >= 90 ? "금컵" : t >= 70 ? "은컵" : t >= 50 ? "동컵" : "컵 없음") : `${v.filter((x) => x).length}/4 완주` }; };   // 랠리 컵: 맵 4개씩 묶어 맵마다 가장 좋은 점수를 더함
         const winKey = (m) => "win." + regK(m) + "." + m.idx + (m.rev ? "r" : "");
         function modeTick(R, dt, hc0, v0) {   // 모드마다 다른 점수 · 알림 (내 차 속도는 건드리지 않음)
@@ -2143,8 +2146,8 @@
                 if (R.map.day) daySave(R.map, me.fin);
                 if (R.map.ghost) { const og = ghostOk(load(ghostKey(R.map), null)); R.gdiff = R.ghost ? me.fin - R.ghost.gd.t : null; { let md = 0; for (let l = 1; l <= 3; l++) if (me.fin <= simGhost(R.C, l, R.grip, ghostKey(R.map)).t) md = l; R.medal = md; } if (!og || me.fin < og.t) { R.rec.push(Math.round(me.s * 10) / 10, Math.round(me.lat * 100) / 100, 0); const sv = saveGhost(ghostKey(R.map), { t: me.fin, car: curCar().id, dt: 0.2, at: Date.now(), d: R.rec }); R.newG = sv.ok; R.saveMsg = sv.ok ? (sv.cut ? `오래된 고스트 기록 ${sv.cut}개를 지우고 저장함` : "") : "기록 저장 실패(저장 공간 부족)" + (sv.cut ? ` · 오래된 고스트 기록 ${sv.cut}개를 지웠으나 모자람` : ""); }
                     const mk = "medal." + ghostKey(R.map); if (R.medal > load(mk, 0) && !save(mk, R.medal)) lost = true; }   // 메달은 고스트 저장(옛 기록 정리) 뒤에 저장
-                if (R.cp && R.cp.t.length === 3) { const bt = load(bk, 0); if ((!bt || me.fin < bt) && !save("split." + bk, R.cp.t.map((v) => Math.round(v * 1000) / 1000))) lost = true; }   // 최고 기록일 때 구간 기록도 저장
-                { const bt = load(bk, 0); if ((!bt || me.fin < bt) && !save(bk, me.fin)) lost = true; }   // 최고 기록도 고스트 저장 뒤에
+                if (R.cp && R.cp.t.length === 3) { const bt = loadT(bk); if ((!bt || me.fin < bt) && !save("split." + bk, R.cp.t.map((v) => Math.round(v * 1000) / 1000))) lost = true; }   // 최고 기록일 때 구간 기록도 저장
+                { const bt = loadT(bk); if ((!bt || me.fin < bt) && !save(bk, me.fin)) lost = true; }   // 최고 기록도 고스트 저장 뒤에
                 if (lost) R.saveMsg = (R.saveMsg ? R.saveMsg + " · " : "") + "최고 기록·메달 저장 실패(저장 공간 부족)";
                 if (R.battle) { if (R.rank === 1) { const o = load(winKey(R.map), 0) | 0; R.first = !o; if (st.diff + 1 > o) save(winKey(R.map), st.diff + 1); } R.drift = (R.drift || 0) + Math.round(R.dr || 0); R.dr = 0; const dk = "drift." + regK(R.map) + "." + R.map.idx + (R.map.rev ? "r" : ""); if (R.drift > (load(dk, 0) | 0)) { R.driftB = true; save(dk, R.drift); } }
                 else if (!R.map.ghost && R.map.mode === "rally") { R.pt = RP[R.rank - 1] || 0; if (R.pt > (load("rp." + R.map.idx, 0) | 0)) save("rp." + R.map.idx, R.pt); R.cup = cupOf(R.map.idx); }
@@ -2576,7 +2579,7 @@
             else { g.beginPath(); C.pts.forEach((p, i) => (i ? g.lineTo(X(p), Z(p)) : g.moveTo(X(p), Z(p)))); g.strokeStyle = "#3b4362"; g.lineWidth = 11; g.stroke(); g.strokeStyle = "#f3f4fa"; g.lineWidth = 4; g.stroke(); dot(C.pts[C.n - 1], "#ffffff"); dot(C.pts[0], "#7ee0a0"); }
             drawCourse.k = key; return (drawCourse.c = cv);
         }
-        const bestOf = (m) => load("best." + (m.ghost ? "ghost." : "") + regK(m) + "." + m.idx + (m.rev ? "r" : ""), 0);
+        const bestOf = (m) => loadT("best." + (m.ghost ? "ghost." : "") + regK(m) + "." + m.idx + (m.rev ? "r" : ""));
         function mkUI() {   // 메뉴 · 설정 · 결과 화면 (ui3d.js) 에 상태와 동작을 넘겨줌
             if (UI || !alive || !window.R3D_UI) return;
             const race0 = () => (st.mode === "race" ? race : null);
@@ -2587,7 +2590,7 @@
                 pick: () => (st.pk.lv === 2 ? PTYPE[st.pk.md] : PICK[st.pk.lv]), last: () => (load("gm", null) ? QN2(curMap()) + " · " + MODE_N[st.gm].split(" · ").slice(0, 3).join(" · ") : ""), resume: () => { st.pk = null; AUD.fx.ui(1); setMode(st.gm); menuBgm(); },
                 canVs: !!(window.R3D_VS && window.RTCPeerConnection), rooms: () => vsOpen(true),
                 closeNet: () => { rkHide(); if (VSM) VSM.close(); },
-                day: () => { const D = dayInfo(), b = load("best.ghost." + D.key + "." + D.map.idx + (D.map.rev ? "r" : ""), 0); return { name: D.label, env: D.env, car: D.car.name, best: b ? "내 기록 " + fmtT(b) : "아직 안 달림", done: !!dayLog()[dayN(0)], run: dayRun(dayLog()), week: [6, 5, 4, 3, 2, 1, 0].map((i) => { const k = dayN(i), t = dayLog()[k]; return [+k.slice(2, 4) + "/" + +k.slice(4), t ? fmtT(t) : ""]; }) }; }, dayGo, dayShare, weekShow, ach: achList, achCheck, pad: () => GP.on, dayRank: () => rkShow(dayInfo().map, null), get tutNew() { return !load("tut", 0); }, tutGo, bkOut, bkIn,
+                day: () => { const D = dayInfo(), b = bestOf(D.map); return { name: D.label, env: D.env, car: D.car.name, best: b ? "내 기록 " + fmtT(b) : "아직 안 달림", done: !!dayLog()[dayN(0)], run: dayRun(dayLog()), week: [6, 5, 4, 3, 2, 1, 0].map((i) => { const k = dayN(i), t = dayLog()[k]; return [+k.slice(2, 4) + "/" + +k.slice(4), t ? fmtT(t) : ""]; }) }; }, dayGo, dayShare, weekShow, ach: achList, achCheck, pad: () => GP.on, dayRank: () => rkShow(dayInfo().map, null), get tutNew() { return !load("tut", 0); }, tutGo, bkOut, bkIn,
                 course() {
                     const map = curMap(), E = envOf(map), NC = map.free && netCourses(), C = NC ? null : preview(map), L = [], n = MAPS[st.gm].length, md = MODE_N[st.gm].split(" · "), b = bestOf(map);
                     if (NC) { let l = 0; for (const e of NC.E) l += e.C.L; const V = DLV(); L.push([`실제 도로 ${new Set(NC.E.map((e) => e.name)).size}개 · ${(l / 1000).toFixed(0)}km 이어짐`], ["제한 시간 안에 짐을 안 다치게 배달하기"], [V.n ? `${dlvRank(V.w)} · 배달 ${V.n}건 · ${won(V.w)}` : "아직 배달 기록 없음", "gold"]); }

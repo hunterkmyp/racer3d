@@ -68,7 +68,9 @@
         const gate = (kill) => { let n = 8000, t = performance.now(), dead = false; return (d) => { if (dead) return {}; const k = performance.now(); n = Math.min(8000, n + (k - t) * 0.4); t = k; if (typeof d !== "string" || d.length > 4000 || --n < 0) { dead = true; kill(); return {}; } return parse(d); }; };
         // 상대가 실제로 달렸는지: 시각과 거리가 맞는지 위치를 받을 때마다 봄 (가장 빠른 차 + 부스터가 초속 약 50m → 70m 를 넘게 건너뛴 거리만 더함)
         const track0 = () => ({ tt: null, ts: 0, jump: 0, gap: 0, tx: 0, fe: 0 });
-        const track = (q, m) => { const k = performance.now(); if (q.tt != null) { q.jump += Math.max(0, m.s - q.ts - 70 * Math.max(0, m.t - q.tt) - 1); q.gap = Math.max(q.gap, k - q.tx); } q.tt = q.tt == null ? m.t : Math.max(q.tt, m.t); q.ts = m.s; q.tx = k; };
+        const track = (q, m) => { const k = performance.now(); if (q.tt == null) q.jump += Math.max(0, m.s - 70 * Math.max(0, m.t) - 120); else { q.jump += Math.max(0, m.s - q.ts - 70 * Math.max(0, m.t - q.tt) - 1); q.gap = Math.max(q.gap, k - q.tx); } q.tt = q.tt == null ? m.t : Math.max(q.tt, m.t); q.ts = m.s; q.tx = k; };
+        // 재대결 때 지난 판의 위치 · 도착이 늦게 오면 버림: 지금 판에서 아직 오지 않은 시각
+        const late = (s, m) => !s.goAt || !(m.t <= s.elapsed() - 3.5 + 3);
         const ran = (q, L) => q.jump <= 40 && q.ts >= L - 60 && q.fin >= (L - 100) / 52 && q.fin <= q.fe + 2 && (q.gap > 2000 || q.fin >= q.fe - 8);
         const real = (x) => { for (let i = 3; i < x.d.length; i += 3) if (x.d[i] - x.d[i - 3] > 15) return false; return Math.abs(x.d.length / 15 - x.t) < 3; };   // 저장된 주행: 0.2초마다 한 점 · 낼 수 없는 속도로 건너뛴 곳이 없어야 함
         const cleanOpp = (m) => ({ nick: G.nick(m.nick) || "상대", car: String(m.car || "").slice(0, 16), paint: m.paint | 0 });
@@ -96,8 +98,8 @@
                 else if (m.k === "ping") tx({ k: "pong", a: m.a });
                 else if (m.k === "pong") { s.rtt = Math.min(1500, Math.max(0, performance.now() - m.a)); tx({ k: "go", d: 900 - s.rtt / 2 }); s.goAt = performance.now() + 900; }
                 else if (m.k === "go") s.goAt = performance.now() + Math.max(0, Math.min(2000, +m.d || 0));
-                else if (m.k === "p") { if ([m.t, m.s, m.l, m.y, m.p, m.v].every(Number.isFinite)) { s.state = m; track(s, m); } }
-                else if (m.k === "f") { if (m.t > 0 && m.t < 3600 && !s.fin) { s.fin = m.t; s.fe = s.elapsed() - 3.5; } }
+                else if (m.k === "p") { if ([m.t, m.s, m.l, m.y, m.p, m.v].every(Number.isFinite) && !late(s, m)) { s.state = m; track(s, m); } }
+                else if (m.k === "f") { if (m.t > 0 && m.t < 3600 && !s.fin && !late(s, m)) { s.fin = m.t; s.fe = s.elapsed() - 3.5; } }
                 else if (m.k === "bye") s.lost = s.left = true;
             };
             ch.onclose = () => { s.lost = true; };
@@ -215,8 +217,8 @@
                         if (l.dead) return; const m = read(e.data), q = l.peer; if (q) q.rx = now();
                         if (m.k === "r") tx(ch, { k: "ping", a: now() });
                         else if (m.k === "pong") { l.rtt = Math.min(1500, Math.max(0, now() - m.a)) || 0; l.ponged = true; maybeGo(); }
-                        else if (m.k === "p") { if (q && s.goAt && good(m)) { q.state = m; track(q, m); all({ k: "p", i: l.slot, t: m.t, s: m.s, l: m.l, y: m.y, p: m.p, v: m.v, b: m.b }, l); } }
-                        else if (m.k === "f") { if (q && s.goAt && !q.fin && m.t > 0 && m.t < 3600) { q.fin = m.t; q.fe = s.elapsed() - 3.5; all({ k: "f", i: l.slot, t: m.t }, l); } }
+                        else if (m.k === "p") { if (q && s.goAt && good(m) && !late(s, m)) { q.state = m; track(q, m); all({ k: "p", i: l.slot, t: m.t, s: m.s, l: m.l, y: m.y, p: m.p, v: m.v, b: m.b }, l); } }
+                        else if (m.k === "f") { if (q && s.goAt && !q.fin && m.t > 0 && m.t < 3600 && !late(s, m)) { q.fin = m.t; q.fe = s.elapsed() - 3.5; all({ k: "f", i: l.slot, t: m.t }, l); } }
                         else if (m.k === "again") { l.again = true; tally(); }
                         else if (m.k === "bye") drop(l, true);
                     };
@@ -249,8 +251,8 @@
                         else if (m.k === "lobby") { if (s.lobby) s.lobby(m.n, m.names); }
                         else if (m.k === "start") { seat(m); s.meta = m.meta || meta; if (s.go) s.go(); }
                         else if (m.k === "go") { s.goAt = now() + Math.max(0, Math.min(2000, +m.d || 0)); for (const x of s.peers) x.rx = s.goAt; }
-                        else if (m.k === "p") { if (q && s.goAt && good(m)) { q.state = m; track(q, m); } }
-                        else if (m.k === "f") { if (q && s.goAt && !q.fin && m.t > 0 && m.t < 3600) { q.fin = m.t; q.fe = s.elapsed() - 3.5; } }
+                        else if (m.k === "p") { if (q && s.goAt && good(m) && !late(s, m)) { q.state = m; track(q, m); } }
+                        else if (m.k === "f") { if (q && s.goAt && !q.fin && m.t > 0 && m.t < 3600 && !late(s, m)) { q.fin = m.t; q.fe = s.elapsed() - 3.5; } }
                         else if (m.k === "x") { if (q) { q.lost = true; q.left = !!m.left; if (s.peers.every((x) => x.lost)) s.lost = true; } }
                         else if (m.k === "ag") { s.agN = m.n | 0; s.agM = m.m | 0; s.peerAgain = s.agN - (s.meAgain ? 1 : 0) > 0; }
                         else if (m.k === "new") { fresh0(); seat(m); s.newGame = true; }
