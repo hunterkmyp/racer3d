@@ -1805,7 +1805,7 @@
                 const nd = netEnd(F.cur); me.s -= F.sB; for (const c of R.ai) if (c.s > -100) c.s -= F.sB;
                 F.cur = F.nxt; F.t0 = F.T; F.off = 0; F.lock = false; F.msgT = 3;
                 if (nd === F.job.node) { F.done++; F.jobT = 5; const J = F.job, late = J.left < 0, base = 3000 + J.km * 1000, pay = Math.round((base * (late ? 0.5 : 1) + (late ? 0 : J.left * 50)) * J.hp / 100 / 100) * 100 + J.tip, V = DLV();
-                    F.last = J.item; F.pay = pay; F.why = `${late ? "늦음 · 요금 절반" : `${Math.round(J.left)}초 남김`} · 화물 ${J.hp}%${J.tip ? " · 팁 " + won(J.tip) : ""}`; F.sum = (F.sum || 0) + pay; const r0 = dlvRank(V.w); V.n++; V.w += pay; V.b = Math.max(V.b, F.done); save("dlv", V); F.up = dlvRank(V.w) !== r0 ? dlvRank(V.w) : ""; AUD.fx.coin(); freeJob(F, netEnd(F.cur)); }   // 목적지 교차점을 지남 → 배달 끝, 다음 배달
+                    F.last = J.item; F.pay = pay; F.why = `${late ? "늦음 · 요금 절반" : `${Math.round(J.left)}초 남김`} · 화물 ${J.hp}%${J.tip ? " · 팁 " + won(J.tip) : ""}`; F.sum = (F.sum || 0) + pay; const r0 = dlvRank(V.w); V.n++; V.w += pay; V.b = Math.max(V.b, F.done); save("dlv", V); F.up = dlvRank(V.w) !== r0 ? dlvRank(V.w) : ""; AUD.fx.coin(); setTimeout(() => { if (alive) achCheck(); }, 5500); freeJob(F, netEnd(F.cur)); }   // 목적지 교차점을 지남 → 배달 끝, 다음 배달
                 F.nxt = freePick(F); R.C = netChain(F);
             }
         }
@@ -2073,17 +2073,17 @@
             if (R.free) freeTick(R, dt);
             if (world.obs && !me.fin) for (const ob of world.obs) {   // 랠리 소품: 전봇대 · 나무 울타리는 막힘, 짚단 · 막이 띠는 한 번 치고 지나감
                 if (Math.abs(ob.s - me.s) > ob.w + 1.7 || (ob.hit && !ob.hard)) continue; const dl = me.lat - ob.lat; if (Math.abs(dl) > 1.25) continue;
-                if (ob.hard) { me.lat = ob.lat + (dl >= 0 ? 1.25 : -1.25); me.v *= ob.w > 1 ? 0.97 : 0.45; } else { ob.hit = true; me.v *= 0.72; }
+                if (ob.hard) { me.lat = ob.lat + (dl >= 0 ? 1.25 : -1.25); me.v *= ob.w > 1 ? Math.pow(0.97, dt * 60) : 0.45; } else { ob.hit = true; me.v *= 0.72; }
                 if (R.hitCd <= 0) { AUD.fx.hit(ob.hard ? 1 : 0.5); R.hitCd = 0.5; R.shake = Math.max(R.shake || 0, ob.hard ? 0.5 : 0.25); } }
             if (R.free && R.free.C && !me.fin) {   // 자동차 전용 길: 가운데 분리대 · 옆 방호벽에 막힘 (벽이 그려진 구간에서만)
                 const F = R.free, m = 7 * STEP, la = 2 * F.sJ - F.sB, ec = NETC.E[F.cur.id], en = NETC.E[F.nxt.id];
                 const hc = HWRE.test(ec.name), hn = HWRE.test(en.name), nA = F.cur.d > 0 ? ec.a : ec.b, thru = hc && hn && NETC.UP[netEnd(F.cur)] && F.nxt.id !== F.cur.id, mU = 0;
                 const rp = F.rampM, e = hc && me.s > (NETC.UP[nA] ? mU : m) - F.t0 && me.s < (rp ? la - 10 : la - (thru ? -40 : m) + F.T) ? ec : hn && me.s > (rp ? F.sB + 5 : F.sB + (thru ? -40 : NETC.UP[netEnd(F.cur)] ? mU : m) - F.T) && me.s < F.C.L - m ? en : null;
                 const iy = clamp(Math.round(me.s / STEP), 0, F.C.n - 1);
-                if (!e && (F.C.rel || F.C.y)[iy] < -1.5) { const side = (me.s < F.sJ ? ec : en).w / 2 - 0.9; if (Math.abs(me.lat) > side) { me.lat = Math.sign(me.lat) * side; R.scrapeT = 0.15; me.v *= 0.992; if (R.hitCd <= 0 && me.v > 8) { AUD.fx.hit(0.4); R.hitCd = 0.9; } } }   // 지하차도 벽
+                if (!e && (F.C.rel || F.C.y)[iy] < -1.5) { const side = (me.s < F.sJ ? ec : en).w / 2 - 0.9; if (Math.abs(me.lat) > side) { me.lat = Math.sign(me.lat) * side; R.scrapeT = 0.15; me.v *= Math.pow(0.992, dt * 60); if (R.hitCd <= 0 && me.v > 8) { AUD.fx.hit(0.4); R.hitCd = 0.9; } } }   // 지하차도 벽
                 if (e) { const side = e.w / 2 - 0.9, mid = 1.75; let hit = false;
                     if (Math.abs(me.lat) < mid) { me.lat = (me.lat >= 0 ? 1 : -1) * mid; hit = true; } else if (Math.abs(me.lat) > side) { me.lat = Math.sign(me.lat) * side; hit = true; }
-                    if (hit) { R.scrapeT = 0.15; me.v *= 0.992; if (R.hitCd <= 0 && me.v > 8) { AUD.fx.hit(0.4); R.hitCd = 0.9; } } }
+                    if (hit) { R.scrapeT = 0.15; me.v *= Math.pow(0.992, dt * 60); if (R.hitCd <= 0 && me.v > 8) { AUD.fx.hit(0.4); R.hitCd = 0.9; } } }
             }
             const wall = world.M.touge ? ROAD_W / 2 - 1.0 : ROAD_W / 2 + 40;   // 고갯길: 바위벽 · 가드레일 밖으로 못 나감 / 랠리: 40m 까지 자유
             if (Math.abs(me.lat) > wall) { me.lat = Math.sign(me.lat) * wall; R.scrapeT = 0.15; if (R.hitCd <= 0) { if (me.v > 8) { AUD.fx.hit(Math.min(1, me.v / 25)); R.shake = 0.5; } R.hitCd = 0.9; me.v *= world.M.touge ? 0.8 : 0.55; } if (Math.sign(me.yaw) === Math.sign(me.lat)) me.yaw *= -0.3; me.drift = false; }   // 벽에 한 번 부딪힐 때만 감속 (긁고 지나가면 그대로)
@@ -2145,7 +2145,7 @@
                 const bk = "best." + (R.map.ghost ? "ghost." : "") + regK(R.map) + "." + R.map.idx + (R.map.rev ? "r" : ""); let lost = false;   // 최고 기록 · 메달 저장 실패 여부
                 if (R.map.day) daySave(R.map, me.fin);
                 if (R.map.ghost) { const og = ghostOk(load(ghostKey(R.map), null)); R.gdiff = R.ghost ? me.fin - R.ghost.gd.t : null; { let md = 0; for (let l = 1; l <= 3; l++) if (me.fin <= simGhost(R.C, l, R.grip, ghostKey(R.map)).t) md = l; R.medal = md; } if (!og || me.fin < og.t) { R.rec.push(Math.round(me.s * 10) / 10, Math.round(me.lat * 100) / 100, 0); const sv = saveGhost(ghostKey(R.map), { t: me.fin, car: curCar().id, dt: 0.2, at: Date.now(), d: R.rec }); R.newG = sv.ok; R.saveMsg = sv.ok ? (sv.cut ? `오래된 고스트 기록 ${sv.cut}개를 지우고 저장함` : "") : "기록 저장 실패(저장 공간 부족)" + (sv.cut ? ` · 오래된 고스트 기록 ${sv.cut}개를 지웠으나 모자람` : ""); }
-                    const mk = "medal." + ghostKey(R.map); if (R.medal > load(mk, 0) && !save(mk, R.medal)) lost = true; }   // 메달은 고스트 저장(옛 기록 정리) 뒤에 저장
+                    const mk = "medal." + ghostKey(R.map); if (R.medal > (load(mk, 0) | 0) && !save(mk, R.medal)) lost = true; }   // 메달은 고스트 저장(옛 기록 정리) 뒤에 저장
                 if (R.cp && R.cp.t.length === 3) { const bt = loadT(bk); if ((!bt || me.fin < bt) && !save("split." + bk, R.cp.t.map((v) => Math.round(v * 1000) / 1000))) lost = true; }   // 최고 기록일 때 구간 기록도 저장
                 { const bt = loadT(bk); if ((!bt || me.fin < bt) && !save(bk, me.fin)) lost = true; }   // 최고 기록도 고스트 저장 뒤에
                 if (lost) R.saveMsg = (R.saveMsg ? R.saveMsg + " · " : "") + "최고 기록·메달 저장 실패(저장 공간 부족)";
