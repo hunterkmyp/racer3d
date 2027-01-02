@@ -8,8 +8,8 @@
   });
   addEventListener("keyup", (e) => { inst.keyup && inst.keyup(e); });
   addEventListener("pagehide", () => { try { inst.stop && inst.stop(); } catch (e) {} });
-  // 터치 조작 (휴대폰 · 태블릿): 화면 단추가 키보드 키를 대신 누름 — ◀ ▶ 핸들 · 가속 · 브레이크 · 드리프트 (메뉴에서는 ◀ ▶ = 맵, 가속/브레이크 = 위/아래)
-  if (window.__touch) {   // 터치 단추는 게임(racer3d.js)이 직접 만듦 · 여기서는 소리만: 손가락을 뗄 때(브라우저가 인정하는 조작)마다 다시 켬
-    for (const t of ["pointerup", "touchend", "click"]) addEventListener(t, () => { if (AC && AC.state === "suspended") AC.resume().catch(() => {}); }, true);
-  }
+  // 소리 켜기: 브라우저가 인정하는 조작(손가락 떼기 · 클릭 · 키)마다 확인해, 켜져 있지 않으면 다시 켬. 아이폰은 전화 · 시리 · 앱 전환 뒤 interrupted 로 남음
+  const wake = () => { if (AC && AC.state !== "running" && AC.state !== "closed") AC.resume().catch(() => {}); };
+  for (const t of ["pointerup", "touchend", "click", "keydown"]) addEventListener(t, wake, true);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) wake(); });
 })();

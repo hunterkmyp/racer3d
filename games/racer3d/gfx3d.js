@@ -71,7 +71,7 @@ window.R3D_GFX = function (T, renderer) {
               float dsh(float s, float on, float per) { float a = max(fwidth(s), .0001), f = mod(s, per); float v = clamp(min(f, on - f) / a + .5, 0., 1.); return mix(v, on / per, clamp(a / per * 1.5, 0., 1.)); }`,
             color: ASPH(o.night, o.wet) + (pl ? "diffuseColor.rgb = asp;" : `
               float ro = vR.x, rs = vR.y, W = vR.z, lw = ${o.lanes === 4 ? "W * .25" : "W * .5"}, lc = mod(ro + W * .5, lw) - lw * .5;
-              float trk = exp(-pow((abs(lc) - .78) / .26, 2.)); asp *= 1. - .16 * trk * (.5 + ab); asp *= 1. - .18 * exp(-lc * lc * 9.) * smoothstep(.35, .75, ab);   // 바퀴 자국 · 가운데 기름때
+              float tr0 = (abs(lc) - .78) / .26, trk = exp(-tr0 * tr0); asp *= 1. - .16 * trk * (.5 + ab); asp *= 1. - .18 * exp(-lc * lc * 9.) * smoothstep(.35, .75, ab);   // 바퀴 자국 · 가운데 기름때
               float worn = clamp(1.25 - .75 * smoothstep(.45, .85, NX(ap / 2.3 + .7).r) - .45 * ad2 * near, 0., 1.);
               float wh = ln(abs(ro) - (W * .5 - .42), .075) ${o.lanes === 4 ? "+ ln(abs(ro) - W * .25, .07) * dsh(rs, 3., 8.)" : ""} ${o.ow ? "+ ln(ro, .07) * dsh(rs, 3., 8.)" : ""};
               float ye = ${o.ow ? "0." : "ln(abs(ro) - .17, .07)"};
@@ -163,7 +163,7 @@ window.R3D_GFX = function (T, renderer) {
         const uni = { uC: { value: rt.texture }, uTop: { value: V3(M.sky) }, uHor: { value: V3(M.fog) }, uSun: { value: V3(M.sun) }, uS: { value: sd }, uDay: { value: dayF }, uLow: { value: M.low ? 1 : 0 }, uStar: { value: M.night && !M.rain && !M.snow ? 1 : 0 }, uCity: { value: M.urban && M.night ? 1 : 0 }, uGnd: { value: V3(M.fog) }, uDisc: { value: 1 } };
         const mat = new T.ShaderMaterial({ side: T.BackSide, depthWrite: false, depthTest: false, fog: false, toneMapped: false, uniforms: uni, vertexShader: "varying vec3 vD; void main(){ vD = position; vec4 p = projectionMatrix * modelViewMatrix * vec4(position, 1.); gl_Position = p; }",
             fragmentShader: NOI + `varying vec3 vD; uniform sampler2D uC; uniform vec3 uTop, uHor, uSun, uS, uGnd; uniform float uDay, uLow, uStar, uCity, uDisc;
-            void main(){ vec3 d = normalize(vD); float h = max(d.y, 0.); vec3 top = uTop * mix(1.5, mix(.62, .8, uLow), uDay); vec3 c = mix(uHor * mix(1.6, 1., uDay), top, 1. - pow(1. - h, mix(5., 4., uDay)));
+            void main(){ vec3 d = normalize(vD); d.y = clamp(d.y, -1., 1.); float h = max(d.y, 0.); vec3 top = uTop * mix(1.5, mix(.62, .8, uLow), uDay); vec3 c = mix(uHor * mix(1.6, 1., uDay), top, 1. - pow(1. - h, mix(5., 4., uDay)));
               float s = max(dot(d, uS), 0.); c += uSun * uDay * (pow(s, 6.) * .2 * (1. + uLow) * (1. - h) + pow(s, 48.) * .35 + pow(s, 400.) * .8);
               c += vec3(.5, .24, .12) * uCity * pow(1. - h, 9.) * .22;
               if (uStar > .5 && d.y > 0.) { vec2 g = vec2(atan(d.z, d.x) * 90., asin(d.y) * 110.), i = floor(g); float r = hs(i + 5.); vec2 o = fract(g) - .5 - (vec2(hs(i + 1.7), hs(i + 8.3)) - .5) * .7; float cs = cos(asin(d.y)); o.x *= cs; c += vec3(.85, .92, 1.) * step(.93, r) * smoothstep(.09, .0, length(o)) * (.3 + 2.2 * pow(fract(r * 91.), 3.)) * smoothstep(.02, .3, d.y);
@@ -189,7 +189,7 @@ window.R3D_GFX = function (T, renderer) {
     const P = { on: false, w: 0, h: 0, ao: false, rt: null, B: [], aoR: null };
     const hf = (w, h, o) => new T.WebGLRenderTarget(Math.max(1, w | 0), Math.max(1, h | 0), { type: T.HalfFloatType, depthBuffer: false, ...(o || {}) });
     const uv0 = () => ({ value: null }), tx = () => ({ value: new T.Vector2() });
-    const mDown = fsM(`uniform sampler2D a; uniform vec2 t; uniform float first, thr; vec3 S(vec2 o){ return min(texture2D(a, vUv + o * t).rgb, vec3(24.)); }
+    const mDown = fsM(`uniform sampler2D a; uniform vec2 t; uniform float first, thr; vec3 S(vec2 o){ vec3 q = texture2D(a, vUv + o * t).rgb; return q.r >= 0. && q.g >= 0. && q.b >= 0. ? min(q, vec3(24.)) : vec3(0.); }
         void main(){ vec3 c = S(vec2(0.)) * 4. + S(vec2(-1., -1.)) + S(vec2(1., -1.)) + S(vec2(-1., 1.)) + S(vec2(1., 1.)); c /= 8.; if (first > .5) { float l = max(c.r, max(c.g, c.b)); c *= smoothstep(thr, thr * 2.2, l); } gl_FragColor = vec4(c, 1.); }`, { a: uv0(), t: tx(), first: { value: 0 }, thr: { value: 1 } });
     const mUp = fsM(`uniform sampler2D a; uniform vec2 t; void main(){ vec3 c = vec3(0.); for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) c += texture2D(a, vUv + vec2(x, y) * t).rgb * float((2 - abs(x)) * (2 - abs(y))); gl_FragColor = vec4(c / 16., 1.); }`, { a: uv0(), t: tx() }, { blending: T.AdditiveBlending, transparent: true });
     const mAO = fsM(`uniform sampler2D dT; uniform vec2 t, pj; uniform float n, f; float Z(vec2 u){ float d = texture2D(dT, u).x; return n * f / (f - d * (f - n)); } vec3 Q(vec2 v){ vec2 u = (floor(v / t) + .5) * t; return vec3((u * 2. - 1.) * pj, -1.) * Z(u); }
@@ -266,7 +266,7 @@ window.R3D_GFX = function (T, renderer) {
           p = instanceMatrix * p; c0 = instanceMatrix * c0;
           #endif
           p = modelViewMatrix * p; vP = p.xyz; vC = p.xyz - (modelViewMatrix * c0).xyz; gl_Position = projectionMatrix * p; }`,
-        fragmentShader: `varying float vT; varying vec3 vP, vC; uniform vec3 c; uniform float far; void main(){ float e = abs(dot(normalize(vC), normalize(vP))), a = pow(e, 2.2) * pow(1. - vT, 1.6) * smoothstep(0., .04, vT) * smoothstep(.5, 3., -vP.z) * (1. - smoothstep(far * .4, far, -vP.z)); gl_FragColor = vec4(c * a, 1.); }` });
+        fragmentShader: `varying float vT; varying vec3 vP, vC; uniform vec3 c; uniform float far; void main(){ float e = abs(dot(normalize(vC), normalize(vP))), a = pow(e, 2.2) * pow(max(0., 1. - vT), 1.6) * smoothstep(0., .04, vT) * smoothstep(.5, 3., -vP.z) * (1. - smoothstep(far * .4, far, -vP.z)); gl_FragColor = vec4(c * a, 1.); }` });
     // 비 · 눈: 세상에 붙어 있어 달리면 뒤로 흘러감 (비 = 속도만큼 기운 줄 · 눈 = 둥근 송이). 움직임은 그래픽 장치가 계산
     function fall(M) {
         const snow = !!M.snow, N = snow ? 1800 : 1500, S = snow ? 44 : 36, p = [], e = []; for (let i = 0; i < N; i++) { const a = [R2() * S, R2() * S, R2() * S]; p.push(...a); e.push(0); if (!snow) { p.push(...a); e.push(1); } }

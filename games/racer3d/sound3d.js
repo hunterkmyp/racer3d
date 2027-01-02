@@ -64,7 +64,7 @@ window.R3D_SOUND = (ENG) => {
             tun = ac.createConvolver(); tun.buffer = ir(2.6, 2.2, 2600, 0.02); tun.g = G(0); eng.connect(tun.g); fxg.connect(tun.g); tun.g.connect(tun); const tg = G(0.9); tun.connect(tg); tg.connect(lim);   // 터널 울림
             refl = G(0); eng.connect(refl); for (const [d, p, a] of [[0.031, -0.8, 0.5], [0.047, 0.7, 0.38], [0.083, -0.3, 0.22]]) { const dl = ac.createDelay(0.2), g = G(a), pn = pan(p), f = filt("lowpass", 1900); dl.delayTime.value = d; refl.connect(dl); dl.connect(f); f.connect(g); g.connect(pn); pn.connect(lim); }   // 옹벽에 튕겨 오는 배기음
         }
-        if (ac.state === "suspended" && ac.resume) ac.resume(); out.gain.value = muted() ? 0 : 1; return ac;
+        if (ac.state !== "running" && ac.state !== "closed" && ac.resume) { const p = ac.resume(); if (p && p.catch) p.catch(() => {}); }   /* 아이폰: 전화 · 시리 뒤에는 interrupted */ out.gain.value = muted() ? 0 : 1; return ac;
     }
     function setVol(m, s) { if (m != null) vols.m = m; if (s != null) vols.s = s; if (!ac) return; const t = ac.currentTime; mus.gain.setTargetAtTime(0.33 * vols.m, t, 0.03); fxg.gain.setTargetAtTime(0.62 * vols.s, t, 0.03); eng.gain.setTargetAtTime(0.4 * vols.s, t, 0.03); amb.gain.setTargetAtTime(0.5 * vols.s, t, 0.03); }
     const G = (v) => { const g = ac.createGain(); g.gain.value = v; return g; }, pan = (p) => { if (!ac.createStereoPanner) return G(1); const n = ac.createStereoPanner(); n.pan.value = p; return n; };

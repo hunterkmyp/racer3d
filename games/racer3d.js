@@ -2279,7 +2279,7 @@
             if (st.mode === "menu") { if (!UI) txt("화면을 만드는 중...", W / 2, H / 2, "#fff", 12, "center"); return; }
             if (!race) return;
             const R = race, me = R.me, C = R.C, PT = port(), CO = PT ? (R.free ? 128 : 74) : 0, RW = PT ? 138 : 220, BY = PT && PAD ? PAD.h() / (wrap.clientWidth / W) : 0;   // CO: 세로 화면에서 가운데 글씨를 왼쪽 위 숫자판 아래로 내리는 거리 · BY: 세로 화면 터치 단추 높이
-            if (R.phase === "done" && !R.vs) { if (C.real) txt("© OpenStreetMap contributors", 6, H - 5, "#ffffffaa", 11, "left", 205); return; }   // 결과 카드(UI)만 보임
+            if (R.phase === "done" && !R.vs) { if (C.real) txt("© OpenStreetMap contributors", 6, H > W ? 14 : H - 5, "#ffffffaa", 11, "left", 205); return; }   // 세로 화면은 아래 단추에 가려지므로 위에. 결과 카드(UI)만 보임
             const PL = PAD && !PT ? 150 : 0;   // 가로 터치: 오른쪽 아래 단추를 피하는 폭
             { const L = R.free ? [6, 12, Math.min(182, W - 90), 126] : [6, 6, 108, 88]; hx.fillStyle = "rgba(10,12,24,.42)"; hx.beginPath(); hx.roundRect(L[0], L[1], L[2], L[3], 7); hx.fill(); }
             // 속도선 (빠를수록 화면 가장자리에 흰 줄)
